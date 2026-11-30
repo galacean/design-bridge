@@ -81,17 +81,17 @@ importers:
         specifier: ^20.5.0
         version: 20.5.0
       '@galacean/docs-tools':
-        specifier: ^0.0.12
-        version: 0.0.12(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
+        specifier: ^0.1.0
+        version: 0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)
       '@galacean/effects':
         specifier: 'catalog:'
         version: 2.11.0-alpha.1
       '@galacean/eslint-config':
-        specifier: ^0.0.12
-        version: 0.0.12(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)
+        specifier: ^0.1.0
+        version: 0.1.0(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)
       '@galacean/release-tools':
-        specifier: ^0.0.12
-        version: 0.0.12
+        specifier: ^0.1.0
+        version: 0.1.0
       '@rollup/plugin-commonjs':
         specifier: ^29.0.2
         version: 29.0.2(rollup@4.60.1)
@@ -197,12 +197,12 @@ importers:
 
   packages/ge-ir:
     dependencies:
-      '@galacean/effects-specification':
-        specifier: 'catalog:'
-        version: 2.9.0
       '@galacean/animation-ir':
         specifier: workspace:*
         version: link:../animation-ir
+      '@galacean/effects-specification':
+        specifier: 'catalog:'
+        version: 2.9.0
       uuid:
         specifier: 'catalog:'
         version: 13.0.0
@@ -237,15 +237,15 @@ importers:
 
   packages/lottie2ir:
     dependencies:
+      '@galacean/animation-ir':
+        specifier: workspace:*
+        version: link:../animation-ir
       '@lottie-animation-community/lottie-types':
         specifier: ^1.2.0
         version: 1.2.0
       '@progress/jszip-esm':
         specifier: ^1.0.4
         version: 1.0.4
-      '@galacean/animation-ir':
-        specifier: workspace:*
-        version: link:../animation-ir
       uuid:
         specifier: 'catalog:'
         version: 13.0.0
@@ -256,12 +256,12 @@ importers:
       '@galacean/effects-specification':
         specifier: 'catalog:'
         version: 2.9.0
-      '@lottie-animation-community/lottie-specs':
-        specifier: ^0.3.2
-        version: 0.3.2
       '@galacean/ge-ir':
         specifier: workspace:*
         version: link:../ge-ir
+      '@lottie-animation-community/lottie-specs':
+        specifier: ^0.3.2
+        version: 0.3.2
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -277,18 +277,18 @@ importers:
 
   packages/svg2ir:
     dependencies:
-      '@galacean/effects-specification':
-        specifier: 'catalog:'
-        version: 2.9.0
-      '@svgdotjs/svg.js':
-        specifier: 3.2.7
-        version: 3.2.7
       '@galacean/animation-ir':
         specifier: workspace:*
         version: link:../animation-ir
+      '@galacean/effects-specification':
+        specifier: 'catalog:'
+        version: 2.9.0
       '@galacean/ge-ir':
         specifier: workspace:*
         version: link:../ge-ir
+      '@svgdotjs/svg.js':
+        specifier: 3.2.7
+        version: 3.2.7
       svgdom:
         specifier: 0.1.14
         version: 0.1.14
@@ -296,8 +296,8 @@ importers:
   site:
     dependencies:
       '@galacean/docs-site':
-        specifier: ^0.0.12
-        version: 0.0.12(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
+        specifier: ^0.1.0
+        version: 0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
       highlight.js:
         specifier: ^11.11.1
         version: 11.12.0
@@ -310,9 +310,6 @@ importers:
       react-markdown:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.14)(react@19.2.4)
-      react-router-dom:
-        specifier: 'catalog:'
-        version: 7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       remark-gfm:
         specifier: ^4.0.1
         version: 4.0.1
@@ -341,6 +338,9 @@ importers:
       '@ffmpeg/ffmpeg':
         specifier: 'catalog:'
         version: 0.12.15
+      '@galacean/dsl-ir':
+        specifier: workspace:*
+        version: link:../packages/dsl-ir
       '@galacean/effects':
         specifier: 'catalog:'
         version: 2.11.0-alpha.1
@@ -362,9 +362,6 @@ importers:
       '@galacean/effects-specification':
         specifier: 'catalog:'
         version: 2.9.0
-      '@galacean/dsl-ir':
-        specifier: workspace:*
-        version: link:../packages/dsl-ir
       '@galacean/figma2ge':
         specifier: workspace:*
         version: link:../packages/figma2ge
@@ -758,18 +755,17 @@ packages:
     resolution: {integrity: sha512-k9vJQNBGTxE5AhYDtOYR5rO5fKsspbg51gbcwtbkw2lCdoIILzklulcjJfIDwrtn7XhDeF2M+THwJ2FGrLeV6A==}
     engines: {node: '>=16.x'}
 
-  '@galacean/docs-site@0.0.12':
-    resolution: {integrity: sha512-eSUO+ilt6QPd2tzOF0f5NTT6JnV5IR+O4DAh1mE4iswdGnxeEakoerFrDRxdieXVsHW/deYHlPJpEn8WyxMHTw==}
+  '@galacean/docs-site@0.1.0':
+    resolution: {integrity: sha512-wbBXJaNDluoqcZRwF3kxFNyLjiAM1HXy84NPOr2kGk+OCZMJflCIZ77M20JmlJ9C2bwdRSovvD7J9p3Tn2cChw==}
     peerDependencies:
       highlight.js: ^11.11.0
       react: ^19.0.0
       react-dom: ^19.0.0
       react-markdown: ^10.1.0
-      react-router-dom: ^7.5.1
       remark-gfm: ^4.0.0
 
-  '@galacean/docs-tools@0.0.12':
-    resolution: {integrity: sha512-IlQrT27iSHbCt62Xlu0l5cUcE2S+F9jZXjFm1r70OKotFsT5wCxpYw5BrEVlgVum7leEklzcpnXTxgeYlaFzDg==}
+  '@galacean/docs-tools@0.1.0':
+    resolution: {integrity: sha512-WnCM4dTxO6PI8ohe0zAkf8qxBDhFoaSArsXub+AkGSYnHolcbiZiwMN86ewDy/w/g0w54Te4qFd4M7IleoUVbg==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
@@ -807,15 +803,15 @@ packages:
   '@galacean/effects@2.11.0-alpha.1':
     resolution: {integrity: sha512-pI3dtvnsMKucLygYEqP9JzjcrqQqL2X+xLls+oErXZp0gxKav0/P3iTt4NAp5L+R5rsf1AtKkw2tBntBHBDGvA==}
 
-  '@galacean/eslint-config@0.0.12':
-    resolution: {integrity: sha512-Jd9MC45DmKo2cgBXkjTkXjHyV/yqCA0vRylCs/c1Klo/y5Jpcl2vg8nVeGfzcNgxDYl0eoMyIoao4hxKuqL8LA==}
+  '@galacean/eslint-config@0.1.0':
+    resolution: {integrity: sha512-ASq4ivpp7abWr0kE1QNSg6LLDCwPapURicxTllICxvZYK4Ws5rE9SISaPHlbd0v5wuFV5QlM8Vpf/Ee2ffTKGA==}
     engines: {node: '>=24.0.0'}
     peerDependencies:
       eslint: '>=10.2.0'
       typescript: '>=5.6.3'
 
-  '@galacean/release-tools@0.0.12':
-    resolution: {integrity: sha512-J2GZEM3ro09nqZGx/E67Rf9U4iL8h7SwNhwe7scJrFBdYwNFdKIAK/eubbH2cidbF8qW5HP3ucyuXfIftWUQ8Q==}
+  '@galacean/release-tools@0.1.0':
+    resolution: {integrity: sha512-2fQQBXUBNp1IsJgye/ZaNWtlq1zgp6xW2orUbFBxfG7PT3aXlCCyHNMDWBb86Z36VkdQWjwHs/4A+rivYhXP1w==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
@@ -3945,34 +3941,38 @@ snapshots:
 
   '@ffmpeg/types@0.12.4': {}
 
-  '@galacean/docs-site@0.0.12(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)':
+  '@galacean/docs-site@0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)':
     dependencies:
       '@remixicon/react': 4.9.0(react@19.2.4)
       fuse.js: 7.5.0
       highlight.js: 11.12.0
+      htmlparser2: 10.1.0
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
       react-markdown: 10.1.0(@types/react@19.2.14)(react@19.2.4)
       react-router-dom: 7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       remark-gfm: 4.0.1
 
-  '@galacean/docs-tools@0.0.12(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)':
+  '@galacean/docs-tools@0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)':
     dependencies:
-      '@galacean/docs-site': 0.0.12(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
+      '@galacean/docs-site': 0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
       html-to-text: 10.0.1
+      htmlparser2: 10.1.0
       jsonc-parser: 3.3.1
       pinyin-pro: 3.29.5
+      remark-gfm: 4.0.1
+      remark-parse: 11.0.0
       semver: 7.7.4
       tsx: 4.23.15
       typedoc: 0.28.20(typescript@5.9.3)
       typescript: 5.9.3
+      unified: 11.0.5
     transitivePeerDependencies:
       - highlight.js
       - react
       - react-dom
       - react-markdown
-      - react-router-dom
-      - remark-gfm
+      - supports-color
 
   '@galacean/effects-core@2.11.0-alpha.1':
     dependencies:
@@ -4011,7 +4011,7 @@ snapshots:
       '@galacean/effects-core': 2.11.0-alpha.1
       '@galacean/effects-webgl': 2.11.0-alpha.1
 
-  '@galacean/eslint-config@0.0.12(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)':
+  '@galacean/eslint-config@0.1.0(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)':
     dependencies:
       '@eslint/js': 10.0.1(eslint@10.2.0(jiti@2.6.1))
       '@stylistic/eslint-plugin': 5.10.0(eslint@10.2.0(jiti@2.6.1))
@@ -4024,7 +4024,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@galacean/release-tools@0.0.12':
+  '@galacean/release-tools@0.1.0':
     dependencies:
       '@commitlint/config-conventional': 20.5.0
       '@manypkg/get-packages': 2.2.2

@@ -64,7 +64,7 @@ for format-specific limits and resource-loading behavior.
 ## Demo and documentation
 
 - The [workbench README](./web-packages/README.md) describes local conversion tools and batch workflows.
-- The [site README](./site/README.md) describes bilingual manuals, API browsing, browser demos, and Pages deployment.
+- The [site README](./site/README.md) describes multilingual manuals, API browsing, browser demos, and Pages deployment.
 - Report bugs and request features in [GitHub Issues](https://github.com/galacean/design-bridge/issues).
 
 ## Contributing

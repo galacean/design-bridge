@@ -79,7 +79,7 @@
   font-size: 17px;
   line-height: 1.95;
 }
-.action {
+.hero-actions .action {
   display: inline-flex;
   align-items: center;
   gap: 28px;
@@ -89,7 +89,7 @@
   background: var(--site-accent);
   color: #fff;
 }
-.action:hover {
+.hero-actions .action:hover {
   background: color-mix(in srgb, var(--site-accent) 84%, #000);
   color: #fff;
 }

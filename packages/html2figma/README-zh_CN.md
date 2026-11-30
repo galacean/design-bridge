@@ -233,8 +233,6 @@ make verify-fig FILE="/absolute/path/to/design.fig"
 跨域部署时，服务器需允许浏览器读取资源（CORS）；如果页面配置了内容安全策略（CSP），
 需允许脚本、资源请求和脚本所需的 WebAssembly 模块执行。
 
-完整接入链路见[设计文件与网页接入](../../site/manual-source/zh-CN/design-to-ge.md)。
-
 ## 许可证
 
 [MIT](./LICENSE) © 2019-present Ant Group Co., Ltd.

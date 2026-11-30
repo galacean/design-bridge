@@ -63,7 +63,7 @@ Galacean Effects；可编辑工作流则结合 `@galacean/dsl-ir` 和同一套 I
 ## 演示与文档
 
 - [工作台 README](./web-packages/README-zh_CN.md) 说明本地转换工具和批处理流程。
-- [站点 README](./site/README-zh_CN.md) 说明双语手册、API 浏览、浏览器 Demo 和 Pages 部署。
+- [站点 README](./site/README-zh_CN.md) 说明多语言手册、API 浏览、浏览器 Demo 和 Pages 部署。
 - 在 [GitHub Issues](https://github.com/galacean/design-bridge/issues) 报告问题或提出功能请求。
 
 ## 贡献
