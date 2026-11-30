@@ -1,9 +1,36 @@
 {
   "siteName": "Design Bridge",
-  "homeHref": "/",
+  "routePaths": {
+    "home": "/:locale/",
+    "manual": "/:locale/manual/",
+    "api": "/:locale/api/"
+  },
   "sourceLocale": "en",
-  "locales": ["zh-CN", "en"],
-  "pages": [{ "slug": null }],
+  "defaultLocale": "zh-CN",
+  "locales": ["zh-CN", "en", "zh-TW", "ja", "ko", "de", "pt", "es", "fr", "tr", "ar", "ru", "uk", "th"],
+  "pages": [
+    {
+      "slug": null,
+      "seo": {
+        "description": {
+          "en": "Bring HTML/CSS into Figma, connect Lottie and SVG through Animation IR, convert between GE, IR and DSL, and bring GLSL shaders into Galacean Effects.",
+          "zh-CN": "将 HTML / CSS 带入 Figma，将 Lottie、SVG 接入统一动画模型，在 GE、IR 与 DSL 之间双向转换，让 GLSL Shader 进入 Galacean Effects。",
+          "zh-TW": "將 HTML / CSS 帶入 Figma，將 Lottie、SVG 接入統一動畫模型，在 GE、IR 與 DSL 之間雙向轉換，讓 GLSL Shader 進入 Galacean Effects。",
+          "ja": "HTML / CSS を Figma に取り込み、Lottie と SVG を共通アニメーションモデルへ接続。GE、IR、DSL を双方向に変換し、GLSL Shader を Galacean Effects で再生します。",
+          "ko": "HTML / CSS를 Figma로 가져오고 Lottie와 SVG를 공통 애니메이션 모델로 연결합니다. GE, IR, DSL을 양방향 변환하고 GLSL Shader를 Galacean Effects에서 재생합니다.",
+          "de": "Bringen Sie HTML / CSS nach Figma, verbinden Sie Lottie und SVG über ein gemeinsames Animationsmodell, konvertieren Sie zwischen GE, IR und DSL in beide Richtungen und integrieren Sie GLSL-Shader in Galacean Effects.",
+          "pt": "Leve HTML / CSS para Figma, conecte Lottie e SVG a um modelo de animação compartilhado, converta GE, IR e DSL nos dois sentidos e integre shaders GLSL ao Galacean Effects.",
+          "es": "Lleve HTML / CSS a Figma, conecte Lottie y SVG a un modelo de animación compartido, convierta GE, IR y DSL en ambos sentidos e integre shaders GLSL en Galacean Effects.",
+          "fr": "Importez HTML / CSS dans Figma, reliez Lottie et SVG à un modèle d’animation commun, convertissez GE, IR et DSL dans les deux sens et intégrez des shaders GLSL dans Galacean Effects.",
+          "tr": "HTML / CSS'i Figma'ya aktarın, Lottie ve SVG'yi ortak animasyon modeline bağlayın, GE, IR ve DSL arasında çift yönlü dönüşüm yapın ve GLSL shader'ları Galacean Effects'e taşıyın.",
+          "ar": "انقل HTML / CSS إلى Figma، واربط Lottie وSVG بنموذج تحريك مشترك، وحول بين GE وIR وDSL في الاتجاهين، وأدخل مظللات GLSL إلى Galacean Effects.",
+          "ru": "Переносите HTML / CSS в Figma, подключайте Lottie и SVG к общей модели анимации, преобразуйте GE, IR и DSL в обе стороны и используйте GLSL-шейдеры в Galacean Effects.",
+          "uk": "Переносьте HTML / CSS у Figma, підключайте Lottie та SVG до спільної моделі анімації, перетворюйте GE, IR і DSL в обидва боки й використовуйте GLSL-шейдери в Galacean Effects.",
+          "th": "นำ HTML / CSS เข้า Figma เชื่อม Lottie และ SVG กับโมเดลแอนิเมชันร่วม แปลงสองทางระหว่าง GE, IR และ DSL และนำ GLSL Shader เข้า Galacean Effects"
+        }
+      }
+    }
+  ],
   "api": {
     "dataDirectory": "site/data/api",
     "repository": "https://github.com/galacean/design-bridge.git",
@@ -131,7 +158,7 @@
         "key": "local-guides",
         "source": {
           "type": "local",
-          "directory": "site/manual-source",
+          "directory": "site/content/manual",
           "locale": "zh-CN"
         }
       }
@@ -139,6 +166,6 @@
   },
   "translationDirectory": "tmp/docs-tools",
   "dataBaseUrls": {
-    "production": "https://mdn.alipayobjects.com/rms/uri/file/as/07a67738/"
+    "production": "https://mdn.alipayobjects.com/rms/uri/file/as/213700b3/"
   }
 }

@@ -1,8 +1,8 @@
-import { CopyButton, Icon, localePath, useTheme } from '@galacean/docs-site';
+import { CopyButton, DocsLink, getLocaleDefinition, Icon, useTheme } from '@galacean/docs-site';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { messages } from '../../../site.config';
-import type { SiteLocale } from '../../../site.config';
+import { siteRoutes } from '../../../site.config';
+import { messages } from '../../i18n/message-catalog';
+import type { SiteLocale } from '../../i18n/message-catalog';
 import { HeroArtwork } from './hero-artwork';
 import { homeCapabilityGroups, homePackagePaths } from './home-conversion-map';
 import './home-style.css';
@@ -30,30 +30,35 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
   return (
     <main className="home-page">
       <section className="hero">
-        <HeroArtwork playing={playing} label={t.heroArtworkLabel} theme={resolved} />
+        <HeroArtwork
+          playing={playing}
+          label={t.heroArtworkLabel}
+          theme={resolved}
+          direction={getLocaleDefinition(locale).direction}
+        />
         <div className="hero-content">
           <p className="overline">
             <span className="overline-dot" />
             {t.heroEyebrow}
           </p>
           <h1>
-            <span>Design</span>
-            <span>Bridge.</span>
+            <span><bdi>Design</bdi></span>
+            <span><bdi>Bridge.</bdi></span>
           </h1>
           <p className="hero-description">{t.heroDescription}</p>
           <div className="hero-actions">
-            <Link className="action" to={localePath(locale, ['manual', 'getting-started'])}>
+            <DocsLink className="action" to={siteRoutes.manual(locale, 'getting-started')}>
               {t.getStarted}
               <Icon name="arrow" />
-            </Link>
-            <Link className="plain-action" to={localePath(locale, ['api'])}>
+            </DocsLink>
+            <DocsLink className="plain-action" to={siteRoutes.api(locale)}>
               {t.exploreApi}
               <Icon name="arrow" />
-            </Link>
+            </DocsLink>
           </div>
         </div>
         <div className="hero-caption">
-          <span>TYPESCRIPT / BROWSER + NODE.JS / MIT</span>
+          <span dir="ltr">TYPESCRIPT / BROWSER + NODE.JS / MIT</span>
           <div className="art-label">
             <span>
               {t.heroCaption}
@@ -61,7 +66,7 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
               DESIGN / ANIMATION / RUNTIME
             </span>
             <button
-              className="motion-toggle icon-action"
+              className="motion-toggle docs-icon-action"
               type="button"
               aria-label={playing ? t.pauseAnimation : t.playAnimation}
               title={playing ? t.pauseAnimation : t.playAnimation}
@@ -75,13 +80,13 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
       </section>
       <div className="format-strip">
         <span className="format-label">{t.formatStripLabel}</span>
-        <span className="format-path">
+        <span className="format-path" dir="ltr">
           Lottie / SVG → <strong>IR</strong> ↔ GE / DSL
         </span>
-        <span className="format-path">
+        <span className="format-path" dir="ltr">
           HTML / CSS → <strong>Figma</strong> → GE
         </span>
-        <span className="format-path">
+        <span className="format-path" dir="ltr">
           GLSL → <strong>GE</strong>
         </span>
       </div>
@@ -98,7 +103,7 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
             return (
               <section className={`path-item path-item-${group.key}`} key={group.key}>
                 <div className="path-summary">
-                  <span className="path-meta">
+                  <span className="path-meta" dir="ltr">
                     0{index + 1} / {group.key.toUpperCase()}
                   </span>
                   <h3>{t[group.title]}</h3>
@@ -108,14 +113,14 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
                 <ul className="package-links">
                   {group.packages.map(key => (
                     <li key={key}>
-                      <Link to={`${localePath(locale, ['api'])}?package=${key}`}>
+                      <DocsLink to={siteRoutes.package(locale, key)}>
                         <span className="package-link-heading">
-                          <code>@galacean/{key}</code>
-                          <span className="package-direction">{homePackagePaths[key]}</span>
+                          <code dir="ltr">@galacean/{key}</code>
+                          <span className="package-direction" dir="ltr">{homePackagePaths[key]}</span>
                           <Icon name="arrow" />
                         </span>
                         <span className="package-description">{t[`packages.${key}.description`]}</span>
-                      </Link>
+                      </DocsLink>
                     </li>
                   ))}
                 </ul>
@@ -123,26 +128,26 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
             );
           })}
         </div>
-        <Link className="plain-action conversion-guide-link" to={localePath(locale, ['manual', 'conversion'])}>
+        <DocsLink className="plain-action conversion-guide-link" to={siteRoutes.manual(locale, 'conversion')}>
           {t.conversionGuide}
           <Icon name="arrow" />
-        </Link>
+        </DocsLink>
       </section>
       <section className="start-band">
         <div>
           <p className="overline">{t.startBandEyebrow}</p>
           <h2>{t.startBandTitle}</h2>
-          <Link className="plain-action" to={localePath(locale, ['manual', 'getting-started'])}>
+          <DocsLink className="plain-action" to={siteRoutes.manual(locale, 'getting-started')}>
             {t.getStarted}
             <Icon name="arrow" />
-          </Link>
+          </DocsLink>
         </div>
         <div className="terminal">
           <div className="terminal-head">
             <span>{t.terminalLabel}</span>
             <CopyButton value={installCommand} label={t.copy} success={t.copied} failure={t.copyFailed} />
           </div>
-          <pre>{installCommand}</pre>
+          <pre dir="ltr">{installCommand}</pre>
         </div>
       </section>
     </main>

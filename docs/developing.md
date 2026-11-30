@@ -77,7 +77,7 @@ generated output to be checked. Record checks actually run and their results; do
 | Command | Output |
 | --- | --- |
 | `pnpm build` | Build all conversion packages under `packages/` |
-| `make manual-sync` | Optional: refresh only manuals under `site/data/manual/` from `site/manual-source/` |
+| `make manual-sync` | Optional: refresh only manuals under `site/data/manual/` from `site/content/manual/` |
 | `make site-data` | Sync manuals, generate API and package README data, then build search indexes under `site/data/` |
 | `make build-site` | Run `site-data`, build the site frontend, and generate static routes in `site/dist/` |
 
@@ -120,7 +120,7 @@ separately; generated files remain under `site/data/`.
 
 See [API documentation translation](../site/README.md#api-documentation-translation) for the snapshot translation workflow.
 The [site README](../site/README.md) describes site data and deployment. Manual sources are maintained under
-`site/manual-source/`; `make site-data` invokes `make manual-sync` to write the CDN-ready files to `site/data/manual/`.
+`site/content/manual/`; `make site-data` invokes `make manual-sync` to write the CDN-ready files to `site/data/manual/`.
 
 ## Cleaning
 

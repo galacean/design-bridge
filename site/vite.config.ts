@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig(() => ({
   plugins: [react()],
   base: normalizeBase(process.env.SITE_BASE_PATH ?? '/'),
-  resolve: { dedupe: ['react', 'react-dom', 'react-router-dom'] },
+  resolve: { dedupe: ['react', 'react-dom', 'highlight.js'] },
   server: {
     host: true,
     port: 8081,
