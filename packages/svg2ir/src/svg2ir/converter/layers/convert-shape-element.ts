@@ -1,6 +1,7 @@
 import type { Element } from '@svgdotjs/svg.js';
 import type { IRAnimatedProperty, IRLayer, IRVec3 } from '@galacean/animation-ir';
 import { IRLayerType, IRShapePrimitiveType } from '@galacean/animation-ir';
+import { readStaticShapeProperty } from '../../../common/shape-property';
 import { mapSVGColorToIRColor } from '../../map-color';
 import { accumulateOpacity } from '../../matrix';
 import { isSVGElementVisible } from '../../read-attributes';
@@ -28,8 +29,8 @@ export function convertShapeElement (element: Element, context: ShapeConversionC
       element,
       shape.fills ?? [],
       shape.strokes ?? [],
-      shape.strokes[0]?.width,
-      shape.customPaths,
+      readStaticShapeProperty(shape.strokes[0]?.width),
+      readStaticShapeProperty(shape.customPaths),
     );
 
   warnUnsupportedAttributes(context.es, element, tag, context.emit, context.strict, context.idEls, false, dashSynthesized);
@@ -87,7 +88,7 @@ export function convertShapeElement (element: Element, context: ShapeConversionC
         fill: fillRaw,
         stroke: strokeRaw,
       },
-      shape.strokes[0]?.width ?? 1,
+      readStaticShapeProperty(shape.strokes[0]?.width) ?? 1,
     );
     const ancestorOpacityAnimated = hasAnimatedAncestorOpacity(element);
     const opacityAnimated = ancestorOpacityAnimated || hasDirectOpacityAnimation(node);

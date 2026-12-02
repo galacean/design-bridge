@@ -1,6 +1,7 @@
 import type { IRBezierPath, IRShape } from '@galacean/animation-ir';
 import type { Element } from '@svgdotjs/svg.js';
 import type { SVGPreservedShapeAnimation } from '../../../svg-preserved-data';
+import { readStaticShapeProperty } from '../../../common/shape-property';
 import { normalizePathCommands, normalizedToCustomShapePaths } from '../../normalize-path';
 import { collectSMILAnimationElements } from './resolve-animation-target';
 import { parseSMILTag } from './parse-timeline';
@@ -36,13 +37,15 @@ export function parseShapeGeometryAnimation (
   const frames: Array<{ time: number; paths: IRBezierPath[]; order: number }> = [];
   const beginCache = new Map<globalThis.Element, number[]>();
 
+  const position = readStaticShapeProperty(shape.position);
+
   animations.forEach((animationElement, order) => {
     const spec = buildShapeAnimationSpec(
       animationElement,
       attributeName,
       closed,
-      shape.position[0],
-      shape.position[1],
+      position[0],
+      position[1],
       basePaths,
     );
 
@@ -245,10 +248,11 @@ function resolveShapeValue (
 }
 
 function readBasePaths (shape: Extract<IRShape, { primitiveType: 'custom' }>, baseRaw: string): IRBezierPath[] | undefined {
+  const paths = readStaticShapeProperty(shape.customPaths);
   const hasAuthoredGeometry = baseRaw.trim() !== '';
-  const hasParsedGeometry = shape.customPaths.some(path => path.closed || path.points.length > 1);
+  const hasParsedGeometry = paths.some(path => path.closed || path.points.length > 1);
 
-  return hasAuthoredGeometry || hasParsedGeometry ? shape.customPaths : undefined;
+  return hasAuthoredGeometry || hasParsedGeometry ? paths : undefined;
 }
 
 function parseShapePaths (

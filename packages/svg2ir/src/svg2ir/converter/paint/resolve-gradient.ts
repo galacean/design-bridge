@@ -20,12 +20,13 @@ function attrVal (el: Element, name: string): string | number | null | undefined
  */
 import type EditableSVG from '../../../parse-svg/svg-parser';
 import type { Element } from '@svgdotjs/svg.js';
-import type { IRColor, IRGradientPaint } from '@galacean/animation-ir';
+import type { IRColor, IRGradientColorStop, IRGradientPaint } from '@galacean/animation-ir';
 import { IRPaintType } from '@galacean/animation-ir';
+import { buildStaticShapeProperty } from '../../../common/shape-property';
 import { mapSVGColorToIRColor } from '../../map-color';
 import { parseTransform, transformPoint } from '../../matrix';
 
-type GradientStops = IRGradientPaint['gradientStops'];
+type GradientStops = IRGradientColorStop[];
 
 export interface ShapeBBox {
   minX: number;
@@ -210,9 +211,9 @@ function parseLinear (
 
   return {
     type: IRPaintType.LinearGradient,
-    gradientStops: stops,
-    gradientStart: toUV(x1, y1, bbox),
-    gradientEnd: toUV(x2, y2, bbox),
+    gradientStops: buildStaticShapeProperty(stops),
+    gradientStart: buildStaticShapeProperty(toUV(x1, y1, bbox)),
+    gradientEnd: buildStaticShapeProperty(toUV(x2, y2, bbox)),
   };
 }
 
@@ -259,9 +260,9 @@ function parseRadial (
 
   return {
     type: IRPaintType.RadialGradient,
-    gradientStops: stops,
-    gradientStart: toUV(ccx, ccy, bbox),
-    gradientEnd: toUV(ccx + rAbs, ccy, bbox),
+    gradientStops: buildStaticShapeProperty(stops),
+    gradientStart: buildStaticShapeProperty(toUV(ccx, ccy, bbox)),
+    gradientEnd: buildStaticShapeProperty(toUV(ccx + rAbs, ccy, bbox)),
   };
 }
 

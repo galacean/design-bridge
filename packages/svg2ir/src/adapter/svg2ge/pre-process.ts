@@ -2,6 +2,7 @@ import type {
   IRAnimatedProperty, IRScene, IRKeyframe, IRPropertyValue, IRTransform,
 } from '@galacean/animation-ir';
 import type { SVGPreservedPaintAnimation, SVGPreservedShapeAnimation } from '../../svg-preserved-data';
+import { buildStaticShapeProperty } from '../../common/shape-property';
 import { normalizeShapeAnimationForGE } from './normalize-shape-animation';
 
 function keyframeValuesDiffer (a: unknown, b: unknown): boolean {
@@ -66,7 +67,7 @@ export function applyShapeAnimationBasePaths (
     const shape = layer.content.shapes[0];
 
     if (shape == null || shape.primitiveType !== 'custom') { continue; }
-    shape.customPaths = firstPaths;
+    shape.customPaths = buildStaticShapeProperty(firstPaths);
   }
 }
 

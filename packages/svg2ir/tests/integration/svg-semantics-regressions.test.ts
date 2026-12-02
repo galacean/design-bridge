@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { convertSVGToIR } from '@galacean/svg2ir';
-import type { IRBezierPath, IRColor, IRLayer, IRShape } from '@galacean/animation-ir';
+import type {
+  IRBezierPath, IRColor, IRLayer, IRRectangleShape, IRShape,
+} from '@galacean/animation-ir';
 
 interface StaticValue<T> { type: 'static'; value: T }
 
@@ -22,11 +24,11 @@ function getShapeLayers(svg: string): ShapeLayerView[] {
 function getSolidColor(layer: ShapeLayerView): IRColor {
   const paint = layer.content.shapes[0].fills[0];
 
-  if (paint?.type !== 'solid') {
+  if (paint?.type !== 'solid' || paint.color.type !== 'static') {
     throw new Error('Expected a solid fill.');
   }
 
-  return paint.color;
+  return paint.color.value;
 }
 
 describe('SVG semantics regressions', () => {
@@ -100,10 +102,10 @@ describe('SVG semantics regressions', () => {
         <rect x="10%" y="20%" width="50%" height="40%" fill="red"/>
       </svg>
     `);
-    const shape = layer.content.shapes[0] as IRShape & { width: number; height: number };
+    const shape = layer.content.shapes[0] as IRRectangleShape;
 
-    expect(shape.width).toBe(100);
-    expect(shape.height).toBe(40);
+    expect(shape.width).toEqual({ type: 'static', value: 100 });
+    expect(shape.height).toEqual({ type: 'static', value: 40 });
     expect(layer.transform.position?.value).toEqual([70, 40, 0]);
     expect(JSON.stringify(layer)).not.toContain('null');
   });

@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { convertSVGToIR } from '@galacean/svg2ir';
-import type { IRShapeLayer } from '@galacean/animation-ir';
+import type { IRAnimatedProperty, IRPropertyValue, IRShapeLayer } from '@galacean/animation-ir';
 
 // use 展开成实例层(GE by-value,svg2ir deflatten)。
 // 每个产一个实例,引用同一份 geometry 副本;use 的 x/y 平移加到实例 position。
 
 const FIXTURE = path.join(__dirname, '../fixtures/handwritten/use-symbol.svg');
+
+function unwrapStatic<T extends IRPropertyValue>(prop: IRAnimatedProperty<T>): T {
+  if (prop.type !== 'static') {
+    throw new Error('Expected static shape property.');
+  }
+
+  return prop.value;
+}
 
 describe('fixture: <use> 展开', () => {
   it('3 个 use 产 3 个实例层(deflatten)', async () => {
@@ -48,8 +56,8 @@ describe('fixture: <use> 展开', () => {
       throw new Error('expected solid fills');
     }
 
-    firstPaint.color[0] = 0.25;
-    expect(secondPaint.color).toEqual([1, 0, 0, 1]);
+    unwrapStatic(firstPaint.color)[0] = 0.25;
+    expect(unwrapStatic(secondPaint.color)).toEqual([1, 0, 0, 1]);
   });
 
   it('两个 use 引用同一 symbol 时，嵌套 shape 数据互不共享', async () => {
@@ -72,16 +80,18 @@ describe('fixture: <use> 展开', () => {
     }
     const firstPaint = firstShape.fills[0];
     const secondPaint = secondShape.fills[0];
-    const secondPointX = secondShape.customPaths[0]?.points[0]?.x;
+    const firstPaths = unwrapStatic(firstShape.customPaths);
+    const secondPaths = unwrapStatic(secondShape.customPaths);
+    const secondPointX = secondPaths[0]?.points[0]?.x;
 
     if (firstPaint?.type !== 'solid' || secondPaint?.type !== 'solid') {
       throw new Error('expected symbol shape with solid fills');
     }
 
-    firstPaint.color[0] = 0.25;
-    firstShape.customPaths[0].points[0].x = 12;
-    expect(secondPaint.color).toEqual([1, 0, 0, 1]);
-    expect(secondShape.customPaths[0]?.points[0]?.x).toBe(secondPointX);
+    unwrapStatic(firstPaint.color)[0] = 0.25;
+    firstPaths[0].points[0].x = 12;
+    expect(unwrapStatic(secondPaint.color)).toEqual([1, 0, 0, 1]);
+    expect(secondPaths[0]?.points[0]?.x).toBe(secondPointX);
   });
 
   it('use 的 x/y 平移到实例 position', async () => {
@@ -115,11 +125,12 @@ describe('fixture: <use> 展开', () => {
       <g fill="none" stroke="none"><use href="#r" stroke="#999"/></g>
     </svg>`;
     const r = convertSVGToIR(svg);
-    const shape = (r.ir.compositions[0].layers[0] as unknown as { content: { shapes: Array<{ fills: unknown[]; strokes: Array<{ width: number }> }> } }).content.shapes[0];
+    const layer = r.ir.compositions[0].layers[0] as IRShapeLayer;
+    const shape = layer.content.shapes[0];
 
     expect(shape.fills).toHaveLength(0);
     expect(shape.strokes).toHaveLength(1);
-    expect(shape.strokes[0]?.width).toBe(1);
+    expect(shape.strokes[0]?.width).toEqual({ type: 'static', value: 1 });
   });
 
   it('use 自身显式 fill 优先于祖先 fill=none', async () => {
@@ -128,10 +139,11 @@ describe('fixture: <use> 展开', () => {
       <g fill="none"><use href="#r" fill="#f00"/></g>
     </svg>`;
     const r = convertSVGToIR(svg);
-    const shape = (r.ir.compositions[0].layers[0] as unknown as { content: { shapes: Array<{ fills: Array<{ color?: number[] }> }> } }).content.shapes[0];
+    const layer = r.ir.compositions[0].layers[0] as IRShapeLayer;
+    const shape = layer.content.shapes[0];
 
     expect(shape.fills).toHaveLength(1);
-    expect(shape.fills[0].color).toEqual([1, 0, 0, 1]);
+    expect(shape.fills[0]).toEqual({ type: 'solid', color: { type: 'static', value: [1, 0, 0, 1] } });
   });
 
   // <use> 实例需要累乘祖先与自身 transform，并以目标形状中心作为 anchor。
@@ -187,12 +199,14 @@ describe('fixture: <use> 展开', () => {
       <g transform="translate(102,42)"><use href="#r"/></g>
     </svg>`;
     const r = convertSVGToIR(svg);
-    const l = r.ir.compositions[0].layers[0] as { transform: { anchor: { value: number[] } }; content: { shapes: Array<{ position: [number, number] }> } };
+    const l = r.ir.compositions[0].layers[0] as IRShapeLayer;
+    const anchor = unwrapStatic(l.transform!.anchor!);
+    const shapePosition = unwrapStatic(l.content.shapes[0].position);
 
     // 目标 rect 中心 (50,50) = shape.position;anchor 应 = (50,50),非 (0,0)。
-    expect(l.transform.anchor.value[0]).toBeCloseTo(50, 5);
-    expect(l.transform.anchor.value[1]).toBeCloseTo(50, 5);
-    expect(l.content.shapes[0].position[0]).toBeCloseTo(50, 5);
+    expect(anchor[0]).toBeCloseTo(50, 5);
+    expect(anchor[1]).toBeCloseTo(50, 5);
+    expect(shapePosition[0]).toBeCloseTo(50, 5);
   });
 
   // SVG text 可被 use 实例化，目标为 text 时展开为策略富文本 layer。
@@ -268,7 +282,7 @@ describe('fixture: <use> 展开', () => {
 
     expect(fill?.type).toBe('solid');
     if (fill?.type !== 'solid') { throw new Error('Expected a solid fill.'); }
-    expect(fill.color).toEqual([1, 0, 0, 1]);
+    expect(unwrapStatic(fill.color)).toEqual([1, 0, 0, 1]);
   });
 
   it('use 引用 g 会应用 group 的 transform 动画', async () => {

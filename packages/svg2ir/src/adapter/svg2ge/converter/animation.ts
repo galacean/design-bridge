@@ -38,7 +38,9 @@ function getScalarValue (keyframe: IRKeyframe, dimensionIndex?: number): number 
   }
 
   if (Array.isArray(value) && dimensionIndex != null) {
-    return value[dimensionIndex] ?? 0;
+    const item = value[dimensionIndex];
+
+    return typeof item === 'number' ? item : 0;
   }
 
   return 0;

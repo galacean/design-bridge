@@ -275,9 +275,12 @@ describe('preserved editing isolation', () => {
       { ...nullLayer('image'), type: 'image', content: { assetId: 'shared' },
         localBounds: { x: 0, y: 0, width: 100, height: 100 } },
       { ...nullLayer('shape'), type: 'shape', content: { shapes: [{
-        primitiveType: 'rectangle', position: [0, 0], width: 100, height: 100,
+        primitiveType: 'rectangle',
+        position: { type: 'static', value: [0, 0] },
+        width: { type: 'static', value: 100 },
+        height: { type: 'static', value: 100 },
         fills: channel === 'fill' ? [paint] : [],
-        strokes: channel === 'stroke' ? [{ paint, width: 2, cap: 'butt', join: 'miter' }] : [],
+        strokes: channel === 'stroke' ? [{ paint, width: { type: 'static', value: 2 }, cap: 'butt', join: 'miter' }] : [],
       }] } },
     ]);
 
