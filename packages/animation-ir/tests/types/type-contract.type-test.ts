@@ -2,7 +2,7 @@
 import type {
   IRAnimatedProperty, IRAsset, IRComposition, IRGradientPaint, IRLayer,
   IRParticleBurst, IRScene, IRShape, IRShapeStroke, IRTextContent,
-  IRTransform,
+  IRTextStroke, IRTextStyle, IRTransform,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
@@ -29,11 +29,15 @@ const shape: IRShape = {
   fills: [gradient],
   strokes: [{ paint: gradient, width: { type: 'static', value: 2 }, cap: 'round', join: 'bevel' }],
 };
+const textStroke: IRTextStroke = { color: [1, 1, 1, 1], width: 2, paintOrder: 'fill-first' };
+const textStyle: IRTextStyle = {
+  fontAssetId: 'font', fontSize: 12, color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 16,
+  decoration: 'underline', stroke: textStroke, baselineShift: -2,
+};
 const text: IRTextContent = {
-  text: 'Hello', fontAssetId: 'font', fontSize: 12, color: [0, 0, 0, 1],
-  letterSpacing: 0, lineHeight: 16, textAlign: 'left',
-  sizeMode: 'fixed', wrap: true, overflow: 'shrink', verticalAlign: 'center',
-  styleRanges: [{ start: 1, end: 5, fontSize: 20, color: [1, 0, 0, 1] }],
+  ...textStyle, text: 'Hello', textAlign: 'justify', paragraphSpacing: 8,
+  sizeMode: 'fixed', wrap: true, overflow: 'ellipsis', verticalAlign: 'center',
+  styleRanges: [{ start: 1, end: 5, fontSize: 20, lineHeight: 24, color: [1, 0, 0, 1], baselineShift: 4 }],
 };
 const composition: IRComposition = {
   id: 'root', width: 100, height: 100, frameRate: 29.97, inPoint: 0, outPoint: 60, endBehavior: 'loop',

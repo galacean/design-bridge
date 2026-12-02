@@ -101,24 +101,30 @@ assertIRScene(scene);
 
 ### 富文本
 
+`IRTextContent` 与 `IRTextStyleRange` 共用字符级样式 `IRTextStyle`：`fontAssetId`、`fontSize`、`color`、`letterSpacing`、
+`lineHeight`，以及可选的 `decoration`（默认 `none`，支持 `underline`、`line-through`）、`stroke`（`color`、非负局部像素
+`width`，以及默认 `fill-first` 的填充压描边顺序 `paintOrder`）和 `baselineShift`（局部像素基线偏移，默认 `0`，正值上移）。
+
 `IRTextStyleRange` 使用 `start`、`end` 表示非空的左闭右开范围 `[start, end)`，单位是 UTF-16 code unit，
 与 JavaScript 字符串索引一致。片段必须有序、不重叠、不超出 `text.length`，且边界不能拆开代理对。
-片段可以覆盖 `fontAssetId`、`fontSize`、`color`、`letterSpacing`；省略的样式和未覆盖的文字继承
-Text Content 的默认样式，不继承相邻片段。省略 `styleRanges` 或使用空数组时，全文采用默认样式。
+省略的样式和未覆盖的文字继承 Text Content 的默认样式，不继承相邻片段；省略 `styleRanges` 或使用空数组时，全文采用默认样式。
 
 ```ts
 import type { IRTextContent } from '@galacean/animation-ir';
 
 const content: IRTextContent = {
-  text: 'Hello world', fontAssetId: 'font:body', fontSize: 16,
-  color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 20, textAlign: 'left',
-  styleRanges: [{ start: 6, end: 11, fontAssetId: 'font:emphasis', color: [1, 0, 0, 1] }],
+  text: '¥99.00\n限时特惠', fontAssetId: 'font:body', fontSize: 16,
+  color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 22, textAlign: 'left',
+  styleRanges: [
+    { start: 1, end: 3, fontAssetId: 'font:emphasis', fontSize: 32, lineHeight: 38, color: [1, 0, 0, 1] },
+    { start: 3, end: 6, fontSize: 14, baselineShift: 6, decoration: 'underline' },
+  ],
 };
 ```
 
-两个字体 ID 都必须引用 Font Asset，字族、字重和斜体信息由该资源提供。显式换行保存在 `text` 的 `\n`
-中；行高和对齐作用于整个文本块。文字和片段样式保持静态。逐字定位、沿路径排版和来源专属 markup
-不属于此契约。
+所有字体 ID 都必须引用 Font Asset，字族、字重和斜体信息由该资源提供。显式分段保存在 `text` 的 `\n` 中；
+每一行的实际行高取该行内所有生效片段 `lineHeight` 的最大值（空行取默认 `lineHeight`），显式 `\n` 换行后额外增加可选非负
+`paragraphSpacing`（默认 `0`）。文字和片段样式保持静态；逐字动画器、沿路径排版和来源专属 markup 不属于此契约。
 
 ### 文本布局
 
@@ -127,12 +133,14 @@ const content: IRTextContent = {
 
 | 字段 | 可选值 | 默认值 |
 | --- | --- | --- |
+| `textAlign` | `left`、`center`、`right`、`justify`（必填） | — |
+| `paragraphSpacing` | 显式 `\n` 后的非负局部像素段间距 | `0` |
 | `sizeMode` | `fixed`、`auto-width`、`auto-height` | `auto-width` |
 | `wrap` | `true` 按约束宽度自动折行；`false` 仅按显式 `\n` 换行 | `false` |
-| `overflow` | `visible`、`clip`、`shrink` | `visible` |
+| `overflow` | `visible`、`clip`、`shrink`、`ellipsis` | `visible` |
 | `verticalAlign` | `top`、`center`、`bottom` | `top` |
 
-`localBounds.x/y` 是排版框在图层局部像素坐标中的原点；省略边界时原点为 `(0, 0)`。
+`localBounds.x/y` 是排版框在图层局部像素坐标中的基准框；省略边界时 `x`、`y`、`width`、`height` 均为 `0`。
 它表示排版框，不是可见字形轮廓的包围盒。宽高分别按尺寸模式解释：
 
 | 尺寸模式 | `localBounds` 提供的约束 | 由文字排版计算的尺寸 |
@@ -141,14 +149,16 @@ const content: IRTextContent = {
 | `auto-height` | 必须提供边界，`width` 大于零 | 分行后的高度 |
 | `auto-width` | 不约束宽高，边界可省略 | 按显式换行排版后的宽高 |
 
-自动尺寸轴上保存的宽高仅作为测量提示，消费方必须根据文字重新计算，不能用这些值限制换行、对齐、裁切
-或缩小适配。只要提供 `localBounds`，四个成员仍须齐全，宽高须为有限非负数；自动尺寸轴可用 `0`
-表示尚未测量。`wrap: true` 必须配合 `fixed` 或 `auto-height`。自动尺寸变化时保持框原点和
-Transform 中以局部像素表示的 anchor 不变，不能隐式将它们移到新的中心。
+自动尺寸轴上保存的宽高仅作为测量提示，消费方必须根据文字重新计算，不能用这些值限制换行、对齐、裁切、缩小适配或省略号。
+只要提供 `localBounds`，四个成员仍须齐全，宽高须为有限非负数；自动尺寸轴可用 `0` 表示尚未测量。重算自动尺寸轴时，保持该轴按
+对齐方式确定的参考边/中心不变（水平：`left`/`justify` 固定 `x`，`center` 固定 `x + width / 2`，`right` 固定 `x + width`；
+垂直：`top` 固定 `y`，`center` 固定 `y + height / 2`，`bottom` 固定 `y + height`），同时保持 Transform 的局部像素 `anchor`
+不变，从而同时兼容 Figma 自动文本框与 AE 点文本在回退字体下的对齐稳定性。
 
-先求解分行和自动尺寸，再处理溢出。`visible` 允许内容显示在框外；`clip` 裁切到求解后的排版框；
-`shrink` 将排版后的文本块等比缩小，使宽高适配排版框，字号、字间距和行高随之缩放，既不放大，
-也不在缩放后重新折行。随后在排版框内应用水平 `textAlign` 和 `verticalAlign`，需要裁切时最后裁切。
+`wrap: true`、`overflow: 'clip'` 和 `overflow: 'ellipsis'` 要求 `fixed` 或 `auto-height`；`overflow: 'shrink'` 要求 `fixed`。
+先求解分行和自动尺寸。`visible` 允许内容显示在框外；`clip` 裁切到求解后的排版框；`ellipsis` 在溢出末尾截断并显示省略号；
+`shrink` 将排版后的文本块等比缩小以适配固定框，字号、字间距、行高、段间距、描边宽度与基线偏移同步缩放，既不放大，也不在缩放后重新折行。
+`justify` 拉伸自动折行行以填满框宽，每段末行保持左对齐。随后在排版框内应用水平 `textAlign` 和 `verticalAlign`，需要裁切时最后裁切。
 文本布局和样式区间保持静态，可以通过图层 Transform 对整体结果制作动画。
 
 ```ts

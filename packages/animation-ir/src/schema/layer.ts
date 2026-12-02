@@ -2,34 +2,52 @@ import type { IRParticleContent } from './particle.js';
 import type { IRBezierPath, IRShape } from './shape.js';
 import type { IRColor, IREndBehavior, IRLayerTime, IRPrecompTime, IRTransform } from './value-types.js';
 
-/**
- * Non-empty [start, end) range in UTF-16 code units; must not split surrogate pairs.
- * Omitted styles inherit from IRTextContent.
- */
-export interface IRTextStyleRange {
-  start: number;
-  end: number;
-  /** Resolves family, weight and style from a Font Asset. */
-  fontAssetId?: string;
-  fontSize?: number;
-  color?: IRColor;
-  letterSpacing?: number;
+/** Glyph outline style; stroke width is centered on the glyph contour in Layer-local pixels. */
+export interface IRTextStroke {
+  color: IRColor;
+  /** Non-negative stroke width in Layer-local pixels; 0 disables visible stroke. */
+  width: number;
+  /** Defaults to fill-first (fill painted over stroke, matching AE fill-over-stroke). */
+  paintOrder?: 'fill-first' | 'stroke-first';
 }
 
-/** Static text with block layout and range styles; font fallback, shaping and glyph metrics are consumer-defined. */
-export interface IRTextContent {
-  color: IRColor;
-  text: string;
+/** Character-level typographic style shared by IRTextContent defaults and IRTextStyleRange overrides. */
+export interface IRTextStyle {
+  /** Resolves family, weight and style from a Font Asset. */
   fontAssetId: string;
   /** Font size in Layer-local pixels. */
   fontSize: number;
+  color: IRColor;
   /** Additional character spacing in local pixels; independent of fontSize, may be negative. */
   letterSpacing: number;
-  /** Vertical advance between lines in Layer-local pixels, not a fontSize multiplier. */
+  /** Vertical advance for lines containing this run in Layer-local pixels, not a fontSize multiplier. */
   lineHeight: number;
-  textAlign: 'left' | 'center' | 'right';
+  /** Defaults to none. */
+  decoration?: 'none' | 'underline' | 'line-through';
+  /** Optional glyph outline; omitted means no stroke. */
+  stroke?: IRTextStroke;
+  /** Vertical baseline offset in local pixels; defaults to 0, positive shifts upward. */
+  baselineShift?: number;
+}
+
+/**
+ * Non-empty [start, end) range in UTF-16 code units; must not split surrogate pairs.
+ * Omitted styles inherit from IRTextContent, never from adjacent ranges.
+ */
+export interface IRTextStyleRange extends Partial<IRTextStyle> {
+  start: number;
+  end: number;
+}
+
+/** Static rich text with block layout and range styles; font fallback, shaping and glyph metrics are consumer-defined. */
+export interface IRTextContent extends IRTextStyle {
+  text: string;
+  /** Justify expands spacing on wrapped lines except the final line of each paragraph. */
+  textAlign: 'left' | 'center' | 'right' | 'justify';
   /** Sorted, non-overlapping; uncovered text keeps the default style. */
   styleRanges?: IRTextStyleRange[];
+  /** Extra vertical space after explicit \n breaks in local pixels; defaults to 0. */
+  paragraphSpacing?: number;
   /**
    * Defaults to auto-width. Fixed constrains both localBounds dimensions; auto-height constrains width.
    * Other dimensions are measured from text after line breaking.
@@ -41,10 +59,10 @@ export interface IRTextContent {
    */
   wrap?: boolean;
   /**
-   * Defaults to visible. Clip crops to the resolved box; shrink uniformly reduces the laid-out block,
-   * including spacing, to fit without reflow. Resolve wrapping and dimensions before overflow, then alignment.
+   * Defaults to visible. Clip crops to a fixed/auto-height box; shrink uniformly reduces the laid-out block
+   * to fit a fixed box without reflow; ellipsis truncates overflowing content at the end.
    */
-  overflow?: 'visible' | 'clip' | 'shrink';
+  overflow?: 'visible' | 'clip' | 'shrink' | 'ellipsis';
   /** Defaults to top; aligns within the resolved box after shrinking. */
   verticalAlign?: 'top' | 'center' | 'bottom';
 }
@@ -170,10 +188,11 @@ export interface IRTextLayer extends IRLayerBase {
   type: 'text';
   content: IRTextContent;
   /**
-   * Layout box in local pixels, not glyph bounds; defaults to origin (0, 0) when omitted.
-   * Required for fixed/auto-height, with positive constrained dimensions. Automatic dimensions are
-   * finite non-negative measurement hints (0 if unmeasured); recompute from text, never use as constraints.
-   * Resizing preserves the origin and transform anchor.
+   * Layout box in local pixels, not glyph bounds; defaults to origin (0, 0) with 0 hints when omitted.
+   * Required for fixed/auto-height, with positive constrained dimensions. Automatic dimensions are finite
+   * non-negative measurement hints (0 if unmeasured); recompute from text while preserving the alignment
+   * reference on each automatic axis (x for left/justify, x + width / 2 for center, x + width for right;
+   * y for top, y + height / 2 for center, y + height for bottom) and the authored transform anchor.
    */
   localBounds?: IRLocalBounds;
 }

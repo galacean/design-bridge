@@ -11,7 +11,80 @@ import {
   isRecord, validateColor,
 } from './value-validation.js';
 
-export function validateTextData(ctx: ValidationContext, value: unknown, path: string, layerId: string | undefined): void {
+function validateTextStroke(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId: string | undefined,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_TEXT_DATA_INVALID', path, 'must be an object', layerId);
+
+    return;
+  }
+  validateColor(ctx, value['color'], 'IR_TEXT_COLOR_INVALID', `${path}.color`, layerId);
+  if (!isFiniteNumber(value['width']) || value['width'] < 0) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.width`, 'must be greater than or equal to 0', layerId);
+  }
+  const paintOrder = value['paintOrder'];
+
+  if (paintOrder !== undefined && paintOrder !== 'fill-first' && paintOrder !== 'stroke-first') {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.paintOrder`, 'must be fill-first or stroke-first', layerId);
+  }
+}
+
+function validateTextStyleFields(
+  ctx: ValidationContext,
+  value: Record<string, unknown>,
+  path: string,
+  layerId: string | undefined,
+  required: boolean,
+): void {
+  if ((required || value['fontAssetId'] !== undefined) && !isIRId(value['fontAssetId'])) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.fontAssetId`, 'must be a valid Asset ID', layerId);
+  }
+  if (
+    (required || value['fontSize'] !== undefined)
+    && (!isFiniteNumber(value['fontSize']) || value['fontSize'] <= 0)
+  ) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.fontSize`, 'must be greater than 0', layerId);
+  }
+  if (required || value['color'] !== undefined) {
+    validateColor(ctx, value['color'], 'IR_TEXT_COLOR_INVALID', `${path}.color`, layerId);
+  }
+  if ((required || value['letterSpacing'] !== undefined) && !isFiniteNumber(value['letterSpacing'])) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.letterSpacing`, 'must be finite', layerId);
+  }
+  if (
+    (required || value['lineHeight'] !== undefined)
+    && (!isFiniteNumber(value['lineHeight']) || value['lineHeight'] <= 0)
+  ) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.lineHeight`, 'must be greater than 0', layerId);
+  }
+  const decoration = value['decoration'];
+
+  if (
+    decoration !== undefined
+    && decoration !== 'none'
+    && decoration !== 'underline'
+    && decoration !== 'line-through'
+  ) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.decoration`, 'must be none, underline, or line-through', layerId);
+  }
+  if (value['stroke'] !== undefined) {
+    validateTextStroke(ctx, value['stroke'], `${path}.stroke`, layerId);
+  }
+  if (value['baselineShift'] !== undefined && !isFiniteNumber(value['baselineShift'])) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.baselineShift`, 'must be finite', layerId);
+  }
+}
+
+export function validateTextData(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId: string | undefined,
+): void {
   if (!isRecord(value)) {
     ctx.error('IR_TEXT_DATA_INVALID', path, 'must be an object', layerId);
 
@@ -21,41 +94,63 @@ export function validateTextData(ctx: ValidationContext, value: unknown, path: s
   if (typeof value['text'] !== 'string') {
     ctx.error('IR_TEXT_DATA_INVALID', `${path}.text`, 'must be a string', layerId);
   }
-  if (!isIRId(value['fontAssetId'])) {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.fontAssetId`, 'must be a valid Asset ID', layerId);
-  }
-  if (!isFiniteNumber(value['fontSize']) || value['fontSize'] <= 0) {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.fontSize`, 'must be greater than 0', layerId);
-  }
-  validateColor(ctx, value['color'], 'IR_TEXT_COLOR_INVALID', `${path}.color`, layerId);
+  validateTextStyleFields(ctx, value, path, layerId, true);
 
-  if (value['textAlign'] !== 'left' && value['textAlign'] !== 'center' && value['textAlign'] !== 'right') {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.textAlign`, 'must be left, center, or right', layerId);
-  }
-  if (!isFiniteNumber(value['letterSpacing'])) {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.letterSpacing`, 'must be finite', layerId);
-  }
+  const textAlign = value['textAlign'];
 
-  if (!isFiniteNumber(value['lineHeight']) || value['lineHeight'] <= 0) {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.lineHeight`, 'must be greater than 0', layerId);
+  if (textAlign !== 'left' && textAlign !== 'center' && textAlign !== 'right' && textAlign !== 'justify') {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.textAlign`, 'must be left, center, right, or justify', layerId);
+  }
+  if (
+    value['paragraphSpacing'] !== undefined
+    && (!isFiniteNumber(value['paragraphSpacing']) || value['paragraphSpacing'] < 0)
+  ) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.paragraphSpacing`, 'must be greater than or equal to 0', layerId);
   }
   const sizeMode = value['sizeMode'];
   const wrap = value['wrap'];
   const overflow = value['overflow'];
   const verticalAlign = value['verticalAlign'];
+  const validSizeMode =
+    sizeMode === undefined || sizeMode === 'fixed' || sizeMode === 'auto-width' || sizeMode === 'auto-height';
 
-  if (sizeMode !== undefined && sizeMode !== 'fixed' && sizeMode !== 'auto-width' && sizeMode !== 'auto-height') {
+  if (!validSizeMode) {
     ctx.error('IR_TEXT_DATA_INVALID', `${path}.sizeMode`, 'must be fixed, auto-width, or auto-height', layerId);
   }
   if (wrap !== undefined && typeof wrap !== 'boolean') {
     ctx.error('IR_TEXT_DATA_INVALID', `${path}.wrap`, 'must be boolean', layerId);
-  } else if (wrap === true && (sizeMode === undefined || sizeMode === 'auto-width')) {
+  } else if (wrap === true && validSizeMode && (sizeMode === undefined || sizeMode === 'auto-width')) {
     ctx.error('IR_TEXT_DATA_INVALID', `${path}.wrap`, 'requires fixed or auto-height sizeMode', layerId);
   }
-  if (overflow !== undefined && overflow !== 'visible' && overflow !== 'clip' && overflow !== 'shrink') {
-    ctx.error('IR_TEXT_DATA_INVALID', `${path}.overflow`, 'must be visible, clip, or shrink', layerId);
+  if (
+    overflow !== undefined
+    && overflow !== 'visible'
+    && overflow !== 'clip'
+    && overflow !== 'shrink'
+    && overflow !== 'ellipsis'
+  ) {
+    ctx.error('IR_TEXT_DATA_INVALID', `${path}.overflow`, 'must be visible, clip, shrink, or ellipsis', layerId);
+  } else if (validSizeMode) {
+    if (overflow === 'shrink' && sizeMode !== 'fixed') {
+      ctx.error('IR_TEXT_DATA_INVALID', `${path}.overflow`, 'shrink overflow requires fixed sizeMode', layerId);
+    } else if (
+      (overflow === 'clip' || overflow === 'ellipsis')
+      && (sizeMode === undefined || sizeMode === 'auto-width')
+    ) {
+      ctx.error(
+        'IR_TEXT_DATA_INVALID',
+        `${path}.overflow`,
+        `${overflow} overflow requires fixed or auto-height sizeMode`,
+        layerId,
+      );
+    }
   }
-  if (verticalAlign !== undefined && verticalAlign !== 'top' && verticalAlign !== 'center' && verticalAlign !== 'bottom') {
+  if (
+    verticalAlign !== undefined
+    && verticalAlign !== 'top'
+    && verticalAlign !== 'center'
+    && verticalAlign !== 'bottom'
+  ) {
     ctx.error('IR_TEXT_DATA_INVALID', `${path}.verticalAlign`, 'must be top, center, or bottom', layerId);
   }
   validateTextStyleRanges(ctx, value['styleRanges'], value['text'], `${path}.styleRanges`, layerId);
@@ -116,18 +211,7 @@ function validateTextStyleRanges(
       }
       previousEnd = Math.max(previousEnd, end);
     }
-    if (range['fontAssetId'] !== undefined && !isIRId(range['fontAssetId'])) {
-      ctx.error('IR_TEXT_DATA_INVALID', `${rangePath}.fontAssetId`, 'must be a valid Asset ID', layerId);
-    }
-    if (range['fontSize'] !== undefined && (!isFiniteNumber(range['fontSize']) || range['fontSize'] <= 0)) {
-      ctx.error('IR_TEXT_DATA_INVALID', `${rangePath}.fontSize`, 'must be greater than 0', layerId);
-    }
-    if (range['letterSpacing'] !== undefined && !isFiniteNumber(range['letterSpacing'])) {
-      ctx.error('IR_TEXT_DATA_INVALID', `${rangePath}.letterSpacing`, 'must be finite', layerId);
-    }
-    if (range['color'] !== undefined) {
-      validateColor(ctx, range['color'], 'IR_TEXT_COLOR_INVALID', `${rangePath}.color`, layerId);
-    }
+    validateTextStyleFields(ctx, range, rangePath, layerId, false);
   }
 }
 

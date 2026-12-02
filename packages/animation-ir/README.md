@@ -111,24 +111,34 @@ A layer can use both masks and a matte. Multiply content alpha by path-mask cove
 
 ### Rich text
 
+`IRTextContent` and `IRTextStyleRange` share `IRTextStyle`: `fontAssetId`, `fontSize`, `color`, `letterSpacing`,
+`lineHeight`, plus optional `decoration` (`none` default, `underline`, `line-through`), `stroke` (`color`, non-negative
+`width`, and `paintOrder` defaulting to `fill-first` so glyph fill paints over stroke), and `baselineShift` (local
+pixels, `0` default, positive shifting upward).
+
 Each style range uses a non-empty half-open `[start, end)` range in UTF-16 code units, matching JavaScript string indices.
 Ranges must be sorted, non-overlapping, within `text.length`, and must not split a surrogate pair. Uncovered text and
-omitted range styles inherit the content's default style. Ranges do not inherit styles from adjacent ranges;
-an omitted or empty `styleRanges` array uses the default style throughout.
+omitted range fields inherit the content's default style, never adjacent ranges; an omitted or empty `styleRanges` array
+uses the default style throughout.
 
 ```ts
 import type { IRTextContent } from '@galacean/animation-ir';
 
 const content: IRTextContent = {
-  text: 'Hello world', fontAssetId: 'font:body', fontSize: 16,
-  color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 20, textAlign: 'left',
-  styleRanges: [{ start: 6, end: 11, fontAssetId: 'font:emphasis', color: [1, 0, 0, 1] }],
+  text: '¥99.00\nLimited offer', fontAssetId: 'font:body', fontSize: 16,
+  color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 22, textAlign: 'left',
+  styleRanges: [
+    { start: 1, end: 3, fontAssetId: 'font:emphasis', fontSize: 32, lineHeight: 38, color: [1, 0, 0, 1] },
+    { start: 3, end: 6, fontSize: 14, baselineShift: 6, decoration: 'underline' },
+  ],
 };
 ```
 
-Both font IDs must resolve to Font Assets; family, weight and italic style belong to those assets. Explicit line
-breaks live in `text` as `\n`; line height and alignment apply to the whole text block. Text and range styles are static.
-Per-character positioning, text on a path, and source-specific markup are outside this contract.
+Font IDs must resolve to Font Assets; family, weight, and italic style belong to those assets. Explicit paragraph breaks
+live in `text` as `\n`. Each laid-out line advances by the maximum effective `lineHeight` among the runs on that line
+(empty lines use the default `lineHeight`), and explicit `\n` breaks add optional non-negative `paragraphSpacing`
+(`0` default). Text and range styles are static; per-character animators, text on a path, and source-specific markup are
+outside this contract.
 
 ### Text layout
 
@@ -137,13 +147,15 @@ Omitted fields have the following IR defaults; consumers must not substitute the
 
 | Field | Values | Default |
 | --- | --- | --- |
+| `textAlign` | `left`, `center`, `right`, `justify` (required) | — |
+| `paragraphSpacing` | Non-negative local pixels after explicit `\n` | `0` |
 | `sizeMode` | `fixed`, `auto-width`, `auto-height` | `auto-width` |
 | `wrap` | `true` wraps to the constrained width; `false` keeps only explicit `\n` line breaks | `false` |
-| `overflow` | `visible`, `clip`, `shrink` | `visible` |
+| `overflow` | `visible`, `clip`, `shrink`, `ellipsis` | `visible` |
 | `verticalAlign` | `top`, `center`, `bottom` | `top` |
 
-`localBounds.x/y` locate the layout box in layer-local pixels. When bounds are absent, the origin is `(0, 0)`.
-These are layout bounds, not the visible glyph-ink bounds. Their dimensions have the following roles:
+`localBounds.x/y` locate the authored layout box in layer-local pixels. When bounds are absent, `x`, `y`, `width`, and
+`height` default to `0`. These are layout bounds, not visible glyph-ink bounds. Their dimensions have the following roles:
 
 | Size mode | Constraints from `localBounds` | Dimensions computed from text |
 | --- | --- | --- |
@@ -153,15 +165,18 @@ These are layout bounds, not the visible glyph-ink bounds. Their dimensions have
 
 Dimensions on automatic axes are optional measurement hints within `localBounds`; if bounds are supplied, all four
 members are still required and width/height must be finite and non-negative. Automatic dimensions must be recomputed
-from text and must not constrain wrapping, alignment, clipping, or shrinking. `wrap: true` requires `fixed` or
-`auto-height`. Changing automatic dimensions preserves the box origin and the authored local-pixel transform anchor;
-consumers must not implicitly move either to the new center.
+from text and must not constrain wrapping, alignment, clipping, shrinking, or ellipsis. Recomputing an automatic axis
+preserves that axis's alignment reference from `localBounds` (`x` for `left`/`justify`, `x + width / 2` for `center`,
+`x + width` for `right`; `y` for `top`, `y + height / 2` for `center`, `y + height` for `bottom`) and keeps the authored
+local-pixel transform anchor unchanged, so both Figma auto-sized boxes and AE point text remain pinned under fallback fonts.
 
-First resolve line breaks and automatic dimensions. `visible` permits content outside the resolved box;
-`clip` clips to that box. `shrink` uniformly reduces the laid-out block, including font size, letter spacing, and
-line height, until its width and height fit; it never enlarges content or reflows lines after scaling.
-Apply horizontal `textAlign` and `verticalAlign` to the resulting block within the resolved box, then clip if requested.
-Text layout and style ranges are static; layer transforms can animate the result.
+`wrap: true`, `overflow: 'clip'`, and `overflow: 'ellipsis'` require `fixed` or `auto-height`; `overflow: 'shrink'`
+requires `fixed`. First resolve line breaks and automatic dimensions. `visible` permits content outside the resolved box;
+`clip` crops to that box; `ellipsis` truncates overflowing content at the end; `shrink` uniformly reduces the laid-out
+block, including font size, letter spacing, line height, paragraph spacing, stroke width, and baseline shift, until its
+width and height fit without enlarging content or reflowing lines. `justify` expands wrapped lines to the box width
+while leaving the last line of each paragraph left-aligned. Apply horizontal `textAlign` and `verticalAlign` within the
+resolved box, then clip if requested. Text layout and style ranges are static; layer transforms can animate the result.
 
 ```ts
 import type { IRTextLayer } from '@galacean/animation-ir';

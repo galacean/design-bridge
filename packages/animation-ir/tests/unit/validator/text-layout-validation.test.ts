@@ -25,12 +25,15 @@ describe('text layout contract', () => {
   });
 
   it.each([
-    { sizeMode: 'auto-width', wrap: false, overflow: 'visible', verticalAlign: 'top' },
+    { sizeMode: 'auto-width', wrap: false, overflow: 'visible', verticalAlign: 'top', paragraphSpacing: 0 },
     {
-      sizeMode: 'fixed', wrap: true, overflow: 'shrink', verticalAlign: 'center',
-      styleRanges: [{ start: 0, end: 5, fontSize: 24 }],
+      textAlign: 'justify', paragraphSpacing: 8, sizeMode: 'fixed', wrap: true,
+      overflow: 'shrink', verticalAlign: 'center',
+      styleRanges: [{ start: 0, end: 5, fontSize: 24, lineHeight: 30 }],
     },
+    { sizeMode: 'fixed', wrap: true, overflow: 'ellipsis', verticalAlign: 'bottom' },
     { sizeMode: 'auto-height', wrap: true, overflow: 'clip', verticalAlign: 'bottom' },
+    { sizeMode: 'auto-height', wrap: true, overflow: 'ellipsis', verticalAlign: 'top' },
   ] satisfies Partial<IRTextContent>[])('accepts each layout mode with optional style ranges: %j', layout => {
     expect(validateComposition(makeComposition({ layers: [textLayer(layout, frame)] })).errors).toEqual([]);
   });
@@ -43,9 +46,10 @@ describe('text layout contract', () => {
   });
 
   it.each([
+    ['textAlign', 'start'], ['paragraphSpacing', -1], ['paragraphSpacing', NaN],
     ['sizeMode', 'auto'], ['wrap', null], ['overflow', 'display'], ['verticalAlign', 'middle'],
   ] as const)('rejects invalid layout field %s=%j', (field, value) => {
-    const layer = textLayer({}, frame);
+    const layer = textLayer({ sizeMode: 'fixed' }, frame);
 
     Object.assign(layer.content, { [field]: value });
     expect(validateComposition(makeComposition({ layers: [layer] })).errors).toContainEqual(expect.objectContaining({
@@ -58,6 +62,22 @@ describe('text layout contract', () => {
 
     expect(validateComposition(makeComposition({ layers: [layer] })).errors).toContainEqual(expect.objectContaining({
       code: 'IR_TEXT_DATA_INVALID', path: 'layers[0].content.wrap',
+    }));
+  });
+
+  it.each([
+    { sizeMode: undefined, overflow: 'clip' },
+    { sizeMode: 'auto-width', overflow: 'clip' },
+    { sizeMode: undefined, overflow: 'ellipsis' },
+    { sizeMode: 'auto-width', overflow: 'ellipsis' },
+    { sizeMode: undefined, overflow: 'shrink' },
+    { sizeMode: 'auto-width', overflow: 'shrink' },
+    { sizeMode: 'auto-height', overflow: 'shrink' },
+  ] as const)('rejects $overflow overflow under unconstrained $sizeMode sizeMode', ({ sizeMode, overflow }) => {
+    const layer = textLayer({ sizeMode, overflow }, frame);
+
+    expect(validateComposition(makeComposition({ layers: [layer] })).errors).toContainEqual(expect.objectContaining({
+      code: 'IR_TEXT_DATA_INVALID', path: 'layers[0].content.overflow',
     }));
   });
 

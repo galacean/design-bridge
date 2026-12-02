@@ -199,7 +199,7 @@ function convertIRTextToDSL(
     font: fontAsset.family,
     size: text.fontSize,
     color: colorToHex(text.color),
-    ...(text.textAlign != null && { align: text.textAlign }),
+    ...(text.textAlign !== 'justify' && { align: text.textAlign }),
     line_height: text.lineHeight,
     ...(text.letterSpacing != null && { letter_spacing: text.letterSpacing }),
   };
