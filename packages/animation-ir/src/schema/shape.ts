@@ -1,4 +1,4 @@
-import type { IRAnimatedProperty, IRColor, IRVec2 } from './value-types.js';
+import type { IRAffineTransform, IRAnimatedProperty, IRColor, IRStaticProperty, IRVec2 } from './value-types.js';
 
 /**
  * Local-pixel cubic path. Segment i -> j uses controls points[i], points[i] + outTangents[i],
@@ -11,6 +11,15 @@ export interface IRBezierPath {
   outTangents: Array<{ x: number; y: number }>;
   closed: boolean;
 }
+
+/** Determines interior coverage from signed winding or crossing parity. */
+export const IRFillRule = {
+  NonZero: 'nonzero',
+  EvenOdd: 'evenodd',
+} as const;
+
+/** Shape fill coverage rule; defaults to nonzero. */
+export type IRFillRule = (typeof IRFillRule)[keyof typeof IRFillRule];
 
 /** Discriminants for solid, gradient and image paints used by Shape fills and strokes. */
 export const IRPaintType = {
@@ -35,13 +44,15 @@ export interface IRSolidPaint {
   opacity?: IRAnimatedProperty<number>;
 }
 
-/** Animated gradient with ordered color stops and endpoints in local pixels. */
+/** Gradient coordinates are in pixels before gradientTransform, Shape position and Layer transforms. */
 export interface IRGradientPaint {
   type: typeof IRPaintType.LinearGradient | typeof IRPaintType.RadialGradient | typeof IRPaintType.AngularGradient;
   /** Non-empty, sorted stops; interpolation requires equal counts and pairs stops by index. */
   gradientStops: IRAnimatedProperty<IRGradientColorStop[]>;
   gradientStart: IRAnimatedProperty<IRVec2>;
   gradientEnd: IRAnimatedProperty<IRVec2>;
+  /** Maps gradient space to Shape-local pixels; defaults to identity. Requires a finite nonzero determinant. */
+  gradientTransform?: IRStaticProperty<IRAffineTransform>;
   /** 0..1, default 1; multiplies stop alpha and Layer opacity. */
   opacity?: IRAnimatedProperty<number>;
 }
@@ -120,10 +131,12 @@ export interface IRShapeStyle {
   fills: IRShapePaint[];
   /** Bottom-to-top above all fills. */
   strokes: IRShapeStroke[];
+  /** Defaults to nonzero; applies to the combined fill coverage of all subpaths, independently of strokes. */
+  fillRule?: IRFillRule;
   position: IRAnimatedProperty<IRVec2>;
 }
 
-/** Compound cubic paths in local pixels; all paths share the Shape's fills, strokes and nonzero winding rule. */
+/** Compound cubic paths in local pixels; all paths share the Shape's fills, strokes and fillRule. */
 export interface IRCustomShape extends IRShapeStyle {
   primitiveType: typeof IRShapePrimitiveType.Custom;
   /**

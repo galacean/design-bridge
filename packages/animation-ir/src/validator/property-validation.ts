@@ -202,11 +202,11 @@ export function validateAnimatedProperty(
 export function validateStaticProperty(
   ctx: ValidationContext,
   property: unknown,
-  dimension: AnimatedDimension,
+  valueValidator: AnimatedValueValidator,
   path: string,
   layerId?: string,
 ): void {
-  validateAnimatedProperty(ctx, property, dimension, path, layerId);
+  validateAnimatedProperty(ctx, property, valueValidator, path, layerId);
 
   if (isRecord(property) && property['type'] === IRPropertyType.Keyframed) {
     ctx.error(

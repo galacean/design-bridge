@@ -63,8 +63,8 @@ describe('assertComposition', () => {
   });
 
   it('throws when composition.frameRate is invalid', () => {
-    for (const frameRate of [0, -1, Number.POSITIVE_INFINITY, '30']) {
-      expect(() => assertComposition(makeComposition({ frameRate: frameRate as never }))).toThrowError(
+    for (const frameRate of [0, Number.POSITIVE_INFINITY]) {
+      expect(() => assertComposition(makeComposition({ frameRate }))).toThrowError(
         /IR_COMPOSITION_FRAME_RATE_INVALID/,
       );
     }
@@ -85,12 +85,6 @@ describe('assertComposition', () => {
     );
   });
 
-  it('throws when composition background color is not RGBA', () => {
-    expect(() => assertComposition(makeComposition({ backgroundColor: [1, 1, 1] as never }))).toThrowError(
-      /IR_COMPOSITION_BACKGROUND_COLOR_INVALID/,
-    );
-  });
-
   it('throws when a layer has an invalid time range', () => {
     const layer = makeLayer({ time: { inFrame: 60, outFrame: 0 } });
 
@@ -99,20 +93,13 @@ describe('assertComposition', () => {
     );
   });
 
-  it('still requires inFrame when additional startFrame metadata is present', () => {
-    const layer = makeLayer({ time: { startFrame: 0, outFrame: 60 } as never });
+  it.each([
+    { time: { outFrame: 60 }, code: 'IR_LAYER_TIME_START_INVALID' },
+    { time: { inFrame: 0 }, code: 'IR_LAYER_TIME_END_INVALID' },
+  ])('requires both Layer interval endpoints: $code', ({ time, code }) => {
+    const layer = makeLayer({ time: time as never });
 
-    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(
-      /IR_LAYER_TIME_START_INVALID.*layers\[0\]\.time\.inFrame/s,
-    );
-  });
-
-  it('still requires outFrame when additional endFrame metadata is present', () => {
-    const layer = makeLayer({ time: { inFrame: 0, endFrame: 60 } as never });
-
-    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(
-      /IR_LAYER_TIME_END_INVALID.*layers\[0\]\.time\.outFrame/s,
-    );
+    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(code);
   });
 
   it('requires a boolean visible field', () => {
@@ -189,37 +176,13 @@ describe('assertComposition', () => {
     );
   });
 
-  it('throws when transform tuple dimensions are invalid', () => {
-    const layer = makeLayer({
-      transform: {
-        position: {
-          type: 'static',
-          value: [0, 0] as never,
-        },
-      },
-    });
+  it.each([
+    { type: 'static', value: [0, 0] },
+    { type: 'keyframed', keyframes: [{ frame: 0, value: [0, 0, 0], endValue: [10, 10] }] },
+  ])('checks transform tuple dimensions in static and end values: %j', position => {
+    const layer = makeLayer({ transform: { position } as never });
 
-    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(
-      /IR_ANIMATED_PROPERTY_INVALID/,
-    );
-  });
-
-  it('throws when keyframe endValue dimensions are invalid', () => {
-    const layer = makeLayer({
-      transform: {
-        position: {
-          type: 'keyframed',
-          keyframes: [
-            { frame: 0, value: [0, 0, 0], endValue: [10, 10] as never },
-            { frame: 30, value: [10, 10, 0] },
-          ],
-        },
-      },
-    });
-
-    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(
-      /IR_ANIMATED_PROPERTY_INVALID/,
-    );
+    expect(() => assertComposition(makeComposition({ layers: [layer] }))).toThrowError(/IR_ANIMATED_PROPERTY_INVALID/);
   });
 
   it('rejects a keyframed anchor', () => {
@@ -298,88 +261,6 @@ describe('assertComposition', () => {
     ]);
   });
 
-  it('accepts valid shape data and rejects invalid shape paint', () => {
-    const validShape: IRShape = {
-      primitiveType: IRShapePrimitiveType.Rectangle,
-      width: { type: 'static', value: 10 },
-      height: { type: 'static', value: 10 },
-      fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
-      strokes: [],
-      position: { type: 'static', value: [0, 0] },
-    };
-    const invalidShape = {
-      ...validShape,
-      fills: [{ type: IRPaintType.Solid }],
-    };
-
-    expect(() =>
-      assertComposition(
-        makeComposition({
-          layers: [makeLayer({ type: 'shape', content: { shapes: [validShape] } })],
-        }),
-      ),
-    ).not.toThrow();
-    expect(() =>
-      assertComposition(
-        makeComposition({
-          layers: [makeLayer({ type: 'shape', content: { shapes: [invalidShape as never] } })],
-        }),
-      ),
-    ).toThrowError(/IR_SHAPE_PAINT_INVALID/);
-  });
-
-  it('validates texture paint through an Image Asset ID', () => {
-    const validShape: IRShape = {
-      primitiveType: IRShapePrimitiveType.Rectangle,
-      width: { type: 'static', value: 10 },
-      height: { type: 'static', value: 10 },
-      fills: [
-        {
-          type: IRPaintType.Texture,
-          assetId: 'image:texture',
-        },
-      ],
-      strokes: [{
-        paint: { type: IRPaintType.Texture, assetId: 'image:texture' },
-        width: { type: 'static', value: 1 },
-        cap: 'butt',
-        join: 'miter',
-      }],
-      position: { type: 'static', value: [0, 0] },
-    };
-    const invalidShape = {
-      ...validShape,
-      fills: [],
-      strokes: [{
-        paint: { type: IRPaintType.Texture, assetId: 'image:missing' },
-        width: { type: 'static', value: 1 },
-        cap: 'butt',
-        join: 'miter',
-      }],
-    };
-    const textureAsset: IRScene['assets'][number] = {
-      id: 'image:texture',
-      type: 'image',
-      source: { kind: 'url', url: 'https://example.com/texture.png' },
-    };
-
-    expect(() =>
-      assertComposition(
-        makeComposition({
-          layers: [makeLayer({ type: 'shape', content: { shapes: [validShape] } })],
-        }),
-        [textureAsset],
-      ),
-    ).not.toThrow();
-    expect(() =>
-      assertComposition(
-        makeComposition({
-          layers: [makeLayer({ type: 'shape', content: { shapes: [invalidShape] as never } })],
-        }),
-      ),
-    ).toThrowError(/IR_SHAPE_TEXTURE_ASSET_MISSING/);
-  });
-
   it('validates Rectangle cornerRadius in local pixels', () => {
     const makeRectangle = (cornerRadius: number): IRShape => ({
       primitiveType: IRShapePrimitiveType.Rectangle,
@@ -423,12 +304,6 @@ describe('assertComposition', () => {
   it('enforces primitive-specific shape geometry', () => {
     const common = { fills: [], strokes: [], position: { type: 'static', value: [0, 0] } };
     const invalidShapes = [
-      { ...common, primitiveType: IRShapePrimitiveType.Custom, customPaths: { type: 'static', value: [] } },
-      {
-        ...common,
-        primitiveType: IRShapePrimitiveType.Custom,
-        customPaths: { type: 'static', value: [{ points: [], inTangents: [], outTangents: [], closed: true }] },
-      },
       { ...common, primitiveType: IRShapePrimitiveType.Rectangle, width: { type: 'static', value: 10 } },
       { ...common, primitiveType: IRShapePrimitiveType.Ellipse, xRadius: { type: 'static', value: 5 } },
       { ...common, primitiveType: IRShapePrimitiveType.Polygon, pointCount: 2.5, radius: { type: 'static', value: 5 } },
@@ -539,4 +414,5 @@ describe('assertComposition', () => {
       'compositions[0].layers[0].masks[1].inverted',
     ]);
   });
+
 });

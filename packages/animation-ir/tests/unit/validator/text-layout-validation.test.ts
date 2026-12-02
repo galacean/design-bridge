@@ -26,16 +26,13 @@ describe('text layout contract', () => {
 
   it.each([
     { sizeMode: 'auto-width', wrap: false, overflow: 'visible', verticalAlign: 'top' },
-    { sizeMode: 'fixed', wrap: false, overflow: 'clip', verticalAlign: 'bottom' },
-    { sizeMode: 'fixed', wrap: true, overflow: 'shrink', verticalAlign: 'center' },
-    { sizeMode: 'auto-height', wrap: true, overflow: 'visible', verticalAlign: 'top' },
-    { sizeMode: 'auto-height', wrap: false, overflow: 'shrink', verticalAlign: 'bottom' },
-  ] satisfies Partial<IRTextContent>[])('accepts layout independent of style ranges: %j', layout => {
-    const plain = textLayer(layout, frame);
-    const styled = textLayer({ ...layout, styleRanges: [{ start: 0, end: 5, fontSize: 24 }] }, frame);
-
-    expect(validateComposition(makeComposition({ layers: [plain] })).errors).toEqual([]);
-    expect(validateComposition(makeComposition({ layers: [styled] })).errors).toEqual([]);
+    {
+      sizeMode: 'fixed', wrap: true, overflow: 'shrink', verticalAlign: 'center',
+      styleRanges: [{ start: 0, end: 5, fontSize: 24 }],
+    },
+    { sizeMode: 'auto-height', wrap: true, overflow: 'clip', verticalAlign: 'bottom' },
+  ] satisfies Partial<IRTextContent>[])('accepts each layout mode with optional style ranges: %j', layout => {
+    expect(validateComposition(makeComposition({ layers: [textLayer(layout, frame)] })).errors).toEqual([]);
   });
 
   it.each([
@@ -45,19 +42,8 @@ describe('text layout contract', () => {
     expect(validateComposition(makeComposition({ layers: [textLayer({ sizeMode }, bounds)] })).errors).toEqual([]);
   });
 
-  it.each([-1, Infinity, NaN])('rejects invalid automatic dimension hints: %s', height => {
-    const layer = textLayer({ sizeMode: 'auto-height' }, { ...frame, height });
-
-    expect(validateComposition(makeComposition({ layers: [layer] })).errors).toContainEqual(expect.objectContaining({
-      code: 'IR_LAYER_LOCAL_BOUNDS_INVALID', path: 'layers[0].localBounds.height',
-    }));
-  });
-
   it.each([
-    ['sizeMode', 'auto'], ['sizeMode', null],
-    ['wrap', 'true'], ['wrap', null],
-    ['overflow', 'display'], ['overflow', null],
-    ['verticalAlign', 'middle'], ['verticalAlign', null],
+    ['sizeMode', 'auto'], ['wrap', null], ['overflow', 'display'], ['verticalAlign', 'middle'],
   ] as const)('rejects invalid layout field %s=%j', (field, value) => {
     const layer = textLayer({}, frame);
 

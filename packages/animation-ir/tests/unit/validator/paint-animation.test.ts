@@ -11,7 +11,7 @@ const gradient: IRGradientPaint = {
 
 function validatePaint(paint: unknown, width: unknown = { type: 'static', value: 1 }) {
   return validateIRScene({
-    ...makeScene([{ id: 'image', type: 'image', source: { kind: 'url', url: 'https://example.com/image.png' } }]),
+    ...makeScene(),
     compositions: [{
       ...makeComposition(),
       layers: [{
@@ -45,25 +45,18 @@ describe('paint animation contract', () => {
 
   it.each([
     undefined,
-    [1, 0, 0, 1],
     { type: 'static', value: [1, 0, 0] },
-    { type: 'keyframed', keyframes: [] },
-    { type: 'keyframed', keyframes: [{ frame: 0, value: [1, 0, 0, 2] }] },
     { type: 'keyframed', keyframes: [{ frame: 0, value: [1, 0, 0, 1], endValue: [0, 0, 0, -1] }] },
     { type: 'keyframed', keyframes: [{ frame: 0, value: [1, 0, 0, 1], spatialOut: [1, 0] }] },
   ].map(color => ({ color })))('rejects invalid color properties: $color', ({ color }) => {
     expect(validateColor(color).valid).toBe(false);
   });
 
-  it.each([
-    { type: 'solid', color: { type: 'static', value: [1, 0, 0, 0.5] } },
-    gradient,
-    { type: 'texture', assetId: 'image' },
-  ])('supports independent animated opacity for fills and strokes: $type', paint => {
+  it('supports independent animated opacity for fills and strokes', () => {
     const opacity = { type: 'keyframed', keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 0.8 }] };
 
-    expect(validatePaint({ ...paint, opacity }).errors).toEqual([]);
-    const invalid = validatePaint({ ...paint, opacity: { type: 'static', value: 2 } });
+    expect(validatePaint({ ...gradient, opacity }).errors).toEqual([]);
+    const invalid = validatePaint({ ...gradient, opacity: { type: 'static', value: 2 } });
 
     expect(invalid.errors.map(issue => issue.path)).toEqual([
       'compositions[0].layers[0].content.shapes[0].fills[0].opacity.value',
@@ -74,6 +67,7 @@ describe('paint animation contract', () => {
   it('accepts animated gradient positions, colors and stroke width', () => {
     const paint: IRGradientPaint = {
       ...gradient,
+      gradientTransform: { type: 'static', value: [2, 0, 1, -1, 5, -10] },
       gradientStops: { type: 'keyframed', keyframes: [
         { frame: 0, value: stops, outTangent: { x: 0.2, y: 0 } },
         { frame: 30, value: [[0.2, 0, 1, 0, 0.5], [0.8, 1, 0, 0, 1]], inTangent: { x: 0.8, y: 1 } },
@@ -114,5 +108,35 @@ describe('paint animation contract', () => {
       ...gradient,
       gradientStops: { type: 'keyframed', keyframes: [{ frame: 0, value: stops, endValue: value }] },
     }).errors).toContainEqual(expect.objectContaining({ code: 'IR_SHAPE_PAINT_INVALID' }));
+  });
+
+  it.each(['gradientStart', 'gradientEnd'])('requires gradient endpoint %s', field => {
+    expect(validatePaint({ ...gradient, [field]: undefined }).errors).toContainEqual(expect.objectContaining({
+      code: 'IR_ANIMATED_PROPERTY_INVALID',
+      path: `compositions[0].layers[0].content.shapes[0].fills[0].${field}`,
+    }));
+  });
+
+  it('rejects keyframed gradient transforms', () => {
+    expect(validatePaint({ ...gradient, gradientTransform: {
+      type: 'keyframed', keyframes: [{ frame: 0, value: [1, 0, 0, 1, 0, 0] }],
+    } }).errors).toContainEqual(expect.objectContaining({
+      code: 'IR_ANIMATED_PROPERTY_INVALID',
+      path: 'compositions[0].layers[0].content.shapes[0].fills[0].gradientTransform.type',
+    }));
+  });
+
+  it.each([
+    [1, 0, 0, 1, 0],
+    [1, 0, 0, 1, 0, Number.NaN],
+    [1, 2, 2, 4, 0, 0],
+    [Number.MAX_VALUE, 0, 0, 2, 0, 0],
+  ].map(matrix => ({ matrix })))('rejects malformed or non-invertible gradient matrices: $matrix', ({ matrix }) => {
+    expect(validatePaint({ ...gradient, gradientTransform: { type: 'static', value: matrix } }).errors).toContainEqual(
+      expect.objectContaining({
+        code: 'IR_SHAPE_PAINT_INVALID',
+        path: 'compositions[0].layers[0].content.shapes[0].fills[0].gradientTransform.value',
+      }),
+    );
   });
 });

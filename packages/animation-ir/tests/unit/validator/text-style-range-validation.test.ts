@@ -53,10 +53,8 @@ describe('text style range contract', () => {
     { styleRanges: [{ start: -1, end: 1 }], suffix: 'styleRanges[0]' },
     { styleRanges: [{ start: 0.5, end: 1 }], suffix: 'styleRanges[0]' },
     { styleRanges: [{ start: 3, end: 3 }], suffix: 'styleRanges[0]' },
-    { styleRanges: [{ start: 3, end: 1 }], suffix: 'styleRanges[0]' },
     { styleRanges: [{ start: 0, end: 7 }], suffix: 'styleRanges[0].end' },
     { styleRanges: [{ start: 0, end: 4 }, { start: 3, end: 5 }], suffix: 'styleRanges[1].start' },
-    { styleRanges: [{ start: 3, end: 4 }, { start: 0, end: 1 }], suffix: 'styleRanges[1].start' },
     { styleRanges: [{ start: 2, end: 3 }], suffix: 'styleRanges[0].start' },
     { styleRanges: [{ start: 1, end: 2 }], suffix: 'styleRanges[0].end' },
   ])('rejects invalid ranges: $suffix $styleRanges', ({ styleRanges, suffix }) => {

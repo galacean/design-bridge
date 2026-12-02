@@ -202,7 +202,7 @@ constant values (`{ type: 'static', value }`):
 | Rectangle `width`, `height`, optional `cornerRadius` | Non-negative local pixels; corner radius defaults to `0` |
 | Ellipse `xRadius`, `yRadius`; polygon `radius`; star `innerRadius`, `outerRadius` | Non-negative local pixels |
 | Polygon `roundness`; star `innerRoundness`, `outerRoundness` | Optional percentages in `0..100`, default `0` |
-| Custom `customPaths` | Non-empty `IRBezierPath[]`, using the `nonzero` winding rule |
+| Custom `customPaths` | Non-empty `IRBezierPath[]`; `fillRule` selects combined interior coverage |
 
 Paint opacity multiplies the solid color, gradient stop, or texture alpha independently of layer opacity.
 Stroke cap/join, paint type, texture asset/scale mode, primitive type, and polygon/star point count remain static.
@@ -216,6 +216,34 @@ by index, and points and relative Bézier handles interpolate component-wise wit
 Compatibility is checked between `current.value` and `current.endValue ?? next.value`. `hold` segments may change
 stop counts or path topology; an explicit `endValue` may also precede a discontinuous next value.
 Trim paths, repeaters, and arbitrary fill/stroke interleaving are outside the core model and should produce diagnostics.
+
+#### Fill rules
+
+`Shape.fillRule` accepts `nonzero` (default) or `evenodd`. Nonzero uses signed winding; evenodd uses crossing parity.
+A Shape applies the rule to all its subpaths together. Open subpaths are implicitly closed for filling only;
+their strokes remain open.
+
+#### Gradient geometry
+
+`gradientTransform` is an optional static affine map, written as `{ type: 'static', value: [a, b, c, d, tx, ty] }`.
+Omitting it uses identity `[1, 0, 0, 1, 0, 0]`. All six components and the nonzero determinant must be finite.
+
+Gradient endpoints use pixels in gradient space. The matrix maps `x' = a*x + c*y + tx`, `y' = b*x + d*y + ty`
+into Shape-local coordinates, before Shape position and Layer transforms. With identity, gradient coordinates are
+already local pixels. Source bounding-box units are resolved by the importer. Non-uniform scale and shear can
+represent elliptical gradients without changing the Shape geometry. Endpoints and color stops can animate
+within this fixed coordinate map.
+
+A linear gradient runs from parameter `0` at start to `1` at end along their connecting vector. For radial gradients,
+start is the center and `|end - start|` is the radius before the affine map; the parameter is the distance from
+that center divided by the radius. Angular gradients use start as the center and the start-to-end direction as
+angle zero, increasing clockwise by one parameter unit per revolution. Coincident endpoints produce the last
+stop color. Gradient parameters are clamped to `0..1`, extending endpoint colors beyond the gradient range.
+
+#### Adapter support
+
+The schema and validator support these fields. Importers and exporters must implement their mappings before they
+can preserve the corresponding visual behavior; the current converter implementations have not yet been adapted.
 
 ## Time and animation
 

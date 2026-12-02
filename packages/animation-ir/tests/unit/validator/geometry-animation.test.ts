@@ -33,6 +33,20 @@ const animatedRoundness: IRAnimatedProperty<number> = {
 };
 
 describe('shape geometry animation contract', () => {
+  it.each([undefined, 'nonzero', 'evenodd'])('accepts Shape fill rule %s', fillRule => {
+    expect(validateShape({
+      primitiveType: 'custom', fillRule, customPaths: { type: 'static', value: [makePath(), makePath()] },
+    }).valid).toBe(true);
+  });
+
+  it('rejects an unsupported Shape fill rule', () => {
+    expect(validateShape({
+      primitiveType: 'custom', fillRule: 'positive', customPaths: { type: 'static', value: [makePath()] },
+    }).errors).toContainEqual(expect.objectContaining({
+      code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].fillRule',
+    }));
+  });
+
   it('accepts path morphing with component correspondence, easing and discontinuous endpoints', () => {
     const customPaths: IRAnimatedProperty<IRBezierPath[]> = {
       type: 'keyframed',

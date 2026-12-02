@@ -22,6 +22,9 @@ export type IRVec2 = [number, number];
 /** Three-dimensional tuple whose coordinate meaning is defined by the owning field. */
 export type IRVec3 = [number, number, number];
 
+/** Affine map: x' = a*x + c*y + tx, y' = b*x + d*y + ty; identity is [1, 0, 0, 1, 0, 0]. */
+export type IRAffineTransform = [a: number, b: number, c: number, d: number, tx: number, ty: number];
+
 /** Normalized RGBA in 0..1; color space and premultiplication conventions are not specified. */
 export type IRColor = [number, number, number, number];
 
@@ -80,8 +83,10 @@ export interface IRRotation {
  * completion and the Z component of 2D handles on 3D positions are consumer-defined.
  */
 export type IRSpatialTangent = IRVec2 | IRVec3;
-/** Numeric property payload; the owning channel determines tuple dimensions, units and valid ranges. */
-export type IRPropertyValue = number | IRVec2 | IRVec3 | IRColor | IRGradientColorStop[] | IRBezierPath[];
+/** Property payload; the owning channel determines dimensions, units, topology and valid ranges. */
+export type IRPropertyValue =
+  | number | IRVec2 | IRVec3 | IRColor | IRAffineTransform
+  | IRGradientColorStop[] | IRBezierPath[];
 
 /** Segment-normalized time/value coordinates; x is in 0..1 and y may overshoot. */
 export interface IRBezierHandle {

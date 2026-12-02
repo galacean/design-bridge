@@ -189,7 +189,7 @@ Stroke。支持的图元包括 Custom、Rectangle、Ellipse、Polygon 和 Star�
 | Rectangle 的 `width`、`height`、可选 `cornerRadius` | 非负局部像素，圆角默认 `0` |
 | Ellipse 的 `xRadius`、`yRadius`；Polygon 的 `radius`；Star 的 `innerRadius`、`outerRadius` | 非负局部像素 |
 | Polygon 的 `roundness`；Star 的 `innerRoundness`、`outerRoundness` | 可选 `0..100` 百分比，默认 `0` |
-| Custom 的 `customPaths` | 非空 `IRBezierPath[]`，使用 `nonzero` winding rule |
+| Custom 的 `customPaths` | 非空 `IRBezierPath[]`，由 `fillRule` 确定组合填充区域 |
 
 Paint opacity 与颜色、色标或纹理自身的 alpha 相乘，并与 Layer opacity 独立保存。
 描边 cap/join、Paint 类型、纹理资源与缩放模式、图元类型、Polygon/Star 的 pointCount 保持静态。
@@ -205,6 +205,29 @@ Texture Paint 通过 `assetId` 引用 Image Asset。`scaleMode` 支持 `fill`、
 结构一致性比较的是 `current.value` 与 `current.endValue ?? next.value`；`hold` 允许切换色标数量或
 路径拓扑，显式 `endValue` 也允许在下一关键帧发生跳变。
 Shape 不表示 trim path、repeater 或任意 Fill/Stroke 交错；转换器应通过诊断说明无法进入核心模型的部分。
+
+#### 填充规则
+
+`Shape.fillRule` 支持 `nonzero`（默认）和 `evenodd`，分别按有符号绕数和穿越次数奇偶确定内部覆盖区域。
+Shape 的所有子路径共同参与判定。开放子路径仅在填充时隐式闭合，描边仍保持开放。
+
+#### 渐变几何
+
+`gradientTransform` 是可选的静态仿射变换，写作 `{ type: 'static', value: [a, b, c, d, tx, ty] }`。
+省略时使用单位矩阵 `[1, 0, 0, 1, 0, 0]`。六个分量和非零行列式均须为有限数。
+
+渐变起止点使用渐变空间的像素坐标。矩阵按 `x' = a*x + c*y + tx`、`y' = b*x + d*y + ty`
+映射到 Shape 局部坐标，然后应用 Shape position 和图层变换。单位矩阵下渐变坐标就是局部像素；
+来源的包围盒相对单位由导入器求解。非等比缩放和斜切可以表达椭圆渐变，同时保持 Shape 几何不变。
+起止点和色标可以在这个固定坐标映射内执行动画。
+
+线性渐变沿起止点连线从参数 `0` 变化到 `1`。径向渐变的起点是圆心，变换前半径是 `|end - start|`，
+参数为到圆心的距离除以半径。角向渐变以起点为中心，起止点方向为零角，顺时针一周对应一个参数单位。
+起止点重合时使用最后一个色标的颜色。渐变参数限制在 `0..1`，范围外延续端点颜色。
+
+#### 转换适配
+
+类型与校验器支持上述字段。导入器、导出器完成相应映射后，才能保留这些视觉行为；当前转换实现尚未适配。
 
 ## 时间与动画
 

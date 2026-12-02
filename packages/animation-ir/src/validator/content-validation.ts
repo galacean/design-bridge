@@ -1,8 +1,11 @@
 import { IRMaskMode } from '../schema/layer.js';
-import { IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode } from '../schema/shape.js';
+import {
+  IRFillRule, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType,
+  IRTextureScaleMode,
+} from '../schema/shape.js';
 import type { IRValidationErrorCode } from './contract.js';
 import type { ValidationContext } from './context.js';
-import { validateAnimatedProperty } from './property-validation.js';
+import { validateAnimatedProperty, validateStaticProperty } from './property-validation.js';
 import {
   isFiniteNumber, isIRId, isNormalizedNumber, isNumberTuple, isOneOfConst,
   isRecord, validateColor,
@@ -231,6 +234,7 @@ function validateShapePaint(ctx: ValidationContext, value: unknown, path: string
       for (const field of ['gradientStart', 'gradientEnd']) {
         validateAnimatedProperty(ctx, value[field], 2, `${path}.${field}`, layerId, { required: true });
       }
+      validateGradientTransform(ctx, value['gradientTransform'], `${path}.gradientTransform`, layerId);
 
       break;
     }
@@ -244,6 +248,26 @@ function validateShapePaint(ctx: ValidationContext, value: unknown, path: string
 
       break;
   }
+}
+
+function validateGradientTransform(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId: string | undefined,
+): void {
+  validateStaticProperty(ctx, value, (matrix, matrixPath) => {
+    if (!isNumberTuple(matrix, 6)) {
+      ctx.error('IR_SHAPE_PAINT_INVALID', matrixPath, 'must be a finite [a, b, c, d, tx, ty] tuple', layerId);
+
+      return;
+    }
+    const determinant = matrix[0] * matrix[3] - matrix[1] * matrix[2];
+
+    if (!Number.isFinite(determinant) || determinant === 0) {
+      ctx.error('IR_SHAPE_PAINT_INVALID', matrixPath, 'must have a finite nonzero determinant', layerId);
+    }
+  }, path, layerId);
 }
 
 function validateGradientStops(ctx: ValidationContext, value: unknown, path: string, layerId?: string): void {
@@ -407,6 +431,9 @@ export function validateShapeData(ctx: ValidationContext, value: unknown, path: 
   }
   if (!isOneOfConst(value['primitiveType'], IRShapePrimitiveType)) {
     ctx.error('IR_SHAPE_DATA_INVALID', `${path}.primitiveType`, 'is invalid', layerId);
+  }
+  if (value['fillRule'] !== undefined && !isOneOfConst(value['fillRule'], IRFillRule)) {
+    ctx.error('IR_SHAPE_DATA_INVALID', `${path}.fillRule`, 'must be nonzero or evenodd', layerId);
   }
   validateAnimatedProperty(ctx, value['position'], 2, `${path}.position`, layerId, { required: true });
   const fills = value['fills'];
