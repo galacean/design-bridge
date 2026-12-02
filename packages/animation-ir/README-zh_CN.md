@@ -316,8 +316,6 @@ const source = createIRResourceSource(url);
 // { kind: 'url', url: 'https://example.com/scenes/icon.png' }
 ```
 
-文字图层和字体资源的完整示例见[构建 Animation IR](../../site/manual-source/zh-CN/author-animation-ir.md)。
-
 ## 运行时校验
 
 - 编辑器或批量导入工具用 `validateIRScene(input)` 收集问题。返回值是 `{ valid, errors, warnings }`，`errors` 为空时场景有效。

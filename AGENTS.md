@@ -20,7 +20,7 @@ Design Bridge 是一个使用 pnpm 管理的 TypeScript monorepo，提供设计�
 - `packages/shader2ge`：GLSL Fragment Shader 到 GE JSONScene 的转换。
 - `packages/svg2ir`：SVG 到 Animation IR、GE 场景或静态图层的转换。
 - `web-packages`：Vite + React 演示、批处理和验证页面。
-- `site`：双语手册、API 参考和浏览器 Demo 文档站。
+- `site`：多语言手册、API 参考和浏览器 Demo 文档站。
 - `docs`：开发指南和发布等长期维护文档。
 
 ## 环境与包管理
@@ -202,7 +202,7 @@ make build-site
 - AI 辅助编码过程中创建的方案、实施计划、任务拆解、调研和临时分析文档统一放在根目录 `.plans/`，
   按任务命名；不要放入 `docs/`、`scripts/`、包目录或公开 README。
 - `docs/` 仅保留需要长期维护的开发、发布等正式文档；根 README 聚焦项目使用，开发命令集中在
-  `docs/developing.md`，站点和包的专项使用说明保留在对应 README 或 `site/manual-source/`。
+  `docs/developing.md`，站点和包的专项使用说明保留在对应 README 或 `site/content/manual/`。
 - 不为已经删除的文档创建占位文件或恢复副本；修正文档入口及引用，确保指向现存资料。
 - 文档与实现不一致时，先根据源码、`package.json` 和测试确认事实，再同步修正文档。
 - DSL 字段定义以 `packages/dsl-ir/src/dsl/schema.ts` 及对应校验为准；使用与能力说明见包 README 和站点手册。
@@ -215,7 +215,7 @@ make build-site
 
 - 目标包的 `README.md` 或 `README-zh_CN.md`
 - `docs/developing.md` 和 `docs/publish-guide.md`
-- `site/manual-source/` 中与转换和保真编辑相关的手册源文件
+- `site/content/manual/` 中与转换和保真编辑相关的手册源文件
 - `web-packages/README.md` 和 `site/README.md`
 
 公开 README 使用 `README.md` 保存英文、`README-zh_CN.md` 保存简体中文。这些资料是项目参考，

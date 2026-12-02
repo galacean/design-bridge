@@ -341,8 +341,6 @@ const source = createIRResourceSource(url);
 // { kind: 'url', url: 'https://example.com/scenes/icon.png' }
 ```
 
-For a text layer with a font asset, see the [authoring guide](../../site/manual-source/en/author-animation-ir.md).
-
 ## Runtime validation
 
 - To display issues in an editor, call `validateIRScene(input)`. It returns `{ valid, errors, warnings }`.

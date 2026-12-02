@@ -246,8 +246,6 @@ ending in `/`.
 For cross-origin hosting, the server must allow browsers to read the resources (CORS). If the page has a Content
 Security Policy (CSP), it must allow the scripts, resource requests, and their required WebAssembly modules to run.
 
-For the wider workflow, see [Design files and web pages](../../site/manual-source/en/design-to-ge.md).
-
 ## License
 
 [MIT](./LICENSE) © 2019-present Ant Group Co., Ltd.
