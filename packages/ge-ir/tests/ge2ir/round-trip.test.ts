@@ -1664,6 +1664,99 @@ describe('ge2ir convertGEToIR', () => {
     expect(position.keyframes[0].spatialOut).not.toEqual([0, 0]);
   });
 
+  it('recovers hold and discontinuous endValue steps from zero-duration BEZIER_CURVE_PATH segments', () => {
+    const sourceLayer = createMinimalLayer({
+      orderIndex: 0,
+      name: 'stepped-position',
+      type: 'null',
+      time: { inFrame: 0, outFrame: 90 },
+      transform: {
+        position: {
+          type: 'keyframed',
+          keyframes: [
+            { frame: 0, value: [40, 80, 0], hold: true },
+            { frame: 30, value: [120, 160, 0], endValue: [200, 260, 0] },
+            { frame: 60, value: [60, 100, 0] },
+            { frame: 90, value: [300, 340, 0] },
+          ],
+        },
+      },
+    });
+    const sourceGE = convertIRToGE(createIR([sourceLayer])) as unknown as Record<string, unknown>;
+    const imported = convertGEToIRScene(sourceGE, { frameRate: 30 });
+    const importedLayer = getIRSceneEntryComposition(imported.scene).layers[0];
+    const importedPosition = importedLayer.transform?.position;
+
+    expect(importedPosition?.type).toBe('keyframed');
+    if (importedPosition?.type !== 'keyframed') {
+      throw new Error('expected keyframed position');
+    }
+
+    expect(importedPosition.keyframes).toHaveLength(4);
+    expect(importedPosition.keyframes[0].frame).toBe(0);
+    expect(importedPosition.keyframes[1].frame).toBeCloseTo(30, 2);
+    expect(importedPosition.keyframes[2].frame).toBeCloseTo(60, 2);
+    expect(importedPosition.keyframes[3].frame).toBe(90);
+    expect(importedPosition.keyframes[0].hold).toBe(true);
+    expect(importedPosition.keyframes[0].value[0]).toBeCloseTo(40, 2);
+    expect(importedPosition.keyframes[0].value[1]).toBeCloseTo(80, 2);
+    expect(importedPosition.keyframes[1].value[0]).toBeCloseTo(120, 2);
+    expect(importedPosition.keyframes[1].value[1]).toBeCloseTo(160, 2);
+    expect(importedPosition.keyframes[1].endValue?.[0]).toBeCloseTo(200, 2);
+    expect(importedPosition.keyframes[1].endValue?.[1]).toBeCloseTo(260, 2);
+    expect(importedPosition.keyframes[2].value[0]).toBeCloseTo(60, 2);
+    expect(importedPosition.keyframes[2].value[1]).toBeCloseTo(100, 2);
+    expect(importedPosition.keyframes[3].value[0]).toBeCloseTo(300, 2);
+    expect(importedPosition.keyframes[3].value[1]).toBeCloseTo(340, 2);
+  });
+
+  it('normalizes cross-canvas precomp bounds, anchor, scale, and sourceStartFrame across round-trips', () => {
+    const precompLayer = createMinimalLayer({
+      orderIndex: 0,
+      name: 'offset-precomp',
+      type: 'precomp',
+      time: { inFrame: 15, outFrame: 60, sourceStartFrame: 15 },
+      localBounds: { x: 0, y: 0, width: 240, height: 320 },
+      transform: {
+        anchor: { type: 'static', value: [60, 240, 0] },
+        position: {
+          type: 'keyframed',
+          keyframes: [
+            { frame: 15, value: [200, 300, 0] },
+            { frame: 60, value: [480, 520, 0] },
+          ],
+        },
+        scale: { type: 'static', value: [1.25, 0.8, 1] },
+      },
+    });
+    const sourceScene = createTestIRScene(createIR([precompLayer]));
+    const childComposition = sourceScene.compositions.find(
+      comp => precompLayer.type === 'precomp' && comp.id === precompLayer.content.compositionId,
+    )!;
+
+    childComposition.width = 240;
+    childComposition.height = 320;
+    const generatedGE = convertIRSceneToGE(sourceScene).scene as unknown as Record<string, unknown>;
+    const imported = convertGEToIRScene(generatedGE, { frameRate: 30 });
+    const importedPrecomp = getIRSceneEntryComposition(imported.scene).layers[0];
+
+    expect(importedPrecomp.type).toBe('precomp');
+    expect(importedPrecomp.localBounds).toEqual({ x: 0, y: 0, width: 240, height: 320 });
+    expect(importedPrecomp.time).toEqual({ inFrame: 15, outFrame: 60, sourceStartFrame: 15 });
+    expect(importedPrecomp.transform?.anchor?.value[0]).toBeCloseTo(60, 3);
+    expect(importedPrecomp.transform?.anchor?.value[1]).toBeCloseTo(240, 3);
+    expect(importedPrecomp.transform?.scale).toMatchObject({ type: 'static' });
+    if (importedPrecomp.transform?.scale?.type !== 'static' || importedPrecomp.transform.position?.type !== 'keyframed') {
+      throw new Error('expected static scale and keyframed position');
+    }
+    expect(importedPrecomp.transform.scale.value[0]).toBeCloseTo(1.25, 4);
+    expect(importedPrecomp.transform.scale.value[1]).toBeCloseTo(0.8, 4);
+    expect(importedPrecomp.transform.position.keyframes[0].value[0]).toBeCloseTo(200, 2);
+    expect(importedPrecomp.transform.position.keyframes[0].value[1]).toBeCloseTo(300, 2);
+    expect(importedPrecomp.transform.position.keyframes[1].value[0]).toBeCloseTo(480, 2);
+    expect(importedPrecomp.transform.position.keyframes[1].value[1]).toBeCloseTo(520, 2);
+  });
+
   it('does not mistake same-XY position movement on the z axis for a bridge', () => {
     const ctx = { width: 720, height: 1280 } as GESceneContext;
     const easingData = [

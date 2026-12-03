@@ -4,7 +4,7 @@ import type {
 } from '@galacean/animation-ir';
 import { isIRId } from '@galacean/animation-ir/validator';
 import { ItemType, type EndBehavior } from '@galacean/effects-specification';
-import { DEFAULT_CAMERA_Z, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { DEFAULT_CAMERA_Z, get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
 import { createId } from '../../common/id';
 import { resolveDataPathId } from '../../common/data-path';
@@ -66,6 +66,20 @@ export function parseItemToLayer(
   if (type === 'particle' && componentData?.particle == null) {
     return undefined;
   }
+  const precompContent =
+    GEType === ItemType.composition ? (item['content'] as Record<string, unknown> | undefined) : undefined;
+  const precompReferenceId = isRecord(precompContent?.['options']) ? precompContent['options']['refId'] : undefined;
+  const precompCompositionId = typeof precompReferenceId === 'string'
+    ? ctx.compositionIdBySourceId.get(precompReferenceId)
+    : undefined;
+
+  if (type === 'precomp' && precompCompositionId == null) {
+    return undefined;
+  }
+
+  const precompReferencedSize = type === 'precomp' && typeof precompReferenceId === 'string'
+    ? ctx.compositionSizeBySourceId.get(precompReferenceId)
+    : undefined;
   const layerEndBehavior = type === 'precomp'
     ? undefined
     : mapEndBehaviorToIR(item['endBehavior'] as EndBehavior | undefined);
@@ -86,7 +100,9 @@ export function parseItemToLayer(
           width: Math.abs(itemSize.x) / sizeRatio,
           height: Math.abs(itemSize.y) / sizeRatio,
         }
-      : textBounds ?? (type === 'particle'
+      : textBounds ?? (type === 'precomp' && precompReferencedSize != null
+        ? { x: 0, y: 0, width: precompReferencedSize.width, height: precompReferencedSize.height }
+        : type === 'particle'
         ? { x: 0, y: 0, width: ctx.width, height: ctx.height }
         : undefined);
 
@@ -101,17 +117,37 @@ export function parseItemToLayer(
       message: 'Particle item has no display size; Composition bounds were used as source-neutral authoring bounds.',
     });
   }
+  const precompReferencedRatio = type === 'precomp' && localBounds != null &&
+    localBounds.width > 0 && localBounds.height > 0
+    ? get2dTo3dRatio(localBounds.width, localBounds.height)
+    : ctx.ratio;
+  const precompIntrinsicScale = type === 'precomp' && precompReferencedRatio > 0
+    ? ctx.ratio / precompReferencedRatio
+    : 1;
+  const precompLocalAnchor: [number, number] = type === 'precomp' ? (itemAnchor ?? [0, 0]) : [0, 0];
+  const rawItemPosition = isRecord(itemTransform?.['position']) ? itemTransform['position'] : undefined;
+  const baseWorldPosition: [number, number, number] = [
+    (typeof rawItemPosition?.['x'] === 'number' ? rawItemPosition['x'] : 0) + precompLocalAnchor[0],
+    (typeof rawItemPosition?.['y'] === 'number' ? rawItemPosition['y'] : 0) + precompLocalAnchor[1],
+    typeof rawItemPosition?.['z'] === 'number' ? rawItemPosition['z'] : 0,
+  ];
+  const effectiveItemTransform = type === 'precomp'
+    ? {
+        ...(itemTransform ?? {}),
+        position: { x: baseWorldPosition[0], y: baseWorldPosition[1], z: baseWorldPosition[2] },
+      }
+    : itemTransform;
   let transform: IRTransform | undefined;
 
-  if (itemTransform != null) {
-    const staticChannels = parseStaticTransform(itemTransform, ctx);
+  if (effectiveItemTransform != null) {
+    const staticChannels = parseStaticTransform(effectiveItemTransform, ctx);
 
     transform = { ...staticChannels };
 
     if (type === 'text') {
       if (ctx.textScaleIncludesSize !== false) {
         // GE 3.6 migration derives uniform glyph scale from world width / layout width.
-        const sourceScale = itemTransform['scale'];
+        const sourceScale = effectiveItemTransform['scale'];
         const worldWidth = isRecord(sourceScale) && typeof sourceScale['x'] === 'number' ? sourceScale['x'] : 1;
         const scale = worldWidth / (textBounds?.width ?? 1) / ctx.ratio;
 
@@ -135,12 +171,6 @@ export function parseItemToLayer(
   if (timeline?.transformAsset != null) {
     const transformAsset = timeline.transformAsset;
     const rawPositionOverLifetime = transformAsset['positionOverLifetime'] as Record<string, unknown> | undefined;
-    const rawItemPosition = isRecord(itemTransform?.['position']) ? itemTransform['position'] : undefined;
-    const baseWorldPosition: [number, number, number] = [
-      typeof rawItemPosition?.['x'] === 'number' ? rawItemPosition['x'] : 0,
-      typeof rawItemPosition?.['y'] === 'number' ? rawItemPosition['y'] : 0,
-      typeof rawItemPosition?.['z'] === 'number' ? rawItemPosition['z'] : 0,
-    ];
     const animationChannels = parseTransformAnimation(
       transformAsset,
       time.inFrame,
@@ -200,6 +230,42 @@ export function parseItemToLayer(
     }
   }
 
+  if (type === 'precomp' && precompIntrinsicScale > 0 && Math.abs(precompIntrinsicScale - 1) > 1e-6) {
+    const normalizeScale = (value: IRVec3): IRVec3 => [
+      value[0] / precompIntrinsicScale,
+      value[1] / precompIntrinsicScale,
+      value[2],
+    ];
+
+    if (rawTransformPreservedData?.transformBaseScale != null) {
+      rawTransformPreservedData.transformBaseScale = normalizeScale(rawTransformPreservedData.transformBaseScale);
+    }
+
+    const currentScale = transform?.scale ?? { type: 'static' as const, value: [1, 1, 1] as IRVec3 };
+
+    if (currentScale.type === 'static') {
+      const normalizedValue = normalizeScale(currentScale.value);
+
+      if (normalizedValue.every(axis => Math.abs(axis - 1) < 1e-6)) {
+        delete transform?.scale;
+      } else {
+        transform = { ...transform, scale: { type: 'static', value: normalizedValue } };
+      }
+    } else {
+      transform = {
+        ...transform,
+        scale: {
+          ...currentScale,
+          keyframes: currentScale.keyframes.map(keyframe => ({
+            ...keyframe,
+            value: normalizeScale(keyframe.value),
+            ...(keyframe.endValue != null && { endValue: normalizeScale(keyframe.endValue) }),
+          })),
+        },
+      };
+    }
+  }
+
   if (itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
     const signs = [Math.sign(itemSize.x), Math.sign(itemSize.y), 1];
     const scale = transform?.scale ?? { type: 'static' as const, value: [1, 1, 1] as [number, number, number] };
@@ -241,7 +307,19 @@ export function parseItemToLayer(
 
   // Renderer anchor metadata preserves the IR anchor relative to normalized local bounds.
   // Item position carries GE's bounds-center compensation for every visual layer, including Text.
-  if (type !== 'null' && localBounds != null) {
+  if (type === 'precomp' && localBounds != null) {
+    const anchorX = localBounds.x + localBounds.width / 2 + precompLocalAnchor[0] / precompReferencedRatio;
+    const anchorY = localBounds.y + localBounds.height / 2 - precompLocalAnchor[1] / precompReferencedRatio;
+
+    if (transform == null) {
+      transform = {};
+    }
+
+    transform.anchor = {
+      type: 'static',
+      value: [anchorX, anchorY, 0],
+    };
+  } else if (type !== 'null' && localBounds != null) {
     const layerWidth = localBounds.width;
     const layerHeight = localBounds.height;
     const anchorScale = componentData?.anchorScale ?? [0.5, 0.5];
@@ -408,22 +486,17 @@ export function parseItemToLayer(
     return id != null && id !== GEComponentId && ctx.componentById.has(id) ? [id] : [];
   }) : [];
   const componentTimeline = GEComponentId == null ? undefined : parseComponentTimeline(GEComponentId, ctx);
-  const precompContent =
-    GEType === ItemType.composition ? (item['content'] as Record<string, unknown> | undefined) : undefined;
-  const precompReferenceId = isRecord(precompContent?.['options']) ? precompContent['options']['refId'] : undefined;
-  const precompCompositionId = typeof precompReferenceId === 'string'
-    ? ctx.compositionIdBySourceId.get(precompReferenceId)
-    : undefined;
-
-  if (type === 'precomp' && precompCompositionId == null) {
-    return undefined;
-  }
 
   if (type === 'precomp' && precompCompositionId != null) {
-    const sourceStartFrame = typeof precompReferenceId === 'string'
-      ? ctx.compositionStartFrameBySourceId.get(precompReferenceId)
-      : undefined;
-
+    const referencedStartFrame = typeof precompReferenceId === 'string'
+      ? (ctx.compositionStartFrameBySourceId.get(precompReferenceId) ?? 0)
+      : 0;
+    const subCompositionOffsetSeconds =
+      timeline?.subCompositionStart != null && delay > timeline.subCompositionStart + 1e-6
+        ? delay - timeline.subCompositionStart
+        : 0;
+    const sourceStartFrame =
+      Math.round((referencedStartFrame + subCompositionOffsetSeconds * ctx.frameRate) * 1000) / 1000;
     const precompEndBehavior = mapEndBehaviorToIR(item['endBehavior'] as EndBehavior | undefined);
 
     (layer as Extract<IRLayer, { type: 'precomp' }>).content = {
@@ -431,7 +504,7 @@ export function parseItemToLayer(
       clipToBounds: false,
       ...(precompEndBehavior != null && { endBehavior: precompEndBehavior }),
     };
-    if (sourceStartFrame != null && sourceStartFrame !== 0) {
+    if (Math.abs(sourceStartFrame) > 1e-6) {
       (layer as Extract<IRLayer, { type: 'precomp' }>).time.sourceStartFrame = sourceStartFrame;
     }
   }

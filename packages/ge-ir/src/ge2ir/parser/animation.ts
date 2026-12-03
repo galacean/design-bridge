@@ -137,6 +137,12 @@ function parsePositionAnimation(
 
   for (let i = startIndex; i < timingKeyframes.length; i++) {
     const timing = timingKeyframes[i];
+    const previousKeyframe = keyframes[keyframes.length - 1];
+
+    if (previousKeyframe != null && timing.frame < previousKeyframe.frame - POSITION_EPSILON) {
+      return undefined;
+    }
+
     const pathPoint = pathPoints[Math.min(i, pathPoints.length - 1)];
     const position2d = convert3dTo2dPoint(
       baseWorldPosition[0] + pathPoint[0],
@@ -146,24 +152,8 @@ function parsePositionAnimation(
       ctx.height,
     );
 
-    const keyframe: IRKeyframe<IRVec3> = {
-      frame: timing.frame,
-      value: position2d,
-    };
-
-    if (i > startIndex && timing.inTangent != null) {
-      keyframe.inTangent = timing.inTangent;
-    }
-    if (i < timingKeyframes.length - 1 && timing.outTangent != null) {
-      keyframe.outTangent = timing.outTangent;
-    }
-
-    const keyframeIndex = keyframes.length;
-    const pendingSpatialInTangent = pendingSpatialIn.get(keyframeIndex);
-
-    if (pendingSpatialInTangent != null) {
-      keyframe.spatialIn = pendingSpatialInTangent;
-    }
+    let outgoingSpatialTangent: IRSpatialTangent | undefined;
+    let nextIncomingSpatialTangent: IRSpatialTangent | undefined;
 
     if (controlPointsRaw != null && i < timingKeyframes.length - 1) {
       const segmentIndex = i;
@@ -204,16 +194,81 @@ function parsePositionAnimation(
           ctx.height,
         );
 
-        keyframe.spatialOut = [
+        outgoingSpatialTangent = [
           firstControlPoint2d[0] - startPathPoint2d[0],
           firstControlPoint2d[1] - startPathPoint2d[1],
         ];
-
-        pendingSpatialIn.set(keyframeIndex + 1, [
+        nextIncomingSpatialTangent = [
           secondControlPoint2d[0] - endPathPoint2d[0],
           secondControlPoint2d[1] - endPathPoint2d[1],
-        ]);
+        ];
       }
+    }
+
+    if (previousKeyframe != null && Math.abs(timing.frame - previousKeyframe.frame) <= POSITION_EPSILON) {
+      const segmentStartKeyframe = keyframes[keyframes.length - 2];
+
+      if (segmentStartKeyframe != null && !pointNearlyEquals(previousKeyframe.value, position2d)) {
+        const isFlatHold =
+          pointNearlyEquals(segmentStartKeyframe.value, previousKeyframe.value) &&
+          isZeroSpatialTangent(segmentStartKeyframe.spatialOut) &&
+          isZeroSpatialTangent(previousKeyframe.spatialIn);
+
+        if (isFlatHold) {
+          segmentStartKeyframe.hold = true;
+          delete segmentStartKeyframe.outTangent;
+          delete segmentStartKeyframe.endValue;
+          delete segmentStartKeyframe.spatialOut;
+          delete previousKeyframe.inTangent;
+          delete previousKeyframe.spatialIn;
+        } else {
+          segmentStartKeyframe.endValue = previousKeyframe.value;
+        }
+      }
+
+      previousKeyframe.value = position2d;
+      if (i < timingKeyframes.length - 1 && timing.outTangent != null) {
+        previousKeyframe.outTangent = timing.outTangent;
+      } else {
+        delete previousKeyframe.outTangent;
+      }
+      if (outgoingSpatialTangent != null) {
+        previousKeyframe.spatialOut = outgoingSpatialTangent;
+      } else {
+        delete previousKeyframe.spatialOut;
+      }
+      if (nextIncomingSpatialTangent != null) {
+        pendingSpatialIn.set(keyframes.length, nextIncomingSpatialTangent);
+      } else {
+        pendingSpatialIn.delete(keyframes.length);
+      }
+
+      continue;
+    }
+
+    const keyframe: IRKeyframe<IRVec3> = {
+      frame: timing.frame,
+      value: position2d,
+    };
+
+    if (i > startIndex && timing.inTangent != null) {
+      keyframe.inTangent = timing.inTangent;
+    }
+    if (i < timingKeyframes.length - 1 && timing.outTangent != null) {
+      keyframe.outTangent = timing.outTangent;
+    }
+
+    const keyframeIndex = keyframes.length;
+    const pendingSpatialInTangent = pendingSpatialIn.get(keyframeIndex);
+
+    if (pendingSpatialInTangent != null) {
+      keyframe.spatialIn = pendingSpatialInTangent;
+    }
+    if (outgoingSpatialTangent != null) {
+      keyframe.spatialOut = outgoingSpatialTangent;
+    }
+    if (nextIncomingSpatialTangent != null) {
+      pendingSpatialIn.set(keyframeIndex + 1, nextIncomingSpatialTangent);
     }
 
     keyframes.push(keyframe);
@@ -272,6 +327,10 @@ function isPrependedPositionBridge(
 
 function bezierHandleNearlyEquals(handle: IRBezierHandle | undefined, x: number, y: number): boolean {
   return handle != null && Math.abs(handle.x - x) < POSITION_EPSILON && Math.abs(handle.y - y) < POSITION_EPSILON;
+}
+
+function isZeroSpatialTangent(tangent: IRSpatialTangent | undefined): boolean {
+  return tangent == null || tangent.every(axis => Math.abs(axis) < POSITION_EPSILON);
 }
 
 function pointNearlyEquals(

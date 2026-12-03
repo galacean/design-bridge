@@ -177,7 +177,7 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     position[1] - localAnchorY,
     position[2],
   ];
-  const intrinsicScale = ctx.layerDataById[layer.id]?.precompContent != null ? 1 : ctx.ratio / referencedRatio;
+  const intrinsicScale = ctx.ratio / referencedRatio;
   const sourceStartFrame = layer.time.sourceStartFrame ?? referencedComposition?.inPoint ?? 0;
   const referencedInPoint = referencedComposition?.inPoint ?? 0;
   const referencedFrameRate = referencedComposition?.frameRate ?? ctx.frameRate;

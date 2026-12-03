@@ -8,6 +8,7 @@ interface ParsedTimelineData {
   delay?: number;
   duration?: number;
   activationEndBehavior?: EndBehavior;
+  subCompositionStart?: number;
   transformAsset?: Record<string, unknown>;
   spriteColorAsset?: Record<string, unknown>;
 }
@@ -34,6 +35,7 @@ export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimeli
   let delay: number | undefined;
   let duration: number | undefined;
   let activationEndBehavior: EndBehavior | undefined;
+  let subCompositionStart: number | undefined;
   let transformAsset: Record<string, unknown> | undefined;
   let spriteColorAsset: Record<string, unknown> | undefined;
 
@@ -63,6 +65,8 @@ export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimeli
       delay = clip.start ?? 0;
       duration = clip.duration ?? 0;
       activationEndBehavior = clip.endBehavior ?? EndBehavior.destroy;
+    } else if (dataType === DataType.SubCompositionTrack) {
+      subCompositionStart = clip.start ?? 0;
     } else if (dataType === DataType.TransformTrack) {
       const assetReference = clip.asset;
 
@@ -78,7 +82,7 @@ export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimeli
     }
   }
 
-  return { delay, duration, activationEndBehavior, transformAsset, spriteColorAsset };
+  return { delay, duration, activationEndBehavior, subCompositionStart, transformAsset, spriteColorAsset };
 }
 
 export function parseComponentTimeline(

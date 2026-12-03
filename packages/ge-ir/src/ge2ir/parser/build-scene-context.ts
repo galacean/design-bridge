@@ -15,6 +15,7 @@ export function buildSceneContext(
   compositionStartFrameBySourceId: ReadonlyMap<string, number> = new Map(),
   assetRegistry: GEAssetRegistry = createGEAssetRegistry(),
   diagnostics: ConversionDiagnostic[] = [],
+  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number }> = new Map(),
 ): GESceneContext {
   const compositions = scene['compositions'] as Record<string, unknown>[];
   const composition = compositions?.find(candidate => candidate['id'] === compositionId);
@@ -90,6 +91,7 @@ export function buildSceneContext(
     irCompositionId: compositionIdBySourceId.get(compositionId) ?? compositionId,
     compositionIdBySourceId,
     compositionStartFrameBySourceId,
+    compositionSizeBySourceId,
     compositionStartTime,
     resourceBaseUrl: options.resourceBaseUrl == null
       ? undefined
