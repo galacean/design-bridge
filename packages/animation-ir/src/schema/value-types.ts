@@ -1,3 +1,5 @@
+import type { IRBezierPath, IRGradientColorStop } from './shape.js';
+
 /**
  * Behavior after the timeline's exclusive end: destroy deactivates, continue advances local time,
  * freeze holds the last pre-end state, and loop wraps to the start.
@@ -19,6 +21,9 @@ export type IRVec2 = [number, number];
 
 /** Three-dimensional tuple whose coordinate meaning is defined by the owning field. */
 export type IRVec3 = [number, number, number];
+
+/** Affine map: x' = a*x + c*y + tx, y' = b*x + d*y + ty; identity is [1, 0, 0, 1, 0, 0]. */
+export type IRAffineTransform = [a: number, b: number, c: number, d: number, tx: number, ty: number];
 
 /** Normalized RGBA in 0..1; color space and premultiplication conventions are not specified. */
 export type IRColor = [number, number, number, number];
@@ -78,8 +83,10 @@ export interface IRRotation {
  * completion and the Z component of 2D handles on 3D positions are consumer-defined.
  */
 export type IRSpatialTangent = IRVec2 | IRVec3;
-/** Numeric property payload; the owning channel determines tuple dimensions, units and valid ranges. */
-export type IRPropertyValue = number | IRVec2 | IRVec3 | IRColor;
+/** Property payload; the owning channel determines dimensions, units, topology and valid ranges. */
+export type IRPropertyValue =
+  | number | IRVec2 | IRVec3 | IRColor | IRAffineTransform
+  | IRGradientColorStop[] | IRBezierPath[];
 
 /** Segment-normalized time/value coordinates; x is in 0..1 and y may overshoot. */
 export interface IRBezierHandle {
@@ -98,6 +105,8 @@ export interface IRBezierHandle {
  * Omitting both temporal handles gives linear interpolation. One-sided completion, extrapolation
  * and exact discontinuity-boundary sampling are not specified; supply both handles for portability.
  * Position-path controls are A.value + A.spatialOut and end + B.spatialIn.
+ * Gradient stops and path coordinates interpolate component-wise by array index; their owning fields
+ * define compatible structures. Spatial tangents apply only to transform.position.
  */
 export interface IRKeyframe<T extends IRPropertyValue = IRPropertyValue> {
   /** Absolute Composition frame, including subframes; do not add Layer inFrame. */

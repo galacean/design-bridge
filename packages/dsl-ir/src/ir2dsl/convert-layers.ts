@@ -1,6 +1,6 @@
 import type {
   IRAnimatedProperty, IRAsset, IRComposition, IRFontAsset, IRImageAsset, IRKeyframe,
-  IRLayer, IRPropertyValue, IRTextLayer, IRVec3,
+  IRLayer, IRTextLayer, IRVec3,
 } from '@galacean/animation-ir';
 import { getIRResourceSourceUrl, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { AnimatedProperty, AnimationCurve, Asset, Layer, TextProperties } from '../dsl/schema';
@@ -199,7 +199,7 @@ function convertIRTextToDSL(
     font: fontAsset.family,
     size: text.fontSize,
     color: colorToHex(text.color),
-    ...(text.textAlign != null && { align: text.textAlign }),
+    ...(text.textAlign !== 'justify' && { align: text.textAlign }),
     line_height: text.lineHeight,
     ...(text.letterSpacing != null && { letter_spacing: text.letterSpacing }),
   };
@@ -445,7 +445,7 @@ function convertIRSpatialTangentToDSL(value: readonly number[]): [number, number
   return [value[0] ?? 0, value[1] ?? 0, value[2] ?? 0];
 }
 
-function convertIRPropertyValueToArray(value: IRPropertyValue): number[] {
+function convertIRPropertyValueToArray(value: number | IRVec3): number[] {
   return Array.isArray(value) ? [...value] : [value];
 }
 

@@ -15,6 +15,7 @@ import type {
   IRShapeStyle,
 } from '@galacean/animation-ir';
 import { IRPaintType, IRShapePrimitiveType } from '@galacean/animation-ir';
+import { buildStaticShapeProperty, readStaticShapeProperty } from '../../../common/shape-property';
 import { readSVGNumberAttribute } from '../../read-attributes';
 import { mapSVGColorToIRColor } from '../../map-color';
 import { accumulateAncestors, decomposeMatrix } from '../../matrix';
@@ -54,7 +55,7 @@ function buildPaints (
   const paints: IRShapePaint[] = [];
 
   if (color != null) {
-    paints.push({ type: IRPaintType.Solid, color });
+    paints.push({ type: IRPaintType.Solid, color: buildStaticShapeProperty(color) });
   }
 
   return paints;
@@ -78,7 +79,13 @@ export function parseRect (es: EditableSVG, el: Element): IRRectangleShape {
   const halfMin = Math.min(width, height) / 2;
   const cornerRadius = rx > 0 && halfMin > 0 ? Math.min(rx, halfMin) : 0;
 
-  return { ...style, primitiveType: IRShapePrimitiveType.Rectangle, width, height, ...(cornerRadius ? { cornerRadius } : {}) };
+  return {
+    ...style,
+    primitiveType: IRShapePrimitiveType.Rectangle,
+    width: buildStaticShapeProperty(width),
+    height: buildStaticShapeProperty(height),
+    ...(cornerRadius ? { cornerRadius: buildStaticShapeProperty(cornerRadius) } : {}),
+  };
 }
 
 /** SVG <circle cx cy r> / <ellipse cx cy rx ry> → IREllipseShape。 */
@@ -89,7 +96,12 @@ export function parseEllipse (es: EditableSVG, el: Element, isCircle: boolean): 
   const ry = isCircle ? rx : readSVGNumberAttribute(es, el, 'ry', 0) ?? 0;
   const style = buildStyle(es, el, cx, cy, { minX: cx - rx, minY: cy - ry, width: rx * 2, height: ry * 2 });
 
-  return { ...style, primitiveType: IRShapePrimitiveType.Ellipse, xRadius: rx, yRadius: ry };
+  return {
+    ...style,
+    primitiveType: IRShapePrimitiveType.Ellipse,
+    xRadius: buildStaticShapeProperty(rx),
+    yRadius: buildStaticShapeProperty(ry),
+  };
 }
 
 /** SVG <path d> / <polygon points> / <polyline points> / <line x1 y1 x2 y2> → IRCustomShape。 */
@@ -163,7 +175,7 @@ export function parseCustomPath (es: EditableSVG, el: Element, kind: 'path' | 'p
 
   // Effects 没有 native dash；对无填充、开放且由直线组成的路径，将 on 区间切成多个
   // open subpath，由独立描边复现 SVG 的虚线与端点语义。其他形态保留 warning。
-  if (canSynthesizeDash(es, el, style.fills, style.strokes, style.strokes[0]?.width, customPaths)) {
+  if (canSynthesizeDash(es, el, style.fills, style.strokes, readStaticShapeProperty(style.strokes[0]?.width), customPaths)) {
     const d = parseDashArray(es, el);
 
     if (d != null) {
@@ -179,7 +191,11 @@ export function parseCustomPath (es: EditableSVG, el: Element, kind: 'path' | 'p
     outTangents: p.outTangents,
   }));
 
-  return { ...style, primitiveType: IRShapePrimitiveType.Custom, customPaths: relativePaths };
+  return {
+    ...style,
+    primitiveType: IRShapePrimitiveType.Custom,
+    customPaths: buildStaticShapeProperty(relativePaths),
+  };
 }
 
 function hasDirectAnimatedRotate (el: Element): boolean {
@@ -269,10 +285,10 @@ function buildStyle (es: EditableSVG, el: Element, posX: number, posY: number, b
   const resolvedJoin: IRLineJoin = join === 'round' ? 'round' : join === 'bevel' ? 'bevel' : 'miter';
   const strokes = strokePaints.map(p => ({
     paint: p,
-    width: resolvedWidth,
+    width: buildStaticShapeProperty(resolvedWidth),
     cap: resolvedCap,
     join: resolvedJoin,
   }));
 
-  return { fills, strokes, position: [posX, posY] };
+  return { fills, strokes, position: buildStaticShapeProperty([posX, posY]) };
 }

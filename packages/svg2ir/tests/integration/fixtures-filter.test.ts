@@ -8,7 +8,11 @@ function getFirstSolidFillColor(layer: IRLayer): IRColor | undefined {
   if (layer.type !== 'shape') { return undefined; }
   const fill = layer.content.shapes[0]?.fills[0];
 
-  return fill?.type === 'solid' ? fill.color : undefined;
+  if (fill?.type !== 'solid' || fill.color.type !== 'static') {
+    return undefined;
+  }
+
+  return fill.color.value;
 }
 
 describe('fixture: filter 丢弃策略', () => {

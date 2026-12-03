@@ -115,7 +115,11 @@ function keyframeValuesEqual<T extends IRPropertyValue> (a: T, b: T): boolean {
   if (typeof a === 'number' && typeof b === 'number') { return Math.abs(a - b) < EPSILON; }
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) { return false; }
 
-  return a.every((value, index) => Math.abs(value - b[index]) < EPSILON);
+  return a.every((value, index) => {
+    const other = b[index];
+
+    return typeof value === 'number' && typeof other === 'number' && Math.abs(value - other) < EPSILON;
+  });
 }
 
 /**

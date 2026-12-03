@@ -2,6 +2,7 @@ import type EditableSVG from '../../../parse-svg/svg-parser';
 import type { Element } from '@svgdotjs/svg.js';
 import type { IRLayer, IRMask, IRShape, IRTransform } from '@galacean/animation-ir';
 import { IRShapePrimitiveType } from '@galacean/animation-ir';
+import { readStaticShapeProperty } from '../../../common/shape-property';
 import { isAxisAlignedRect, maskCoversFull, maskSizeAbnormal, rangeCovers } from '../../converter/clip/collect-geometry';
 
 export function applyClipMask<T extends IRLayer> (es: EditableSVG, el: Element, layer: T, clipMasks: Map<string, IRMask>): T {
@@ -85,21 +86,21 @@ function shapeElementLocalBbox (layer: IRLayer): { minX: number; minY: number; m
 
   switch (shape.primitiveType) {
     case IRShapePrimitiveType.Rectangle: {
-      const r = shape;
-      const w = r.width, h = r.height;
+      const w = readStaticShapeProperty(shape.width);
+      const h = readStaticShapeProperty(shape.height);
 
       return { minX: -w / 2, minY: -h / 2, maxX: w / 2, maxY: h / 2 };
     }
     case IRShapePrimitiveType.Ellipse: {
-      const e = shape;
+      const rx = readStaticShapeProperty(shape.xRadius);
+      const ry = readStaticShapeProperty(shape.yRadius);
 
-      return { minX: -e.xRadius, minY: -e.yRadius, maxX: e.xRadius, maxY: e.yRadius };
+      return { minX: -rx, minY: -ry, maxX: rx, maxY: ry };
     }
     case IRShapePrimitiveType.Custom: {
-      const cu = shape;
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
-      for (const p of cu.customPaths) {
+      for (const p of readStaticShapeProperty(shape.customPaths)) {
         for (const pt of p.points) {
           minX = Math.min(minX, pt.x); minY = Math.min(minY, pt.y);
           maxX = Math.max(maxX, pt.x); maxY = Math.max(maxY, pt.y);

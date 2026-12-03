@@ -2,18 +2,73 @@ import type { IRParticleContent } from './particle.js';
 import type { IRBezierPath, IRShape } from './shape.js';
 import type { IRColor, IREndBehavior, IRLayerTime, IRPrecompTime, IRTransform } from './value-types.js';
 
-/** Static text style; shaping, fallback fonts, baselines, wrapping and overflow are consumer-defined. */
-export interface IRTextContent {
+/** Glyph outline style; stroke width is centered on the glyph contour in Layer-local pixels. */
+export interface IRTextStroke {
   color: IRColor;
-  text: string;
+  /** Non-negative stroke width in Layer-local pixels; 0 disables visible stroke. */
+  width: number;
+  /**
+   * Chronological glyph draw order; defaults to stroke-first.
+   * stroke-first paints stroke then fill on top (fill covers inner stroke);
+   * fill-first paints fill then stroke on top (stroke covers fill).
+   */
+  paintOrder?: 'stroke-first' | 'fill-first';
+}
+
+/** Character-level typographic style shared by IRTextContent defaults and IRTextStyleRange overrides. */
+export interface IRTextStyle {
+  /** Resolves family, weight and style from a Font Asset. */
   fontAssetId: string;
   /** Font size in Layer-local pixels. */
   fontSize: number;
+  color: IRColor;
   /** Additional character spacing in local pixels; independent of fontSize, may be negative. */
   letterSpacing: number;
-  /** Vertical advance between lines in Layer-local pixels, not a fontSize multiplier. */
+  /** Vertical advance for lines containing this run in Layer-local pixels, not a fontSize multiplier. */
   lineHeight: number;
-  textAlign: 'left' | 'center' | 'right';
+  /** Defaults to none. */
+  decoration?: 'none' | 'underline' | 'line-through';
+  /** Optional glyph outline; omitted means no stroke. */
+  stroke?: IRTextStroke;
+  /** Vertical baseline offset in local pixels; defaults to 0, positive shifts upward. */
+  baselineShift?: number;
+}
+
+/**
+ * Non-empty [start, end) range in UTF-16 code units; must not split surrogate pairs.
+ * Omitted styles inherit from IRTextContent, never from adjacent ranges.
+ */
+export interface IRTextStyleRange extends Partial<IRTextStyle> {
+  start: number;
+  end: number;
+}
+
+/** Static rich text with block layout and range styles; font fallback, shaping and glyph metrics are consumer-defined. */
+export interface IRTextContent extends IRTextStyle {
+  text: string;
+  /** Justify expands spacing on wrapped lines except the final line of each paragraph. */
+  textAlign: 'left' | 'center' | 'right' | 'justify';
+  /** Sorted, non-overlapping; uncovered text keeps the default style. */
+  styleRanges?: IRTextStyleRange[];
+  /** Extra vertical space after explicit \n breaks in local pixels; defaults to 0. */
+  paragraphSpacing?: number;
+  /**
+   * Defaults to auto-width. Fixed constrains both localBounds dimensions; auto-height constrains width.
+   * Other dimensions are measured from text after line breaking.
+   */
+  sizeMode?: 'fixed' | 'auto-width' | 'auto-height';
+  /**
+   * Defaults to false (only explicit \n breaks). True wraps to the constrained width;
+   * requires fixed or auto-height. Break opportunities are consumer-defined.
+   */
+  wrap?: boolean;
+  /**
+   * Defaults to visible. Clip crops to a fixed/auto-height box; shrink uniformly reduces the laid-out block
+   * to fit a fixed box without reflow; ellipsis truncates overflowing content at the end.
+   */
+  overflow?: 'visible' | 'clip' | 'shrink' | 'ellipsis';
+  /** Defaults to top; aligns within the resolved box after shrinking. */
+  verticalAlign?: 'top' | 'center' | 'bottom';
 }
 
 /** Operations used to combine paths in the ordered Layer mask stack. */
@@ -132,11 +187,17 @@ export interface IRImageLayer extends IRLayerBase {
   localBounds: IRLocalBounds;
 }
 
-/** Static text and style animated through the Layer transform; measured bounds are optional. */
+/** Static text, styles and layout animated through the Layer transform. */
 export interface IRTextLayer extends IRLayerBase {
   type: 'text';
   content: IRTextContent;
-  /** Optional measured or fixed text display bounds. */
+  /**
+   * Layout box in local pixels, not glyph bounds; defaults to origin (0, 0) with 0 hints when omitted.
+   * Required for fixed/auto-height, with positive constrained dimensions. Automatic dimensions are finite
+   * non-negative measurement hints (0 if unmeasured); recompute from text while preserving the alignment
+   * reference on each automatic axis (x for left/justify, x + width / 2 for center, x + width for right;
+   * y for top, y + height / 2 for center, y + height for bottom) and the authored transform anchor.
+   */
   localBounds?: IRLocalBounds;
 }
 
@@ -152,13 +213,13 @@ export interface IRSolidLayer extends IRLayerBase {
   localBounds: IRLocalBounds;
 }
 
-/** Static vector geometry and paints; shape order is independent of Layer parenting. */
+/** Vector geometry and paints with independent animation; shape order is independent of Layer parenting. */
 export interface IRShapeContent {
   /** Back-to-front painter order: first is bottommost, last is topmost. */
   shapes: IRShape[];
 }
 
-/** Ordered static shapes animated together through the Layer transform. */
+/** Ordered shapes with content animation and a shared Layer transform. */
 export interface IRShapeLayer extends IRLayerBase {
   type: 'shape';
   content: IRShapeContent;

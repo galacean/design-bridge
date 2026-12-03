@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { IRAnimatedProperty, IRKeyframe, IRVec3 } from '@galacean/animation-ir';
+import type {
+  IRAnimatedProperty, IREllipseShape, IRKeyframe, IRShapeLayer, IRVec3,
+} from '@galacean/animation-ir';
 import { convertSVGToIR, splitSVG } from '@galacean/svg2ir';
 
 type Keyframed<T extends number | IRVec3> = Extract<IRAnimatedProperty<T>, { type: 'keyframed' }>;
@@ -656,10 +658,10 @@ describe('fixture: SMIL animation', () => {
     const layer = result.ir.compositions[0].layers.find(candidate => candidate.name === 'pulse')!;
     const position = layer.transform!.position as Keyframed<IRVec3>;
     const scale = layer.transform!.scale as Keyframed<IRVec3>;
-    const shape = (layer as unknown as { content: { shapes: Array<{ xRadius: number; yRadius: number }> } }).content.shapes[0];
+    const shape = (layer as IRShapeLayer).content.shapes[0] as IREllipseShape;
 
-    expect(shape.xRadius).toBe(10);
-    expect(shape.yRadius).toBe(10);
+    expect(shape.xRadius).toEqual({ type: 'static', value: 10 });
+    expect(shape.yRadius).toEqual({ type: 'static', value: 10 });
     expect(position.keyframes.find(keyframe => keyframe.frame === 15)?.value).toEqual([40, 30, 0]);
     expect(scale.keyframes.find(keyframe => keyframe.frame === 15)?.value).toEqual([1, 1, 1]);
     expect(scale.keyframes[0].value).toEqual([0, 0, 1]);
@@ -706,11 +708,11 @@ describe('fixture: SMIL animation', () => {
       </svg>
     `);
     const layer = result.ir.compositions[0].layers.find(candidate => candidate.name === 'dot')!;
-    const shape = (layer as unknown as { content: { shapes: Array<{ xRadius: number; yRadius: number }> } }).content.shapes[0];
+    const shape = (layer as IRShapeLayer).content.shapes[0] as IREllipseShape;
     const scale = layer.transform!.scale as Keyframed<IRVec3>;
 
-    expect(shape.xRadius).toBe(1);
-    expect(shape.yRadius).toBe(1);
+    expect(shape.xRadius).toEqual({ type: 'static', value: 1 });
+    expect(shape.yRadius).toEqual({ type: 'static', value: 1 });
     expect(scale.keyframes[0].value).toEqual([1, 1, 1]);
     expect(scale.keyframes.find(keyframe => keyframe.frame === 9)?.value).toEqual([2, 2, 1]);
   });
@@ -1086,7 +1088,7 @@ describe('fixture: SMIL animation', () => {
     const scale = layer.transform?.scale;
 
     expect(shape?.primitiveType).toBe('rectangle');
-    expect(rectangle?.width).toBe(100);
+    expect(rectangle?.width).toEqual({ type: 'static', value: 100 });
     expect(scale?.type).toBe('keyframed');
   });
 

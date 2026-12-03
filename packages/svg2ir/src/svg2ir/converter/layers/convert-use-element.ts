@@ -16,6 +16,7 @@ import { parseImageLayer } from '../image/parse-image';
 import { parseRect } from '../shape/parse-shape-primitives';
 import type { TransformContext } from '../smil/types';
 import type { UseConversionContext } from './conversion-session';
+import { readStaticShapeProperty } from '../../../common/shape-property';
 
 const SMIL_ANIMATION_TAGS = new Set(['animate', 'animatetransform', 'animatemotion', 'set']);
 
@@ -68,14 +69,14 @@ function applyReferencedAnimationToTransform (
   const outerContext: TransformContext = {
     ancestorMatrix: accumulateAncestors(useElement),
     selfMatrix: readElementTransform(useElement),
-    localCenter: shape.position,
+    localCenter: readStaticShapeProperty(shape.position),
     geometry: buildTransformGeometry(useElement, shape),
     comparisonDuration,
   };
   const targetContext: TransformContext = {
     ancestorMatrix: targetAncestorMatrix,
     selfMatrix: readElementTransform(targetElement),
-    localCenter: shape.position,
+    localCenter: readStaticShapeProperty(shape.position),
     ancestorStopNode: targetStopNode,
     preserveAncestorTransforms: preserveTargetAncestors,
     geometry: buildTransformGeometry(targetElement, shape),

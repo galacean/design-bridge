@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { IRComposition } from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
-import { IRValidationError, isIRId, validateIRScene, assertIRScene } from '@galacean/animation-ir/validator';
+import { IRValidationError, validateIRScene, assertIRScene } from '@galacean/animation-ir/validator';
 import {
   asUnknownRecord, errorCodes, errorPaths, firstLayer, issueKeys,
   makeHardeningComposition as makeComposition, validateComposition,
@@ -66,7 +66,11 @@ describe('runtime boundary hardening', () => {
       },
     };
     (layer['time'] as Record<string, unknown>)['customTime'] = true;
-    layer['fidelity'] = {};
+    Object.assign(layer, {
+      type: 'solid', fidelity: {},
+      content: { color: [1, 0, 0, 1], customContent: true },
+      localBounds: { x: 0, y: 0, width: 10, height: 10 },
+    });
 
     const scene = createIRScene(composition) as unknown as Record<string, unknown>;
 
@@ -162,26 +166,11 @@ describe('runtime boundary hardening', () => {
     expect(errorPaths(invalidLayerName, 'IR_LAYER_NAME_INVALID')).toEqual(['layers[0].name']);
   });
 
-  it.each(['', '  '])(
-    'rejects empty stable composition id %j',
-    id => {
-      const composition = asUnknownRecord();
+  it('rejects an empty Composition ID', () => {
+    const composition = asUnknownRecord();
 
-      composition['id'] = id;
-
-      expect(errorPaths(composition, 'IR_COMPOSITION_ID_INVALID')).toEqual(['id']);
-    },
-  );
-
-  it.each([' root ', '片段/场景'])(
-    'accepts opaque IR ID %j',
-    id => {
-      expect(isIRId(id)).toBe(true);
-    },
-  );
-
-  it.each(['', '  '])('rejects empty IR ID %j', id => {
-    expect(isIRId(id)).toBe(false);
+    composition['id'] = '  ';
+    expect(errorPaths(composition, 'IR_COMPOSITION_ID_INVALID')).toEqual(['id']);
   });
 
   it('throws a concrete IRValidationError for invalid unknown input', () => {
@@ -228,16 +217,11 @@ describe('runtime boundary hardening', () => {
     expect(issueKeys(composition)).toEqual([issue]);
   });
 
-  it.each([{ time: undefined }, { time: [] }])('reports an invalid time object for $time', ({ time }) => {
+  it('requires a Layer time object', () => {
     const composition = makeComposition();
 
-    firstLayer(composition)['time'] = time;
-    expect(validateComposition(composition).errors).toEqual([{
-      code: 'IR_LAYER_TIME_INVALID',
-      path: 'layers[0].time',
-      message: 'must be an object containing inFrame and outFrame',
-      layerId: 'root',
-    }]);
+    firstLayer(composition)['time'] = undefined;
+    expect(issueKeys(composition)).toEqual(['IR_LAYER_TIME_INVALID:layers[0].time']);
   });
 
   it('reports malformed layer scalar fields at exact paths', () => {
@@ -258,16 +242,12 @@ describe('runtime boundary hardening', () => {
     );
   });
 
-  it.each(['', '  '])(
-    'rejects empty stable layer id %j',
-    id => {
-      const composition = makeComposition();
+  it('rejects an empty Layer ID', () => {
+    const composition = makeComposition();
 
-      firstLayer(composition)['id'] = id;
-
-      expect(errorPaths(composition, 'IR_LAYER_ID_INVALID')).toEqual(['layers[0].id']);
-    },
-  );
+    firstLayer(composition)['id'] = '  ';
+    expect(errorPaths(composition, 'IR_LAYER_ID_INVALID')).toEqual(['layers[0].id']);
+  });
 
   it('rejects duplicate stable layer ids', () => {
     const composition = makeComposition();

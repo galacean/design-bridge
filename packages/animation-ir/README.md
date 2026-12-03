@@ -86,7 +86,7 @@ Pass shared assets as its second argument.
 | --- | --- | --- |
 | `solid` | `content.color` in normalized RGBA | Required, defines the rectangle |
 | `image` | `content.assetId` references an image | Required, sets the display size |
-| `text` | Text, `fontAssetId`, color, size, spacing, line height, alignment | Optional text bounds |
+| `text` | Text, font, styles, and block layout | Required for fixed or auto-height layout; otherwise optional |
 | `shape` | `content.shapes` holds vector geometry, fills, and strokes | Optional |
 | `particle` | `content` holds capacity, lifetime, and emission parameters | Required, defines the editing area |
 | `precomp` | `content.compositionId` selects the source, `clipToBounds` controls clipping to its canvas | Optional |
@@ -108,6 +108,158 @@ in the same composition. Each child keeps its own drawing order, visibility, and
 
 A layer can use both masks and a matte. Multiply content alpha by path-mask coverage, matte coverage, and layer
 `opacity` to get the resulting alpha.
+
+### Rich text
+
+`IRTextContent` and `IRTextStyleRange` share `IRTextStyle`: `fontAssetId`, `fontSize`, `color`, `letterSpacing`,
+`lineHeight`, plus optional `decoration` (`none` default, `underline`, `line-through`), `stroke` (`color`, non-negative
+`width`, and `paintOrder` defaulting to `stroke-first`, which paints stroke first and fill on top so fill covers the
+inner stroke; `fill-first` paints fill first and stroke on top), and `baselineShift` (local pixels, `0` default,
+positive shifting upward).
+
+Each style range uses a non-empty half-open `[start, end)` range in UTF-16 code units, matching JavaScript string indices.
+Ranges must be sorted, non-overlapping, within `text.length`, and must not split a surrogate pair. Uncovered text and
+omitted range fields inherit the content's default style, never adjacent ranges; an omitted or empty `styleRanges` array
+uses the default style throughout.
+
+```ts
+import type { IRTextContent } from '@galacean/animation-ir';
+
+const content: IRTextContent = {
+  text: '¥99.00\nLimited offer', fontAssetId: 'font:body', fontSize: 16,
+  color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 22, textAlign: 'left',
+  styleRanges: [
+    { start: 1, end: 3, fontAssetId: 'font:emphasis', fontSize: 32, lineHeight: 38, color: [1, 0, 0, 1] },
+    { start: 3, end: 6, fontSize: 14, baselineShift: 6, decoration: 'underline' },
+  ],
+};
+```
+
+Font IDs must resolve to Font Assets; family, weight, and italic style belong to those assets. Explicit paragraph breaks
+live in `text` as `\n`. Each laid-out line advances by the maximum effective `lineHeight` among the runs on that line
+(empty lines use the default `lineHeight`), and explicit `\n` breaks add optional non-negative `paragraphSpacing`
+(`0` default). Text and range styles are static; per-character animators, text on a path, and source-specific markup are
+outside this contract.
+
+### Text layout
+
+Layout belongs to the whole `IRTextContent` and does not depend on whether it has `styleRanges`.
+Omitted fields have the following IR defaults; consumers must not substitute their runtime's defaults.
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `textAlign` | `left`, `center`, `right`, `justify` (required) | — |
+| `paragraphSpacing` | Non-negative local pixels after explicit `\n` | `0` |
+| `sizeMode` | `fixed`, `auto-width`, `auto-height` | `auto-width` |
+| `wrap` | `true` wraps to the constrained width; `false` keeps only explicit `\n` line breaks | `false` |
+| `overflow` | `visible`, `clip`, `shrink`, `ellipsis` | `visible` |
+| `verticalAlign` | `top`, `center`, `bottom` | `top` |
+
+`localBounds.x/y` locate the authored layout box in layer-local pixels. When bounds are absent, `x`, `y`, `width`, and
+`height` default to `0`. These are layout bounds, not visible glyph-ink bounds. Their dimensions have the following roles:
+
+| Size mode | Constraints from `localBounds` | Dimensions computed from text |
+| --- | --- | --- |
+| `fixed` | Positive `width` and `height`; bounds required | None; overflow never resizes the box |
+| `auto-height` | Positive `width`; bounds required | Height after line breaking |
+| `auto-width` | No width or height constraint; bounds optional | Width and height from explicit lines |
+
+Dimensions on automatic axes are optional measurement hints within `localBounds`; if bounds are supplied, all four
+members are still required and width/height must be finite and non-negative. Automatic dimensions must be recomputed
+from text and must not constrain wrapping, alignment, clipping, shrinking, or ellipsis. Recomputing an automatic axis
+preserves that axis's alignment reference from `localBounds` (`x` for `left`/`justify`, `x + width / 2` for `center`,
+`x + width` for `right`; `y` for `top`, `y + height / 2` for `center`, `y + height` for `bottom`) and keeps the authored
+local-pixel transform anchor unchanged, so both auto-sized text boxes and point text remain pinned under fallback fonts.
+
+`wrap: true`, `overflow: 'clip'`, and `overflow: 'ellipsis'` require `fixed` or `auto-height`; `overflow: 'shrink'`
+requires `fixed`. First resolve line breaks and automatic dimensions. `visible` permits content outside the resolved box;
+`clip` crops to that box; `ellipsis` truncates overflowing content at the end; `shrink` uniformly reduces the laid-out
+block, including font size, letter spacing, line height, paragraph spacing, stroke width, and baseline shift, until its
+width and height fit without enlarging content or reflowing lines. `justify` expands wrapped lines to the box width
+while leaving the last line of each paragraph left-aligned. Apply horizontal `textAlign` and `verticalAlign` within the
+resolved box, then clip if requested. Text layout and style ranges are static; layer transforms can animate the result.
+
+```ts
+import type { IRTextLayer } from '@galacean/animation-ir';
+
+const label: IRTextLayer = {
+  id: 'label', type: 'text', visible: true, time: { inFrame: 0, outFrame: 60 },
+  localBounds: { x: 0, y: 0, width: 240, height: 80 },
+  content: {
+    text: 'A label that can wrap', fontAssetId: 'font:body', fontSize: 16,
+    color: [0, 0, 0, 1], letterSpacing: 0, lineHeight: 20, textAlign: 'left',
+    sizeMode: 'fixed', wrap: true, overflow: 'clip', verticalAlign: 'center',
+  },
+};
+```
+
+The validator checks field values, required bounds, and constrained dimensions without materializing defaults or
+measuring text. Font fallback, glyph metrics, shaping, and exact break opportunities remain consumer-defined;
+the contract specifies layout policy rather than pixel-identical rendering across engines.
+Adapters that previously used measured bounds as a fixed box must explicitly set `sizeMode: 'fixed'` and their
+wrapping, overflow, and alignment policies. Existing GE/SVG exporters are not yet adapted to these layout fields.
+
+### Shape
+
+Shape, fill, and stroke lists use back-to-front order. Supported primitives are custom, rectangle, ellipse, polygon,
+and star. Paints include solid, linear, radial, angular, and image textures. Texture paints reference image assets and
+support stretching to `fill`, containing with `fit`, covering and cropping with `crop`, or repeating with `tile`.
+Each shape draws all fills before all strokes. The following fields use `IRAnimatedProperty<T>`, including for
+constant values (`{ type: 'static', value }`):
+
+| Fields | Value type and constraints |
+| --- | --- |
+| Solid paint `color` | RGBA tuple, each channel in `0..1` |
+| All paints' optional `opacity` | Number in `0..1`, default `1` |
+| Gradient `gradientStops` | Non-empty `[position, r, g, b, a][]`, all values in `0..1`, sorted by position |
+| Gradient `gradientStart`, `gradientEnd` | Two-dimensional endpoints |
+| Stroke `width` | Non-negative local pixels |
+| Shape `position` | Two-dimensional local-pixel offset |
+| Rectangle `width`, `height`, optional `cornerRadius` | Non-negative local pixels; corner radius defaults to `0` |
+| Ellipse `xRadius`, `yRadius`; polygon `radius`; star `innerRadius`, `outerRadius` | Non-negative local pixels |
+| Polygon `roundness`; star `innerRoundness`, `outerRoundness` | Optional percentages in `0..100`, default `0` |
+| Custom `customPaths` | Non-empty `IRBezierPath[]`; `fillRule` selects combined interior coverage |
+
+Paint opacity multiplies the solid color, gradient stop, or texture alpha independently of layer opacity.
+Stroke cap/join, paint type, texture asset/scale mode, primitive type, and polygon/star point count remain static.
+Rectangle corner radius must not exceed half of the shorter edge at the sampled time. The validator checks that
+cross-field bound for all-static geometry; it does not evaluate animated channels or guarantee interpolated bounds.
+
+Continuous gradient segments require equal stop counts; stop positions and RGBA interpolate by array index.
+Duplicate stop positions are allowed; rendering their hard edge is consumer-defined. Continuous path segments
+require equal path counts, equal vertex counts per path, and matching `closed` flags. Paths and vertices correspond
+by index, and points and relative Bézier handles interpolate component-wise without implicit resampling.
+Compatibility is checked between `current.value` and `current.endValue ?? next.value`. `hold` segments may change
+stop counts or path topology; an explicit `endValue` may also precede a discontinuous next value.
+Trim paths, repeaters, and arbitrary fill/stroke interleaving are outside the core model and should produce diagnostics.
+
+#### Fill rules
+
+`Shape.fillRule` accepts `nonzero` (default) or `evenodd`. Nonzero uses signed winding; evenodd uses crossing parity.
+A Shape applies the rule to all its subpaths together. Open subpaths are implicitly closed for filling only;
+their strokes remain open.
+
+#### Gradient geometry
+
+`gradientTransform` is an optional static affine map, written as `{ type: 'static', value: [a, b, c, d, tx, ty] }`.
+Omitting it uses identity `[1, 0, 0, 1, 0, 0]`. All six components and the nonzero determinant must be finite.
+
+Gradient endpoints use pixels in gradient space. The matrix maps `x' = a*x + c*y + tx`, `y' = b*x + d*y + ty`
+into Shape-local coordinates, before Shape position and Layer transforms. With identity, gradient coordinates are
+already local pixels. Source bounding-box units are resolved by the importer. Non-uniform scale and shear can
+represent elliptical gradients without changing the Shape geometry. Endpoints and color stops can animate
+within this fixed coordinate map.
+
+A linear gradient runs from parameter `0` at start to `1` at end along their connecting vector. For radial gradients,
+start is the center and `|end - start|` is the radius before the affine map; the parameter is the distance from
+that center divided by the radius. Angular gradients use start as the center and the start-to-end direction as
+angle zero, increasing clockwise by one parameter unit per revolution. Coincident endpoints produce the last
+stop color. Gradient parameters are clamped to `0..1`, extending endpoint colors beyond the gradient range.
+
+#### Adapter support
+
+The schema and validator support these fields. Importers and exporters must implement their mappings before they
+can preserve the corresponding visual behavior; the current converter implementations have not yet been adapted.
 
 ## Time and animation
 

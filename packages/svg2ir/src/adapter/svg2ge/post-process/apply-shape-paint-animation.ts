@@ -4,6 +4,7 @@ import type {
 import { IRLayerType } from '@galacean/animation-ir';
 import { DataType, ValueType, type EffectsObjectData, type JSONScene } from '@galacean/effects-specification';
 import type { SVGPreservedPaintAnimation } from '../../../svg-preserved-data';
+import { readStaticShapeProperty } from '../../../common/shape-property';
 import { convertIRScalarKeyframesToGE, type IRToGETimeContext } from '../converter/animation';
 import { createId, toDataPath } from '../converter/data-path';
 import { get2dTo3dRatio } from '@galacean/ge-ir';
@@ -431,7 +432,7 @@ export function applyShapePaintAnimation (
         const hasAnimatedGeometryScale = geometryScale?.type === 'keyframed' && geometryScale.keyframes.length >= 2;
         const hasAnimatedStrokeWidth = strokeWidthAnimation?.width.type === 'keyframed' && strokeWidthAnimation.width.keyframes.length >= 2;
         const shape = layer.content?.shapes?.[0];
-        const baseStrokeWidth = shape?.strokes[0]?.width;
+        const baseStrokeWidth = readStaticShapeProperty(shape?.strokes[0]?.width);
 
         if (strokes.length > 0 && baseStrokeWidth != null && (hasAnimatedGeometryScale || hasAnimatedStrokeWidth)) {
           const ratio = get2dTo3dRatio(composition.width, composition.height);

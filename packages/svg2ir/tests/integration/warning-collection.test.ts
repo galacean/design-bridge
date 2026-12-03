@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { convertSVGToIR } from '@galacean/svg2ir';
 import { SVG2IR_WARNING_CODES } from '../../src/common/types';
 import { SVGConverterError } from '../../src/common/errors';
-import type { IRRectangleShape } from '@galacean/animation-ir';
+import type { IRCustomShape, IRRectangleShape, IRShapeLayer } from '@galacean/animation-ir';
 
 // 覆盖声明区过滤、实例展开、虚线合成和不支持特性的 warning 语义。
 
@@ -53,11 +53,14 @@ describe('warning 收集与静默语义', () => {
     const r = convertSVGToIR(svg);
 
     expect(r.ir.compositions[0].layers).toHaveLength(1); // 单形状层
-    const shape = (r.ir.compositions[0].layers[0] as unknown as { content: { shapes: Array<{ primitiveType: string; customPaths?: Array<{ points: unknown[] }> }> } }).content.shapes[0];
+    const layer = r.ir.compositions[0].layers[0] as IRShapeLayer;
+    const shape = layer.content.shapes[0] as IRCustomShape;
 
     expect(shape.primitiveType).toBe('custom');
     // pattern 15,dash [10,5]:on=[0,10],[15,25]... 总长 260 → 18 段(最后一 [255,265] 裁 [255,260])
-    expect(shape.customPaths!.length).toBeGreaterThan(1);
+    expect(shape.customPaths.type).toBe('static');
+    if (shape.customPaths.type !== 'static') { throw new Error('Expected static customPaths.'); }
+    expect(shape.customPaths.value.length).toBeGreaterThan(1);
     // 直线 dash 已精确合成,视觉无差 → 不发 STROKE_DASH_DROPPED(否则误报)
     expect(r.warnings.find(w => w.code === SVG2IR_WARNING_CODES.STROKE_DASH_DROPPED)).toBeUndefined();
   });
@@ -217,14 +220,17 @@ describe('warning 收集与静默语义', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect x="10" y="10" width="380" height="380" rx="200" fill="#1677ff"/></svg>`;
     const r = convertSVGToIR(svg);
 
-    expect((((r.ir.compositions[0].layers[0]) as unknown as { content: { shapes: Array<{ primitiveType: string }> } }).content.shapes[0] as IRRectangleShape).cornerRadius).toBe(190);
+    const shape = (r.ir.compositions[0].layers[0] as IRShapeLayer).content.shapes[0] as IRRectangleShape;
+
+    expect(shape.cornerRadius).toEqual({ type: 'static', value: 190 });
   });
 
   it('rect ry 兜底(svg 可只给 ry)', async () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="10" y="10" width="100" height="50" ry="15" fill="#000"/></svg>`;
     const r = convertSVGToIR(svg);
+    const shape = (r.ir.compositions[0].layers[0] as IRShapeLayer).content.shapes[0] as IRRectangleShape;
 
     // IR cornerRadius 保留局部像素。
-    expect((((r.ir.compositions[0].layers[0]) as unknown as { content: { shapes: Array<{ primitiveType: string }> } }).content.shapes[0] as IRRectangleShape).cornerRadius).toBe(15);
+    expect(shape.cornerRadius).toEqual({ type: 'static', value: 15 });
   });
 });

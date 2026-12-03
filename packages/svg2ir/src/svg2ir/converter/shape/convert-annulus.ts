@@ -5,6 +5,7 @@ import type {
   IREllipseShape,
 } from '@galacean/animation-ir';
 import { IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType } from '@galacean/animation-ir';
+import { buildStaticShapeProperty } from '../../../common/shape-property';
 import { normalizePathCommands, normalizedToCustomShapePaths } from '../../normalize-path';
 
 /**
@@ -65,11 +66,16 @@ export function convertCircularAnnulusToEllipseStroke (
 
   return {
     fills: [],
-    strokes: fills.map(p => ({ paint: p, width: outer.radius - inner.radius, cap: IRLineCap.Round, join: IRLineJoin.Round })),
+    strokes: fills.map(p => ({
+      paint: p,
+      width: buildStaticShapeProperty(outer.radius - inner.radius),
+      cap: IRLineCap.Round,
+      join: IRLineJoin.Round,
+    })),
     position,
     primitiveType: IRShapePrimitiveType.Ellipse,
-    xRadius: (outer.radius + inner.radius) / 2,
-    yRadius: (outer.radius + inner.radius) / 2,
+    xRadius: buildStaticShapeProperty((outer.radius + inner.radius) / 2),
+    yRadius: buildStaticShapeProperty((outer.radius + inner.radius) / 2),
   };
 }
 

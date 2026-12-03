@@ -2,6 +2,7 @@ import type EditableSVG from '../../../parse-svg/svg-parser';
 import type { Element } from '@svgdotjs/svg.js';
 import type { IRAnimatedProperty, IRShape, IRTransform, IRVec3 } from '@galacean/animation-ir';
 import { IRShapePrimitiveType } from '@galacean/animation-ir';
+import { buildStaticShapeProperty, readStaticShapeProperty } from '../../../common/shape-property';
 import {
   accumulateAncestors, decomposeMatrix, IDENTITY, invertSVGMatrix, multiply,
   parseTransform, transformPoint,
@@ -56,16 +57,18 @@ export function prepareSMILShapeGeometry (el: Element, shape: IRShape): void {
   const tag = (el as unknown as { node?: { tagName?: string } }).node?.tagName?.toLowerCase();
 
   if (shape.primitiveType === IRShapePrimitiveType.Rectangle && (tag === 'rect' || tag === 'image')) {
-    shape.width = animatedLengthReference(el, 'width', shape.width);
-    shape.height = animatedLengthReference(el, 'height', shape.height);
+    shape.width = buildStaticShapeProperty(animatedLengthReference(el, 'width', readStaticShapeProperty(shape.width)));
+    shape.height = buildStaticShapeProperty(
+      animatedLengthReference(el, 'height', readStaticShapeProperty(shape.height)),
+    );
   } else if (shape.primitiveType === IRShapePrimitiveType.Ellipse && tag === 'circle') {
-    const radius = animatedLengthReference(el, 'r', shape.xRadius);
+    const radius = animatedLengthReference(el, 'r', readStaticShapeProperty(shape.xRadius));
 
-    shape.xRadius = radius;
-    shape.yRadius = radius;
+    shape.xRadius = buildStaticShapeProperty(radius);
+    shape.yRadius = buildStaticShapeProperty(radius);
   } else if (shape.primitiveType === IRShapePrimitiveType.Ellipse && tag === 'ellipse') {
-    shape.xRadius = animatedLengthReference(el, 'rx', shape.xRadius);
-    shape.yRadius = animatedLengthReference(el, 'ry', shape.yRadius);
+    shape.xRadius = buildStaticShapeProperty(animatedLengthReference(el, 'rx', readStaticShapeProperty(shape.xRadius)));
+    shape.yRadius = buildStaticShapeProperty(animatedLengthReference(el, 'ry', readStaticShapeProperty(shape.yRadius)));
   }
 }
 
@@ -105,8 +108,8 @@ export function buildTransformGeometry (el: Element, shape: IRShape): GeometryCo
         width: readRawNumberAttribute(el, 'width'),
         height: readRawNumberAttribute(el, 'height'),
       },
-      referenceWidth: shape.width,
-      referenceHeight: shape.height,
+      referenceWidth: readStaticShapeProperty(shape.width),
+      referenceHeight: readStaticShapeProperty(shape.height),
     };
   }
   if (shape.primitiveType === IRShapePrimitiveType.Ellipse && tag === 'circle') {
@@ -117,8 +120,8 @@ export function buildTransformGeometry (el: Element, shape: IRShape): GeometryCo
         cy: readRawNumberAttribute(el, 'cy'),
         r: readRawNumberAttribute(el, 'r'),
       },
-      referenceWidth: shape.xRadius * 2,
-      referenceHeight: shape.yRadius * 2,
+      referenceWidth: readStaticShapeProperty(shape.xRadius) * 2,
+      referenceHeight: readStaticShapeProperty(shape.yRadius) * 2,
     };
   }
   if (shape.primitiveType === IRShapePrimitiveType.Ellipse && tag === 'ellipse') {
@@ -130,8 +133,8 @@ export function buildTransformGeometry (el: Element, shape: IRShape): GeometryCo
         rx: readRawNumberAttribute(el, 'rx'),
         ry: readRawNumberAttribute(el, 'ry'),
       },
-      referenceWidth: shape.xRadius * 2,
-      referenceHeight: shape.yRadius * 2,
+      referenceWidth: readStaticShapeProperty(shape.xRadius) * 2,
+      referenceHeight: readStaticShapeProperty(shape.yRadius) * 2,
     };
   }
 
@@ -146,7 +149,7 @@ export function buildTransform (
   frameRate: number,
   geometryScaleSink?: { value?: IRAnimatedProperty<IRVec3> },
 ): IRTransform {
-  const localCenter = shape.position;
+  const localCenter = readStaticShapeProperty(shape.position);
   // 使用祖先和元素自身的矩阵计算世界空间变换。
   const mAnc = accumulateAncestors(el);
   const selfAttr = (el as unknown as { node?: { getAttribute?: (n: string) => string | null } }).node?.getAttribute?.('transform') ?? '';

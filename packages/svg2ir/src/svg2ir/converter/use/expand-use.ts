@@ -7,6 +7,7 @@
 import type EditableSVG from '../../../parse-svg/svg-parser';
 import type { Element } from '@svgdotjs/svg.js';
 import { IRLineCap, IRLineJoin, IRPaintType, IRShapePrimitiveType, type IRBezierPath, type IRShape, type IRShapePaint, type IRTransform, type IRVec3 } from '@galacean/animation-ir';
+import { buildStaticShapeProperty, readStaticShapeProperty } from '../../../common/shape-property';
 import { readSVGElementOpacity, readSVGNumberAttribute } from '../../read-attributes';
 import { accumulateAncestors, decomposeMatrix, IDENTITY, multiply, parseTransform, transformPoint, type SVGMatrix } from '../../matrix';
 import { mapSVGColorToIRColor } from '../../map-color';
@@ -64,7 +65,7 @@ export function buildUseTransform (
   targetOpacity = 1,
 ): IRTransform {
   const m = multiply(buildUseMatrix(useEl, useX, useY), targetMatrix);
-  const localCenter = shape.position;
+  const localCenter = readStaticShapeProperty(shape.position);
   const worldCenter = transformPoint(m, localCenter[0], localCenter[1]);
   const opacity = Math.max(0, Math.min(1, readSVGElementOpacity(useEl) * targetOpacity));
   const { sx, sy, rotation } = decomposeMatrix(m);
@@ -79,41 +80,8 @@ export function buildUseTransform (
   };
 }
 
-function cloneShapePaint (paint: IRShapePaint): IRShapePaint {
-  if (paint.type === IRPaintType.Solid) {
-    return { ...paint, color: [...paint.color] as typeof paint.color };
-  }
-  if (paint.type === IRPaintType.Texture) { return { ...paint }; }
-
-  return {
-    ...paint,
-    gradientStops: paint.gradientStops.map(stop => [...stop] as typeof stop),
-    gradientStart: [...paint.gradientStart] as typeof paint.gradientStart,
-    gradientEnd: [...paint.gradientEnd] as typeof paint.gradientEnd,
-  };
-}
-
-function cloneBezierPath (path: IRBezierPath): IRBezierPath {
-  return {
-    ...path,
-    points: path.points.map(point => ({ ...point })),
-    inTangents: path.inTangents.map(point => ({ ...point })),
-    outTangents: path.outTangents.map(point => ({ ...point })),
-  };
-}
-
 function cloneShapeForUse (shape: IRShape): IRShape {
-  const style = {
-    position: [...shape.position] as typeof shape.position,
-    fills: shape.fills.map(cloneShapePaint),
-    strokes: shape.strokes.map(stroke => ({ ...stroke, paint: cloneShapePaint(stroke.paint) })),
-  };
-
-  if (shape.primitiveType === IRShapePrimitiveType.Custom) {
-    return { ...shape, ...style, customPaths: shape.customPaths.map(cloneBezierPath) };
-  }
-
-  return { ...shape, ...style };
+  return structuredClone(shape);
 }
 
 /**
@@ -146,7 +114,7 @@ export function applyUseStyleOverrides (
 
       return {
         paint,
-        width: sourceStroke?.width ?? 1,
+        width: sourceStroke?.width ?? buildStaticShapeProperty(1),
         cap: sourceStroke?.cap ?? IRLineCap.Round,
         join: sourceStroke?.join ?? IRLineJoin.Miter,
       };
@@ -161,8 +129,9 @@ export function applyUseStyleOverrides (
   // stroke 宽/端点样式在 strokes[].width/cap/join 上覆盖(不在 shape 顶层)。
   if (merged.strokes.length > 0) {
     const firstStroke = merged.strokes[0];
-    const width = strokeWidth !== undefined && Number.isFinite(strokeWidth) ? strokeWidth
-      : (firstStroke.width ?? 1);
+    const width = strokeWidth !== undefined && Number.isFinite(strokeWidth)
+      ? buildStaticShapeProperty(strokeWidth)
+      : (firstStroke.width ?? buildStaticShapeProperty(1));
     const strokeCap = (cap === 'butt' || cap === 'round' || cap === 'square') ? cap : firstStroke.cap;
     const strokeJoin = (join === 'miter' || join === 'round' || join === 'bevel') ? join : firstStroke.join;
 
@@ -198,7 +167,7 @@ function parsePaintOverride (
 
   const color = mapSVGColorToIRColor(raw, opacity);
 
-  if (color != null) { return [{ type: IRPaintType.Solid, color }]; }
+  if (color != null) { return [{ type: IRPaintType.Solid, color: buildStaticShapeProperty(color) }]; }
 
   return [];
 }
@@ -267,38 +236,54 @@ function getRawAttr (el: Element | undefined, attr: string): string {
 
 /** 根据目标 shape 的几何计算 bbox，用于渐变坐标转换。 */
 function computeShapeBBox (shape: IRShape): ShapeBBox {
+  const position = readStaticShapeProperty(shape.position);
+
   switch (shape.primitiveType) {
-    case IRShapePrimitiveType.Rectangle:
+    case IRShapePrimitiveType.Rectangle: {
+      const width = readStaticShapeProperty(shape.width);
+      const height = readStaticShapeProperty(shape.height);
+
       return {
-        minX: shape.position[0] - shape.width / 2,
-        minY: shape.position[1] - shape.height / 2,
-        width: shape.width,
-        height: shape.height,
+        minX: position[0] - width / 2,
+        minY: position[1] - height / 2,
+        width,
+        height,
       };
-    case IRShapePrimitiveType.Ellipse:
+    }
+    case IRShapePrimitiveType.Ellipse: {
+      const rx = readStaticShapeProperty(shape.xRadius);
+      const ry = readStaticShapeProperty(shape.yRadius);
+
       return {
-        minX: shape.position[0] - shape.xRadius,
-        minY: shape.position[1] - shape.yRadius,
-        width: shape.xRadius * 2,
-        height: shape.yRadius * 2,
+        minX: position[0] - rx,
+        minY: position[1] - ry,
+        width: rx * 2,
+        height: ry * 2,
       };
-    case IRShapePrimitiveType.Polygon:
+    }
+    case IRShapePrimitiveType.Polygon: {
+      const radius = readStaticShapeProperty(shape.radius);
+
       return {
-        minX: shape.position[0] - shape.radius,
-        minY: shape.position[1] - shape.radius,
-        width: shape.radius * 2,
-        height: shape.radius * 2,
+        minX: position[0] - radius,
+        minY: position[1] - radius,
+        width: radius * 2,
+        height: radius * 2,
       };
-    case IRShapePrimitiveType.Star:
+    }
+    case IRShapePrimitiveType.Star: {
+      const outerRadius = readStaticShapeProperty(shape.outerRadius);
+
       return {
-        minX: shape.position[0] - shape.outerRadius,
-        minY: shape.position[1] - shape.outerRadius,
-        width: shape.outerRadius * 2,
-        height: shape.outerRadius * 2,
+        minX: position[0] - outerRadius,
+        minY: position[1] - outerRadius,
+        width: outerRadius * 2,
+        height: outerRadius * 2,
       };
+    }
     case IRShapePrimitiveType.Custom:
     default:
-      return computeCustomBBox(shape.position, shape.customPaths);
+      return computeCustomBBox(position, readStaticShapeProperty(shape.customPaths));
   }
 }
 

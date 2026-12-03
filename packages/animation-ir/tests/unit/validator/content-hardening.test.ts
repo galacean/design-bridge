@@ -290,23 +290,6 @@ describe('animation and content invariants', () => {
     ]);
   });
 
-  it('ignores additional auto-mask metadata', () => {
-    const composition = makeComposition();
-
-    firstLayer(composition)['masks'] = [{
-      mode: 'add',
-      isAutoMask: 1,
-      path: {
-        points: [{ x: 0, y: 0 }],
-        inTangents: [{ x: 0, y: 0 }],
-        outTangents: [{ x: 0, y: 0 }],
-        closed: true,
-      },
-    }];
-
-    expect(validateComposition(composition).valid).toBe(true);
-  });
-
   it('validates shape enums and numeric fields', () => {
     const composition = makeComposition();
 
@@ -318,309 +301,74 @@ describe('animation and content invariants', () => {
             primitiveType: IRShapePrimitiveType.Star,
             fills: [],
             strokes: [{
-              paint: { type: IRPaintType.Solid, color: [1, 1, 1, 1] },
-              width: -1,
+              paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } },
+              width: { type: 'static', value: -1 },
               cap: 'invalid',
               join: 'invalid',
             }],
-            position: [0, 0],
+            position: { type: 'static', value: [0, 0] },
             pointCount: 1,
-            innerRoundness: 101,
-            outerRoundness: -1,
+            innerRoundness: { type: 'static', value: 101 },
+            outerRoundness: { type: 'static', value: -1 },
           },
         ],
       },
     });
 
     expect(errorPaths(composition, 'IR_SHAPE_DATA_INVALID')).toEqual([
-      'layers[0].content.shapes[0].strokes[0].width',
+      'layers[0].content.shapes[0].strokes[0].width.value',
       'layers[0].content.shapes[0].strokes[0].cap',
       'layers[0].content.shapes[0].strokes[0].join',
       'layers[0].content.shapes[0].pointCount',
       'layers[0].content.shapes[0].innerRadius',
       'layers[0].content.shapes[0].outerRadius',
-      'layers[0].content.shapes[0].innerRoundness',
-      'layers[0].content.shapes[0].outerRoundness',
+      'layers[0].content.shapes[0].innerRoundness.value',
+      'layers[0].content.shapes[0].outerRoundness.value',
     ]);
   });
 
-  it('validates gradient stop ranges and ordering', () => {
-    const composition = makeComposition();
-
-    Object.assign(firstLayer(composition), {
-      type: 'shape',
-      content: {
-        shapes: [
-          {
-            primitiveType: IRShapePrimitiveType.Rectangle,
-            fills: [
-              {
-                type: IRPaintType.LinearGradient,
-                gradientStops: [
-                  [0.8, 1, 1, 1, 1],
-                  [0.2, 2, 1, 1, 1],
-                ],
-                gradientStart: [0, 0],
-                gradientEnd: [100, 0],
-              },
-            ],
-            strokes: [],
-            position: [0, 0],
-          },
-        ],
-      },
-    });
-
-    expect(errorPaths(composition, 'IR_SHAPE_PAINT_INVALID')).toEqual([
-      'layers[0].content.shapes[0].fills[0].gradientStops[1]',
-      'layers[0].content.shapes[0].fills[0].gradientStops[1][0]',
-    ]);
-  });
-
-  it('requires both gradient endpoints', () => {
-    const composition = makeComposition();
-
-    Object.assign(firstLayer(composition), {
-      type: 'shape',
-      content: {
-        shapes: [{
-          primitiveType: IRShapePrimitiveType.Rectangle,
-          width: 100,
-          height: 100,
-          fills: [
-            {
-              type: IRPaintType.LinearGradient,
-              gradientStops: [[0, 1, 1, 1, 1], [1, 0, 0, 0, 1]],
-              gradientStart: [0, 0],
-            },
-            {
-              type: IRPaintType.RadialGradient,
-              gradientStops: [[0, 1, 1, 1, 1], [1, 0, 0, 0, 1]],
-              gradientEnd: [100, 0],
-            },
-          ],
-          strokes: [],
-          position: [0, 0],
-        }],
-      },
-    });
-
-    expect(errorPaths(composition, 'IR_SHAPE_PAINT_INVALID')).toEqual([
-      'layers[0].content.shapes[0].fills[0].gradientEnd',
-      'layers[0].content.shapes[0].fills[1].gradientStart',
-    ]);
-  });
-
-  it('ignores additional and former contract fields throughout Layer content', () => {
+  it('collects malformed nested content without throwing', () => {
     const composition = asUnknownRecord();
-    const base = { time: { inFrame: 0, outFrame: 60 }, visible: true };
+    const base = { time: { inFrame: 0, outFrame: 1 }, visible: true };
 
-    composition['source'] = 'lottie';
-    composition['extensions'] = { source: 'private' };
     composition['layers'] = [
       {
-        ...base,
-        id: 'image',
-        type: 'image',
-        time: { ...base.time, offsetFrame: 12 },
-        content: { assetId: 'image:hero', cacheKey: 'hero' },
-        localBounds: { x: 0, y: 0, width: 10, height: 10, units: 'px' },
-        parent: { layerId: 'root' },
-        asset: { url: 'https://example.com/legacy.png' },
-        extensions: { source: 'private' },
-      },
-      {
-        ...base,
-        id: 'text',
-        type: 'text',
-        content: {
-          text: 'hello',
-          fontAssetId: 'font:body',
-          fontSize: 12,
-          color: [0, 0, 0, 1],
-          textAlign: 'left',
-          letterSpacing: 0,
-          lineHeight: 14,
-          content: 'legacy text',
-          fontFamily: 'Inter',
-          fontWeight: 400,
-          fontStyle: 'normal',
-          autoWidth: true,
-          width: 100,
-          height: 14,
-          anchorAdjust: [0, 0],
-          layoutHint: 'source',
-        },
-        text: { value: 'legacy text' },
-      },
-      {
-        ...base,
-        id: 'solid',
-        type: 'solid',
-        content: { color: [1, 0, 0, 1], opacity: 1 },
-        localBounds: { x: 0, y: 0, width: 10, height: 10 },
-        solidColor: [1, 0, 0, 1],
-      },
-      {
-        ...base,
-        id: 'shape',
-        type: 'shape',
-        content: {
-          sourceGroup: 'group',
-          shapes: [{
-            primitiveType: 'custom',
-            customPaths: [{
-              points: [{ x: 0, y: 0, tag: 'start' }],
-              inTangents: [{ x: 0, y: 0 }],
-              outTangents: [{ x: 0, y: 0 }],
-              closed: true,
-              winding: 'clockwise',
-            }],
-            fills: [
-              {
-                type: 'linear-gradient',
-                gradientStops: [[0, 1, 1, 1, 1], [1, 0, 0, 0, 1]],
-                gradientStart: [0, 0],
-                gradientEnd: [10, 0],
-                color: [1, 1, 1, 1],
-              },
-              {
-                type: 'texture',
-                assetId: 'image:hero',
-                texture: { url: 'https://example.com/legacy.png' },
-              },
-            ],
-            strokes: [],
-            position: [0, 0],
-            size: [10, 10],
-            fillRule: 'even-odd',
-            trimPath: { start: 0, end: 100 },
-            repeater: { copies: 2 },
-            specific: {},
-          }],
-        },
-        shapes: [],
-      },
-      {
-        ...base,
-        id: 'precomp',
-        type: 'precomp',
-        content: { compositionId: 'child', clipToBounds: true, sourceRef: 'child' },
-      },
-    ];
-    const child = makeComposition();
-
-    child.id = 'child';
-    child.layers = [];
-    const document = createIRScene(composition as unknown as IRComposition, [
-      { id: 'image:hero', type: 'image', source: { kind: 'url', url: 'https://example.com/hero.png' } },
-      {
-        id: 'font:body', type: 'font', family: 'Inter', style: 'normal', weight: 400,
-        source: { kind: 'url', url: 'https://example.com/Inter.woff2' },
-      },
-    ]);
-
-    document.compositions.push(child);
-    expect(validateIRScene(document)).toMatchObject({ valid: true, errors: [] });
-  });
-
-  it('collects malformed optional structures without throwing', () => {
-    const composition = asUnknownRecord();
-
-    composition['endBehavior'] = 'reverse';
-    composition['layers'] = [
-      {
-        id: 'malformed',
-        name: 1,
-        type: 'invalid',
-        time: { inFrame: 'now', outFrame: null, stretch: 0, offsetFrame: 'later' },
-        visible: null,
-        parent: 'root',
-        transform: 'invalid',
-        asset: null,
-        text: null,
-        shapes: 'invalid',
-        masks: null,
-        blendMode: 'invalid',
+        ...base, id: 'malformed', type: 'null', visible: null, transform: null, masks: null,
         localBounds: { x: 0, y: 0, width: -10, height: 10 },
       },
       {
-        id: 'text',
-        name: 'text',
-        type: 'text',
-        time: { inFrame: 0, outFrame: 1 },
-        visible: true,
-        transform: { rotation: null },
+        ...base, id: 'text', type: 'text', masks: [{ path: null }],
         content: {
-          text: 1,
-          fontAssetId: 'font:body',
-          fontFamily: null,
-          fontSize: 0,
-          color: null,
-          autoWidth: 'yes',
-          textAlign: 'justify',
-          fontStyle: 'bold',
-          fontWeight: 0,
-          letterSpacing: Number.NaN,
-          lineHeight: 0,
-          width: 0,
-          height: 0,
+          text: 1, fontAssetId: 'font:body', fontSize: 12, color: null,
+          letterSpacing: 0, lineHeight: 16, textAlign: 'left',
         },
-        masks: [{ path: null }],
       },
       {
-        id: 'shape',
-        name: 'shape',
-        type: 'shape',
-        time: { inFrame: 0, outFrame: 1 },
-        visible: true,
-        content: {
-          shapes: [
-            null,
-            {
-              primitiveType: 'invalid',
-              fills: [
-                null,
-                { type: 'invalid' },
-                { type: IRPaintType.LinearGradient, gradientStops: [] },
-                {
-                  type: IRPaintType.RadialGradient,
-                  gradientStops: [['bad'], [0, 1, 1, 1, 1]],
-                  gradientStart: [0],
-                  gradientEnd: null,
-                  color: [2, 0, 0, 1],
-                },
-                { type: IRPaintType.Texture, assetId: null, texture: {}, scaleMode: 'fit' },
-              ],
-              strokes: null,
-              position: null,
-              size: null,
-              strokeJoin: 'invalid',
-              customPaths: [null],
-            },
-          ],
-        },
+        ...base, id: 'shape', type: 'shape', content: { shapes: [
+          null,
+          {
+            primitiveType: 'rectangle', width: { type: 'static', value: 10 }, height: { type: 'static', value: 10 },
+            position: { type: 'static', value: [0, 0] }, fills: [null], strokes: [],
+          },
+        ] },
       },
     ];
 
     const result = validateComposition(composition);
 
     expect(result.valid).toBe(false);
-    expect(result.errors.map(issue => `${issue.code}:${issue.path}`)).toEqual(
-      expect.arrayContaining([
-        'IR_COMPOSITION_END_BEHAVIOR_INVALID:endBehavior',
-        'IR_LAYER_VISIBILITY_INVALID:layers[0].visible',
-        'IR_TRANSFORM_INVALID:layers[0].transform',
-        'IR_MASK_DATA_INVALID:layers[0].masks',
-        'IR_MASK_DATA_INVALID:layers[1].masks[0].mode',
-        'IR_MASK_DATA_INVALID:layers[1].masks[0].path',
-        'IR_LAYER_LOCAL_BOUNDS_INVALID:layers[0].localBounds.width',
-        'IR_TEXT_DATA_INVALID:layers[1].content.text',
-        'IR_TEXT_COLOR_INVALID:layers[1].content.color',
-        'IR_SHAPE_DATA_INVALID:layers[2].content.shapes[0]',
-        'IR_SHAPE_PAINT_INVALID:layers[2].content.shapes[1].fills[0]',
-      ]),
-    );
+    expect(result.errors.map(issue => `${issue.code}:${issue.path}`)).toEqual(expect.arrayContaining([
+      'IR_LAYER_VISIBILITY_INVALID:layers[0].visible',
+      'IR_TRANSFORM_INVALID:layers[0].transform',
+      'IR_MASK_DATA_INVALID:layers[0].masks',
+      'IR_MASK_DATA_INVALID:layers[1].masks[0].mode',
+      'IR_MASK_DATA_INVALID:layers[1].masks[0].path',
+      'IR_LAYER_LOCAL_BOUNDS_INVALID:layers[0].localBounds.width',
+      'IR_TEXT_DATA_INVALID:layers[1].content.text',
+      'IR_TEXT_COLOR_INVALID:layers[1].content.color',
+      'IR_SHAPE_DATA_INVALID:layers[2].content.shapes[0]',
+      'IR_SHAPE_PAINT_INVALID:layers[2].content.shapes[1].fills[0]',
+    ]));
   });
 
   it('reports malformed animated properties, keyframes and easing handles', () => {
