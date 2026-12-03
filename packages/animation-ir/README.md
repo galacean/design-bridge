@@ -113,8 +113,9 @@ A layer can use both masks and a matte. Multiply content alpha by path-mask cove
 
 `IRTextContent` and `IRTextStyleRange` share `IRTextStyle`: `fontAssetId`, `fontSize`, `color`, `letterSpacing`,
 `lineHeight`, plus optional `decoration` (`none` default, `underline`, `line-through`), `stroke` (`color`, non-negative
-`width`, and `paintOrder` defaulting to `fill-first` so glyph fill paints over stroke), and `baselineShift` (local
-pixels, `0` default, positive shifting upward).
+`width`, and `paintOrder` defaulting to `stroke-first`, which paints stroke first and fill on top so fill covers the
+inner stroke; `fill-first` paints fill first and stroke on top), and `baselineShift` (local pixels, `0` default,
+positive shifting upward).
 
 Each style range uses a non-empty half-open `[start, end)` range in UTF-16 code units, matching JavaScript string indices.
 Ranges must be sorted, non-overlapping, within `text.length`, and must not split a surrogate pair. Uncovered text and
@@ -168,7 +169,7 @@ members are still required and width/height must be finite and non-negative. Aut
 from text and must not constrain wrapping, alignment, clipping, shrinking, or ellipsis. Recomputing an automatic axis
 preserves that axis's alignment reference from `localBounds` (`x` for `left`/`justify`, `x + width / 2` for `center`,
 `x + width` for `right`; `y` for `top`, `y + height / 2` for `center`, `y + height` for `bottom`) and keeps the authored
-local-pixel transform anchor unchanged, so both Figma auto-sized boxes and AE point text remain pinned under fallback fonts.
+local-pixel transform anchor unchanged, so both auto-sized text boxes and point text remain pinned under fallback fonts.
 
 `wrap: true`, `overflow: 'clip'`, and `overflow: 'ellipsis'` require `fixed` or `auto-height`; `overflow: 'shrink'`
 requires `fixed`. First resolve line breaks and automatic dimensions. `visible` permits content outside the resolved box;

@@ -7,8 +7,12 @@ export interface IRTextStroke {
   color: IRColor;
   /** Non-negative stroke width in Layer-local pixels; 0 disables visible stroke. */
   width: number;
-  /** Defaults to fill-first (fill painted over stroke, matching AE fill-over-stroke). */
-  paintOrder?: 'fill-first' | 'stroke-first';
+  /**
+   * Chronological glyph draw order; defaults to stroke-first.
+   * stroke-first paints stroke then fill on top (fill covers inner stroke);
+   * fill-first paints fill then stroke on top (stroke covers fill).
+   */
+  paintOrder?: 'stroke-first' | 'fill-first';
 }
 
 /** Character-level typographic style shared by IRTextContent defaults and IRTextStyleRange overrides. */

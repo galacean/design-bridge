@@ -103,7 +103,8 @@ assertIRScene(scene);
 
 `IRTextContent` 与 `IRTextStyleRange` 共用字符级样式 `IRTextStyle`：`fontAssetId`、`fontSize`、`color`、`letterSpacing`、
 `lineHeight`，以及可选的 `decoration`（默认 `none`，支持 `underline`、`line-through`）、`stroke`（`color`、非负局部像素
-`width`，以及默认 `fill-first` 的填充压描边顺序 `paintOrder`）和 `baselineShift`（局部像素基线偏移，默认 `0`，正值上移）。
+`width`，以及绘制顺序 `paintOrder`：默认 `stroke-first` 先画描边再画填充使填充盖住内侧描边，`fill-first` 先画填充再画描边使描边盖住填充）
+和 `baselineShift`（局部像素基线偏移，默认 `0`，正值上移）。
 
 `IRTextStyleRange` 使用 `start`、`end` 表示非空的左闭右开范围 `[start, end)`，单位是 UTF-16 code unit，
 与 JavaScript 字符串索引一致。片段必须有序、不重叠、不超出 `text.length`，且边界不能拆开代理对。
@@ -153,7 +154,7 @@ const content: IRTextContent = {
 只要提供 `localBounds`，四个成员仍须齐全，宽高须为有限非负数；自动尺寸轴可用 `0` 表示尚未测量。重算自动尺寸轴时，保持该轴按
 对齐方式确定的参考边/中心不变（水平：`left`/`justify` 固定 `x`，`center` 固定 `x + width / 2`，`right` 固定 `x + width`；
 垂直：`top` 固定 `y`，`center` 固定 `y + height / 2`，`bottom` 固定 `y + height`），同时保持 Transform 的局部像素 `anchor`
-不变，从而同时兼容 Figma 自动文本框与 AE 点文本在回退字体下的对齐稳定性。
+不变，使自动尺寸文本框与无框点文本在回退字体下仍保持对齐位置稳定。
 
 `wrap: true`、`overflow: 'clip'` 和 `overflow: 'ellipsis'` 要求 `fixed` 或 `auto-height`；`overflow: 'shrink'` 要求 `fixed`。
 先求解分行和自动尺寸。`visible` 允许内容显示在框外；`clip` 裁切到求解后的排版框；`ellipsis` 在溢出末尾截断并显示省略号；
