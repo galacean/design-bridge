@@ -3,8 +3,8 @@ import { ItemType } from '@galacean/effects-specification';
 import { IREndBehavior, type IRComposition, type IRPrecompLayer } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition, resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
-import { convertLottieToIR } from '@galacean/lottie2ir';
-import type { LottieJSON } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { assembleLottieIRScene } from '../../src/assemble-ir-scene';
 import { convertLottieToGE } from '../helpers/convert-lottie-to-ge';
 

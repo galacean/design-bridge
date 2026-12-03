@@ -9,7 +9,7 @@
   "packages.ge-ir.description": "Galacean Effects JSONScene ile Animation IR arasında çift yönlü dönüşüm.",
   "packages.html2figma.description": "HTML / CSS düzen, metin ve resimlerini Figma Scene, pano veya .fig dosyasına çıkarın.",
   "packages.figma2ge.description": "Figma .fig dosyalarını GE sahnelerine çözün. Geliştirme aşamasında; bazı özellikler yaklaşık çevrilir veya atılır.",
-  "packages.lottie2ir.description": "Lottie JSON / ZIP içindeki desteklenen katman ve animasyonları Animation IR'ye dönüştürün.",
+  "packages.lottie-ir.description": "Lottie JSON / ZIP içindeki desteklenen katman ve animasyonları Animation IR'ye dönüştürün.",
   "packages.shader2ge.description": "main() / mainImage fragment shader'larını materyal, doku ve zaman çizelgesi içeren GE sahnelerine sarın.",
   "packages.svg2ir.description": "SVG'yi IR, GE veya statik metin/resim katmanlarına dönüştürün; SVG'ye özgü koruma verisi isteğe bağlıdır.",
   "heroArtworkLabel": "Dönüşüm haritası: Lottie/SVG → IR; GE ↔ IR, DSL ↔ IR; HTML / CSS → Figma → GE; GLSL → GE. Her dönüştürücü belirli özellikleri destekler.",

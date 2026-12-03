@@ -20,7 +20,7 @@ it.each(['zh-CN', 'en', 'ar'] as const)('links to manual and API routes in %s', 
   expect(html).toContain(`href="/${locale}/manual/getting-started/"`);
   expect(html).toContain(`href="/${locale}/manual/conversion/"`);
   expect(html).toContain(`href="/${locale}/api/"`);
-  for (const packageKey of ['lottie2ir', 'svg2ir', 'animation-ir', 'ge-ir', 'dsl-ir', 'html2figma', 'figma2ge', 'shader2ge']) {
+  for (const packageKey of ['lottie-ir', 'svg2ir', 'animation-ir', 'ge-ir', 'dsl-ir', 'html2figma', 'figma2ge', 'shader2ge']) {
     expect(html).toContain(`href="/${locale}/api/${packageKey}/"`);
   }
   expect(html).not.toContain('?package=');

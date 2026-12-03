@@ -7,13 +7,13 @@ Design Bridge предоставляет компонуемые TypeScript-би�
 Требуется Node.js 24+. Приложения могут устанавливать только нужные пакеты; для разработки репозитория используется pnpm 10.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## Первое преобразование
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | Вход | Цель | Пакет |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE, IR или статические слои | `@galacean/svg2ir` |
 | Существующий GE | Редактируемый DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [Рекомендации](../best-practices/), [Неполадки](../troubleshooting/): применяйте подходы и ищите причины по симптомам.
 6. [Локальный стенд](../playground/), [Среды и ограничения](../runtime-and-limits/): живая отладка и границы выполнения.
 
-Можно сразу посмотреть контракт входа [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/).
+Можно сразу посмотреть контракт входа [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/).

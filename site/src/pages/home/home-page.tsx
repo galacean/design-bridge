@@ -25,7 +25,7 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
   const t = messages(locale);
   const { resolved } = useTheme();
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const installCommand = 'pnpm add @galacean/lottie2ir @galacean/ge-ir';
+  const installCommand = 'pnpm add @galacean/lottie-ir @galacean/ge-ir';
 
   return (
     <main className="home-page">

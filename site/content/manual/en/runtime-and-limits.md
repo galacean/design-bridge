@@ -10,7 +10,7 @@ Browser applications must select browser-compatible entries:
 | Package | Entry and runtime |
 | --- | --- |
 | `animation-ir` | ESM root for types; `/validator` and `/adapter` for validation and shared adapter utilities |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | Public root; ESM and CommonJS builds |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | Public root; ESM and CommonJS builds |
 | `svg2ir` | Conditional root export selects Node's `svgdom` setup or the browser entry; no `/node` subpath |
 | `html2figma` | Node root or `/node`; browser `/browser` and its documented subpaths |
 

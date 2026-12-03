@@ -1,6 +1,6 @@
 import JSZip from '@progress/jszip-esm';
 import { describe, expect, it } from 'vitest';
-import { extractLottieFromZip, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie2ir';
+import { extractLottieFromZip, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie-ir';
 
 describe('extractLottieFromZip', () => {
   it('returns JSON, its directory, and embeddable resources', async () => {

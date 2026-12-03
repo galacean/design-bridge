@@ -7,13 +7,13 @@ Design Bridge birleştirilebilir TypeScript dönüşüm kütüphaneleri sunar. G
 Node.js 24+ gerekir. Uygulamalar yalnız gerekli paketleri kurabilir; depo geliştirmesi pnpm 10 kullanır.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## İlk dönüşüm
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | Girdi | Hedef | Paket |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE, IR veya statik katmanlar | `@galacean/svg2ir` |
 | Mevcut GE | Düzenlenebilir DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [En iyi uygulamalar](../best-practices/), [Sorun giderme](../troubleshooting/): önerileri uygulayıp belirtileri inceleyin.
 6. [Yerel çalışma tezgâhı](../playground/), [Ortamlar ve sınırlar](../runtime-and-limits/): canlı hata ayıklama ve çalışma sınırları.
 
-Doğrudan [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) girdi sözleşmesine de bakabilirsiniz.
+Doğrudan [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) girdi sözleşmesine de bakabilirsiniz.

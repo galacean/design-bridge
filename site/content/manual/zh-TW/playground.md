@@ -69,7 +69,7 @@ SVG 對比使用 `tmp/svg_input`、`tmp/svg_dynamic_tests/` 下的本機範例�
 
 - 修改 `packages/*/src` 後，開發服務會使用 workspace 原始碼，無需先構建。
 - 在頁面中復現問題，再把最小輸入保存為對應套件的測試 fixture。
-- 執行單個套件的測試：`pnpm --filter @galacean/lottie2ir test`。
+- 執行單個套件的測試：`pnpm --filter @galacean/lottie-ir test`。
 - 工作台的詳細頁面、批處理接口和目錄約定見倉庫中的
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md)。
 

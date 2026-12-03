@@ -7,13 +7,13 @@ Design Bridge 提供可組合的 TypeScript 轉換庫。根據輸入格式選擇
 需要 Node.js 24 或更高版本。應用可以單獨安裝所需包；本倉庫開發使用 pnpm 10。
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## 第一次轉換
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | 輸入 | 目標 | 包 |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE、IR 或靜態圖層 | `@galacean/svg2ir` |
 | 已有 GE | 可編輯 DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [最佳實踐](../best-practices/)、[常見問題與排查](../troubleshooting/)：套用推薦做法，按現象定位問題。
 6. [在本機工作台體驗](../playground/)、[執行環境與限制](../runtime-and-limits/)：即時除錯，並瞭解執行邊界。
 
-也可以直接查看 [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) 的輸入契約。
+也可以直接查看 [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) 的輸入契約。

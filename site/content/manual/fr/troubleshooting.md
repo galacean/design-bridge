@@ -6,7 +6,7 @@ Recherchez les causes par symptôme. Lisez d’abord les diagnostics : ils expli
 
 | Source | Emplacement | À examiner |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action` (`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action` (`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | Fonctionnalités SVG dégradées ou supprimées |
 | `shader2ge` | `diagnostics[]` | `code` et `severity` ; **traiter les erreurs d’abord** |
 | `figma2ge` | `issues[]` | Avertissements et erreurs ; `debugMap` localise les nœuds |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie2ir';
+import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie-ir';
 import { normalizeToConverterError } from '../../../src/common/converter-error';
 
 describe('LottieConverterError', () => {

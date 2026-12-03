@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getStandardJSON } from '@galacean/effects';
 import { DataType, ValueType } from '@galacean/effects-specification';
-import type { LottieJSON } from '@galacean/lottie2ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { convertLottieToGE } from '../helpers/convert-lottie-to-ge';
 
 function baseTransform() {

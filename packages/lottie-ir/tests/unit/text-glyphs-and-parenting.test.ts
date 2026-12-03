@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { convertLottieToIR } from '@galacean/lottie2ir';
-import type { LottieJSON } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 import { DataType, FillType } from '@galacean/effects-specification';
 import { expectStaticValue } from '../helpers/shape-test-helpers';

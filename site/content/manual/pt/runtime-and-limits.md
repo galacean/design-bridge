@@ -10,7 +10,7 @@ Aplicações de navegador devem usar entradas públicas compatíveis:
 | Pacote | Entrada e ambiente |
 | --- | --- |
 | `animation-ir` | Entrada raiz ESM para tipos; `/validator` e `/adapter` para validação e utilitários de adaptação compartilhados |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | Entrada raiz pública com builds ESM e CommonJS |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | Entrada raiz pública com builds ESM e CommonJS |
 | `svg2ir` | Exportações condicionais raiz escolhem a inicialização Node com `svgdom` ou a entrada do navegador; não há subcaminho `/node` |
 | `html2figma` | A raiz e `/node` usam Playwright Chromium; `/browser` e suas entradas `/zip`, `/file`, `/clipboard` usam APIs do navegador |
 

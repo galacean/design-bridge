@@ -9,7 +9,7 @@
   "packages.ge-ir.description": "Galacean Effects JSONScene과 Animation IR의 양방향 변환.",
   "packages.html2figma.description": "HTML / CSS 레이아웃, 텍스트, 이미지를 추출해 Figma Scene, 클립보드 콘텐츠, .fig 파일을 만듭니다.",
   "packages.figma2ge.description": "Figma .fig를 디코딩해 GE 장면으로 변환합니다. 개발 중이며 일부 기능은 근사하거나 생략합니다.",
-  "packages.lottie2ir.description": "Lottie JSON / ZIP의 지원 레이어와 애니메이션을 Animation IR로 변환합니다.",
+  "packages.lottie-ir.description": "Lottie JSON / ZIP의 지원 레이어와 애니메이션을 Animation IR로 변환합니다.",
   "packages.shader2ge.description": "main() / mainImage 프래그먼트 셰이더를 재질, 텍스처, 타임라인이 있는 GE 장면으로 구성합니다.",
   "packages.svg2ir.description": "SVG를 IR, GE 장면, 정적 텍스트·이미지 레이어로 변환하며 SVG 전용 보존 데이터도 지원합니다.",
   "heroArtworkLabel": "변환 지도: Lottie와 SVG에서 IR로, GE와 IR 및 DSL과 IR 양방향, HTML / CSS에서 Figma로, Figma에서 GE로, GLSL Shader에서 GE로. 변환기마다 지원 범위가 있습니다.",

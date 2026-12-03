@@ -5,10 +5,10 @@ Galacean Effects (GE)-Szenen konvertieren und die Diagnosen lesen.
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` akzeptiert ein Lottie-JSON-Objekt oder einen serialisierten String. Die Konvertierung ist synchron und löst bei Fehlern `LottieConverterError` aus.
+`@galacean/lottie-ir` akzeptiert ein Lottie-JSON-Objekt oder einen serialisierten String. Die Konvertierung ist synchron und löst bei Fehlern `LottieConverterError` aus.
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 Material wird häufig als ZIP geliefert. Extrahieren Sie zuerst JSON und Ressourcen und übergeben Sie sie dann dem Konverter. Ressourcen im ZIP werden zu Data URLs.
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

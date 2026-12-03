@@ -10,7 +10,7 @@
 | الحزمة | المدخل وبيئة التشغيل |
 | --- | --- |
 | `animation-ir` | جذر ESM للأنواع؛ و`/validator` و`/adapter` للتحقق وأدوات التكييف المشتركة |
-| `ge-ir` و`dsl-ir` و`lottie2ir` و`shader2ge` و`figma2ge` | مدخل جذري عام وبناء ESM وCommonJS |
+| `ge-ir` و`dsl-ir` و`lottie-ir` و`shader2ge` و`figma2ge` | مدخل جذري عام وبناء ESM وCommonJS |
 | `svg2ir` | يختار التصدير الشرطي للجذر تهيئة `svgdom` في Node أو مدخل المتصفح؛ لا يوجد مسار `/node` |
 | `html2figma` | الجذر و`/node` يستخدمان Playwright Chromium؛ و`/browser` ومداخله `/zip` و`/file` و`/clipboard` تستخدم واجهات المتصفح |
 

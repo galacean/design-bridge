@@ -8,7 +8,7 @@ Design Bridge มีแปดแพ็กเกจอิสระ ครอบ�
 | แพ็กเกจ | ทิศทางการแปลง | การใช้งานหลัก |
 | --- | --- | --- |
 | `@galacean/animation-ir` | โมเดลแอนิเมชันสองมิติไม่ขึ้นกับแหล่ง | ชนิด คีย์เฟรม และตรวจโมเดล เป็นแหล่งอ้างอิงหลักเพียงแห่งเดียวของ IR |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | นำเข้าเลเยอร์และแอนิเมชัน Lottie ที่รองรับ |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | นำเข้าเลเยอร์และแอนิเมชัน Lottie ที่รองรับ |
 | `@galacean/svg2ir` | SVG → IR / GE / เลเยอร์คงที่ | นำเข้าเวกเตอร์ ส่งออกฉาก และแยกรูปภาพ/ข้อความ |
 | `@galacean/ge-ir` | GE ↔ IR | แยกและสร้าง Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | รูปแบบแก้ไขได้ การตรวจสอบ และประกอบกลับรักษาความเที่ยงตรง |
@@ -20,7 +20,7 @@ Design Bridge มีแปดแพ็กเกจอิสระ ครอบ�
 
 ## จากอินพุตสู่ IR
 
-Lottie ใช้ [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) ส่วน SVG ใช้ [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/) และ GE ใช้ [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) ข้อมูลวินิจฉัยในผลแต่ละตัวอธิบายความหมายที่ปรับมาตรฐาน ละทิ้ง หรือไม่รองรับ
+Lottie ใช้ [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) ส่วน SVG ใช้ [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/) และ GE ใช้ [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) ข้อมูลวินิจฉัยในผลแต่ละตัวอธิบายความหมายที่ปรับมาตรฐาน ละทิ้ง หรือไม่รองรับ
 
 ## แก้ไขสองทางระหว่าง GE, IR และ DSL
 

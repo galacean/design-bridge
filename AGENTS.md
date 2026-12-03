@@ -16,7 +16,7 @@ Design Bridge 是一个使用 pnpm 管理的 TypeScript monorepo，提供设计�
 - `packages/dsl-ir`：可编辑 DSL 与 Animation IR 之间的转换、校验和保真重组。
 - `packages/figma2ge`：Figma `.fig` 解码及 GE 场景转换。
 - `packages/html2figma`：HTML/CSS 到 Figma Scene/剪贴板数据的转换。
-- `packages/lottie2ir`：Lottie JSON/ZIP 到 Animation IR 的转换。
+- `packages/lottie-ir`：Lottie JSON/ZIP 到 Animation IR 的转换。
 - `packages/shader2ge`：GLSL Fragment Shader 到 GE JSONScene 的转换。
 - `packages/svg2ir`：SVG 到 Animation IR、GE 场景或静态图层的转换。
 - `web-packages`：Vite + React 演示、批处理和验证页面。

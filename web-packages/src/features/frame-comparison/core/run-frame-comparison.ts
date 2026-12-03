@@ -1,4 +1,4 @@
-import type { LottieJSON } from '@galacean/lottie2ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { compareDataUrls } from './image-comparator';
 import { FRAME_SAMPLE_COUNT, getSampleTimePoints } from './frame-comparison-config';
 import type { LottieFrameResult } from './types';

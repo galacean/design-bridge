@@ -5,10 +5,10 @@
 
 ## Lottie → IR → GE
 
-يقبل `@galacean/lottie2ir` كائن Lottie JSON أو سلسلة مسلسلة. التحويل متزامن ويرمي `LottieConverterError` عند الفشل.
+يقبل `@galacean/lottie-ir` كائن Lottie JSON أو سلسلة مسلسلة. التحويل متزامن ويرمي `LottieConverterError` عند الفشل.
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 تسلم الأصول غالباً في ZIP. استخرج JSON والموارد أولاً ثم مررها للمحول؛ تصبح موارد الأرشيف Data URL.
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

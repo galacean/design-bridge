@@ -12,7 +12,7 @@
 
 | 목표 | 권장 경로 | 읽을 문서 |
 | --- | --- | --- |
-| Lottie를 Galacean Effects에서 사용 | `lottie2ir` → `ge-ir` | [Lottie와 SVG 가져오기](./import-animation/) |
+| Lottie를 Galacean Effects에서 사용 | `lottie-ir` → `ge-ir` | [Lottie와 SVG 가져오기](./import-animation/) |
 | SVG를 애니메이션 장면 또는 정적 레이어로 변환 | `svg2ir` | [Lottie와 SVG 가져오기](./import-animation/) |
 | 코드로 애니메이션 생성·편집 | `animation-ir` | [Animation IR 만들기](./author-animation-ir/) |
 | 사용자·AI가 DSL로 기존 GE 변경 | `ge-ir` + `dsl-ir` | [DSL 편집 가이드](./dsl-editing/), [충실도를 유지하는 편집](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 설치 후 두 번 호출하면 Lottie → GE 변환을 완료합니다.
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

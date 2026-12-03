@@ -20,7 +20,7 @@ packages use Animation IR as a source-neutral intermediate model and generate Ga
 Install the packages needed by your application, for example:
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 Packages can be installed independently. Each package README contains its supported entry points and runtime
@@ -28,7 +28,7 @@ requirements. For repository setup, see the [development guide](./docs/developin
 
 ## Usage
 
-Choose packages for the conversion stages your application needs. Lottie can be imported with `@galacean/lottie2ir`
+Choose packages for the conversion stages your application needs. Lottie can be imported with `@galacean/lottie-ir`
 and converted to Galacean Effects with `@galacean/ge-ir`; editable workflows combine `@galacean/dsl-ir` with the same IR.
 Follow the package READMEs below for supported inputs, public APIs, examples, and preservation requirements.
 
@@ -41,7 +41,7 @@ Follow the package READMEs below for supported inputs, public APIs, examples, an
 | [`@galacean/figma2ge`](./packages/figma2ge/README.md) | Figma `.fig`/Kiwi data to Galacean Effects JSONScene conversion | [README](./packages/figma2ge/README.md) |
 | [`@galacean/ge-ir`](./packages/ge-ir/README.md) | Galacean Effects JSONScene and Animation IR conversion | [README](./packages/ge-ir/README.md) |
 | [`@galacean/html2figma`](./packages/html2figma/README.md) | HTML/CSS extraction to Figma Scene, clipboard data, and `.fig` files | [README](./packages/html2figma/README.md) |
-| [`@galacean/lottie2ir`](./packages/lottie2ir/README.md) | Lottie JSON and ZIP import into Animation IR | [README](./packages/lottie2ir/README.md) |
+| [`@galacean/lottie-ir`](./packages/lottie-ir/README.md) | Lottie JSON and ZIP import into Animation IR | [README](./packages/lottie-ir/README.md) |
 | [`@galacean/shader2ge`](./packages/shader2ge/README.md) | GLSL fragment shader conversion to Galacean Effects JSONScene | [README](./packages/shader2ge/README.md) |
 | [`@galacean/svg2ir`](./packages/svg2ir/README.md) | SVG import into Animation IR, GE scenes, and static image/text layers | [README](./packages/svg2ir/README.md) |
 
@@ -53,7 +53,7 @@ fixtures demonstrate regression cases and do not represent complete format suppo
 | Package | Runtime and entry-point notes |
 | --- | --- |
 | `@galacean/animation-ir` | Node.js 24+; ESM only, with the root and `/adapter` ESM entry points |
-| `@galacean/dsl-ir`, `@galacean/ge-ir`, `@galacean/lottie2ir`, `@galacean/shader2ge`, `@galacean/figma2ge` | Node.js 24+; ESM and CommonJS package builds |
+| `@galacean/dsl-ir`, `@galacean/ge-ir`, `@galacean/lottie-ir`, `@galacean/shader2ge`, `@galacean/figma2ge` | Node.js 24+; ESM and CommonJS package builds |
 | `@galacean/svg2ir` | Node.js 24+; browser and Node conditional entry points; Node uses `svgdom` |
 | `@galacean/html2figma` | Node.js 24+ for the root/`node` entry; browser bundles are available from the documented browser subpaths |
 

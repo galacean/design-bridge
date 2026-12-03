@@ -7,7 +7,7 @@ first-hand account of what changed and why.
 
 | Source | Where | What to look at |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action` (`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action` (`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | SVG features that were degraded or dropped |
 | `shader2ge` | `diagnostics[]` | `code` and `severity`; **handle errors first** |
 | `figma2ge` | `issues[]` | Warnings and errors; `debugMap` locates nodes |

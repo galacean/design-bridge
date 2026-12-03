@@ -10,7 +10,7 @@
 | 包 | 入口與執行環境 |
 | --- | --- |
 | `animation-ir` | ESM 根入口提供型別，`/validator`、`/adapter` 提供驗證與共享適配工具 |
-| `ge-ir`、`dsl-ir`、`lottie2ir`、`shader2ge`、`figma2ge` | 公開根入口，提供 ESM 與 CommonJS 構建 |
+| `ge-ir`、`dsl-ir`、`lottie-ir`、`shader2ge`、`figma2ge` | 公開根入口，提供 ESM 與 CommonJS 構建 |
 | `svg2ir` | 根入口條件導出自動選擇 Node 的 `svgdom` 初始化或瀏覽器入口，沒有 `/node` 子路徑 |
 | `html2figma` | 根入口和 `/node` 使用 Playwright Chromium；`/browser` 及其 `/zip`、`/file`、`/clipboard` 入口使用瀏覽器 API |
 

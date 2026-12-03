@@ -8,7 +8,7 @@ Design Bridge는 애니메이션 모델, 디자인 파일, Shader 연동을 위�
 | 패키지 | 변환 방향 | 주요 용도 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | 소스 독립 2차원 애니메이션 모델 | 형식, 키프레임, 모델 검증. IR의 유일한 기준 |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | 지원 Lottie 레이어와 애니메이션 가져오기 |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 지원 Lottie 레이어와 애니메이션 가져오기 |
 | `@galacean/svg2ir` | SVG → IR / GE / 정적 레이어 | 벡터 입력, 장면 출력, 이미지·텍스트 분리 |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene 해석·생성 |
 | `@galacean/dsl-ir` | DSL ↔ IR | 편집 가능한 표현, 검증, 충실도 유지 재조립 |
@@ -20,7 +20,7 @@ Design Bridge는 애니메이션 모델, 디자인 파일, Shader 연동을 위�
 
 ## 입력에서 IR로
 
-Lottie는 [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/), SVG는 [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE는 [convertGEToIR](../../api/ge-ir/current/convertGEToIR/)를 사용합니다. 각 결과의 진단은 정규화·삭제·미지원 의미를 설명합니다.
+Lottie는 [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/), SVG는 [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE는 [convertGEToIR](../../api/ge-ir/current/convertGEToIR/)를 사용합니다. 각 결과의 진단은 정규화·삭제·미지원 의미를 설명합니다.
 
 ## GE, IR, DSL 양방향 편집
 

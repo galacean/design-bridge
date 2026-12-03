@@ -235,7 +235,7 @@ importers:
         specifier: ^2.0.9
         version: 2.0.9
 
-  packages/lottie2ir:
+  packages/lottie-ir:
     dependencies:
       '@galacean/animation-ir':
         specifier: workspace:*
@@ -371,9 +371,9 @@ importers:
       '@galacean/html2figma':
         specifier: workspace:*
         version: link:../packages/html2figma
-      '@galacean/lottie2ir':
+      '@galacean/lottie-ir':
         specifier: workspace:*
-        version: link:../packages/lottie2ir
+        version: link:../packages/lottie-ir
       '@galacean/shader2ge':
         specifier: workspace:*
         version: link:../packages/shader2ge

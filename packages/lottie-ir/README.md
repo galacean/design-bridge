@@ -1,4 +1,4 @@
-# @galacean/lottie2ir
+# @galacean/lottie-ir
 
 English | [简体中文](./README-zh_CN.md)
 
@@ -18,7 +18,7 @@ Lottie to Animation IR converter.
 Node.js 24 or later is required.
 
 ```bash
-pnpm add @galacean/lottie2ir
+pnpm add @galacean/lottie-ir
 ```
 
 ## Usage
@@ -26,7 +26,7 @@ pnpm add @galacean/lottie2ir
 ### Convert JSON
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 
 const result = convertLottieToIR(lottieJSON, {
   resourceBaseUrl: 'https://cdn.example.com/animations/data.json',
@@ -41,7 +41,7 @@ resolved against the absolute `resourceBaseUrl`.
 ### Extract ZIP input
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const result = convertLottieToIR(extracted.json, { zipResources: extracted });

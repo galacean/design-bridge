@@ -7,13 +7,13 @@ Design Bridge는 조합 가능한 TypeScript 변환 라이브러리입니다. �
 Node.js 24 이상이 필요합니다. 앱은 필요한 패키지만 설치할 수 있으며 이 저장소 개발에는 pnpm 10을 사용합니다.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## 첫 변환
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | 입력 | 목표 | 패키지 |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE, IR 또는 정적 레이어 | `@galacean/svg2ir` |
 | 기존 GE | 편집 가능한 DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [모범 사례](../best-practices/), [문제 해결](../troubleshooting/): 권장 방법을 적용하고 현상으로 문제를 찾습니다.
 6. [로컬 워크벤치 체험](../playground/), [실행 환경과 제한](../runtime-and-limits/): 실시간 디버깅과 실행 경계를 알아봅니다.
 
-[convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/)의 입력 계약도 직접 볼 수 있습니다.
+[convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/)의 입력 계약도 직접 볼 수 있습니다.

@@ -69,7 +69,7 @@ SVG 比較は `tmp/svg_input`、`tmp/svg_dynamic_tests/` 内のローカル例�
 
 - `packages/*/src` の変更は開発サーバーが workspace ソースから読み込み、事前ビルドは不要です。
 - ページで再現してから最小入力を対象パッケージのテスト fixture として保存します。
-- 個別パッケージのテストを実行します：`pnpm --filter @galacean/lottie2ir test`。
+- 個別パッケージのテストを実行します：`pnpm --filter @galacean/lottie-ir test`。
 - 詳細なページ、一括 API、ディレクトリー規約はリポジトリ内の
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md)。
 

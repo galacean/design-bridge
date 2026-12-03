@@ -12,7 +12,7 @@ Jedes Paket übernimmt nur einen Konvertierungsschritt; Anwendungen kombinieren 
 
 | Ihr Ziel | Empfohlener Pfad | Weiterlesen |
 | --- | --- | --- |
-| Lottie-Animation in Galacean Effects verwenden | `lottie2ir` → `ge-ir` | [Lottie und SVG importieren](./import-animation/) |
+| Lottie-Animation in Galacean Effects verwenden | `lottie-ir` → `ge-ir` | [Lottie und SVG importieren](./import-animation/) |
 | SVG in eine Animationsszene oder statische Ebenen umwandeln | `svg2ir` | [Lottie und SVG importieren](./import-animation/) |
 | Animationen per Code erzeugen oder bearbeiten | `animation-ir` | [Animation IR erstellen](./author-animation-ir/) |
 | Bestehende GE-Animationen durch Benutzer oder KI über DSL bearbeiten | `ge-ir` + `dsl-ir` | [DSL-Bearbeitung](./dsl-editing/), [Bearbeitung mit Wiedergabetreue](./fidelity-editing/) |
@@ -26,7 +26,7 @@ Jedes Paket übernimmt nur einen Konvertierungsschritt; Anwendungen kombinieren 
 Nach der Installation reichen zwei Aufrufe für die Konvertierung von Lottie nach GE:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

@@ -69,7 +69,7 @@ pnpm --filter @galacean/html2figma exec playwright install chromium
 
 - После правок `packages/*/src` dev-сервер берёт исходники workspace без предварительной сборки.
 - Воспроизведите проблему на странице, сохраните минимальный вход как fixture нужного пакета.
-- Тесты одного пакета: `pnpm --filter @galacean/lottie2ir test`.
+- Тесты одного пакета: `pnpm --filter @galacean/lottie-ir test`.
 - Подробности страниц, пакетных API и каталогов см. в репозитории:
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md).
 

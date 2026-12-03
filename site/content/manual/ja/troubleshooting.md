@@ -6,7 +6,7 @@
 
 | ソース | 場所 | 確認する内容 |
 | --- | --- | --- |
-| `lottie2ir`、`ge-ir`、`dsl-ir` | `diagnostics[]` | `severity`、`action`（`normalized` / `approximated` / `dropped` / `unsupported`）、`path` |
+| `lottie-ir`、`ge-ir`、`dsl-ir` | `diagnostics[]` | `severity`、`action`（`normalized` / `approximated` / `dropped` / `unsupported`）、`path` |
 | `svg2ir` | `warnings[]` | 簡略化または破棄された SVG 機能 |
 | `shader2ge` | `diagnostics[]` | `code` と `severity`。**error を先に解決** |
 | `figma2ge` | `issues[]` | warning と error。ノード特定には `debugMap` |

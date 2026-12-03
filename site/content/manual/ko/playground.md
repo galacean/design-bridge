@@ -69,7 +69,7 @@ SVG 비교는 `tmp/svg_input`, `tmp/svg_dynamic_tests/`의 로컬 예제를 사�
 
 - `packages/*/src` 수정 후 개발 서버는 workspace 소스를 사용하므로 먼저 빌드할 필요가 없습니다.
 - 페이지에서 재현한 뒤 최소 입력을 해당 패키지의 테스트 fixture로 저장합니다.
-- 개별 패키지 테스트 실행: `pnpm --filter @galacean/lottie2ir test`.
+- 개별 패키지 테스트 실행: `pnpm --filter @galacean/lottie-ir test`.
 - 자세한 페이지, 일괄 API, 디렉터리 규칙은 저장소의
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md).
 

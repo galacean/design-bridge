@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { convertLottieToIR, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie2ir';
-import type { LottieJSON, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie-ir';
+import type { LottieJSON, LottieConverterError } from '@galacean/lottie-ir';
 
 describe('convertLottieToIR error branches', () => {
   it('throws INVALID_LOTTIE_JSON for invalid json string', () => {

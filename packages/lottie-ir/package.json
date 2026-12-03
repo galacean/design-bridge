@@ -1,5 +1,5 @@
 {
-  "name": "@galacean/lottie2ir",
+  "name": "@galacean/lottie-ir",
   "version": "1.0.0",
   "description": "Lottie to Animation IR converter",
   "module": "./dist/index.mjs",
@@ -52,7 +52,7 @@
   "bugs": {
     "url": "https://github.com/galacean/design-bridge/issues"
   },
-  "homepage": "https://github.com/galacean/design-bridge/tree/main/packages/lottie2ir#readme",
+  "homepage": "https://github.com/galacean/design-bridge/tree/main/packages/lottie-ir#readme",
   "keywords": [
     "lottie",
     "animation",

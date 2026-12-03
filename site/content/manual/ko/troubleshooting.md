@@ -6,7 +6,7 @@
 
 | 소스 | 위치 | 확인할 내용 |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | 축소되거나 삭제된 SVG 기능 |
 | `shader2ge` | `diagnostics[]` | `code`와 `severity`; **error 먼저 처리** |
 | `figma2ge` | `issues[]` | warning과 error, 노드 위치는 `debugMap` |

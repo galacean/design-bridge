@@ -10,7 +10,7 @@ Tarayıcı uygulamaları uyumlu açık girişleri seçmelidir:
 | Paket | Giriş ve ortam |
 | --- | --- |
 | `animation-ir` | ESM kökü türler; `/validator`, `/adapter` doğrulama ve ortak bağdaştırıcı araçları |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | Açık kök giriş, ESM ve CommonJS |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | Açık kök giriş, ESM ve CommonJS |
 | `svg2ir` | Koşullu kök Node `svgdom` başlatmasını veya tarayıcı girişini seçer; `/node` alt yolu yok |
 | `html2figma` | Kök ve `/node` Playwright Chromium; `/browser` ile `/zip`, `/file`, `/clipboard` tarayıcı API'leri |
 

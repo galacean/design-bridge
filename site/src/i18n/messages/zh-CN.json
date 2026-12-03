@@ -9,7 +9,7 @@
   "packages.ge-ir.description": "Galacean Effects JSONScene 与 Animation IR 双向转换。",
   "packages.html2figma.description": "提取 HTML / CSS 布局、文本和图像，生成 Figma Scene、剪贴板或 .fig 文件。",
   "packages.figma2ge.description": "解码 Figma .fig 文件并生成 GE 场景；开发中，部分特性会近似或省略。",
-  "packages.lottie2ir.description": "将 Lottie JSON / ZIP 中支持的图层与动画转换为 Animation IR。",
+  "packages.lottie-ir.description": "将 Lottie JSON / ZIP 中支持的图层与动画转换为 Animation IR。",
   "packages.shader2ge.description": "将 main() / mainImage 片元着色器封装为含材质、纹理与时间轴的 GE 场景。",
   "packages.svg2ir.description": "SVG 转 Animation IR、GE 场景或静态图文分层，按需保留 SVG 专有数据。",
   "heroArtworkLabel": "转换能力总览：Lottie、SVG 输入 IR；GE 与 IR、DSL 与 IR 双向转换；HTML / CSS 转 Figma，Figma 转 GE；GLSL Shader 转 GE。各转换仅覆盖支持的特性。",

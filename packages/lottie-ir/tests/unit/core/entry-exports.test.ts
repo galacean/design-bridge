@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import * as api from '@galacean/lottie2ir';
+import * as api from '@galacean/lottie-ir';
 
 describe('entry exports', () => {
   it('exposes the Lottie to IR runtime contract from the root entry', () => {

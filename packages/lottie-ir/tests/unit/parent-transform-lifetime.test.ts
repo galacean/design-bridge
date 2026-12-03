@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LottieJSON } from '@galacean/lottie2ir';
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 
 const transform = {
   p: { a: 0, k: [20, 30, 0] }, a: { a: 0, k: [5, 6, 0] },

@@ -1,6 +1,6 @@
 import { convertIRToGE } from '@galacean/ge-ir';
-import { convertLottieToIR } from '@galacean/lottie2ir';
-import type { LottieJSON, LottieToIROptions } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
+import type { LottieJSON, LottieToIROptions } from '@galacean/lottie-ir';
 
 export async function convertLottieToGE(input: string | LottieJSON, options?: LottieToIROptions) {
   const importResult = convertLottieToIR(input, options);

@@ -6,7 +6,7 @@
 
 | แหล่ง | ตำแหน่ง | สิ่งที่ควรตรวจ |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | ฟีเจอร์ SVG ที่ลดระดับหรือละทิ้ง |
 | `shader2ge` | `diagnostics[]` | `code` และ `severity`; **ต้องจัดการ error ก่อน** |
 | `figma2ge` | `issues[]` | warning และ error พร้อม `debugMap` เพื่อระบุตำแหน่งโหนด |

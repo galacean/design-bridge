@@ -5,11 +5,11 @@ By the end you can turn Lottie or SVG into a Galacean Effects (GE) scene and rea
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` accepts a Lottie JSON object or a serialized string. Conversion is synchronous and throws
+`@galacean/lottie-ir` accepts a Lottie JSON object or a serialized string. Conversion is synchronous and throws
 `LottieConverterError` on failure.
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -40,7 +40,7 @@ try {
 Assets are often delivered as a ZIP. Extract the JSON and resources first; resources inside the ZIP become Data URLs.
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

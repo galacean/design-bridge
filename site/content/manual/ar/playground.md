@@ -69,7 +69,7 @@ pnpm --filter @galacean/html2figma exec playwright install chromium
 
 - بعد تعديل `packages/*/src` يستخدم خادم التطوير مصادر workspace دون بناء مسبق.
 - أعد إنتاج المشكلة بالصفحة واحفظ أصغر مدخل كبيانات اختبار للحزمة المعنية.
-- شغل اختبارات حزمة واحدة: `pnpm --filter @galacean/lottie2ir test`.
+- شغل اختبارات حزمة واحدة: `pnpm --filter @galacean/lottie-ir test`.
 - لتفاصيل الصفحات وواجهات الدفعات والمجلدات راجع في المستودع
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md).
 

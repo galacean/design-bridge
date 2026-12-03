@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ItemType } from '@galacean/effects-specification';
-import { LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie2ir';
+import { LOTTIE_CONVERTER_ERROR_CODES } from '@galacean/lottie-ir';
 import { hasInputSources, listInputJsonFiles, readInputJson, TEST_INPUT_LIMITS } from '../helpers/input-files';
 import { convertLottieToGE } from '../helpers/convert-lottie-to-ge';
 

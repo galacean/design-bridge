@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { IRMatteMode } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { convertGEToIR, convertIRToGE } from '@galacean/ge-ir';
-import { convertLottieToIR } from '@galacean/lottie2ir';
-import type { LottieJSON } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { convertLottieToGE } from '../helpers/convert-lottie-to-ge';
 
 function createBasicLottie(imagePath: string): LottieJSON {

@@ -8,7 +8,7 @@ Design Bridge містить вісім незалежних пакетів дл
 | Пакет | Напрямок | Призначення |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Незалежна 2D-модель | Типи, ключові кадри й валідація; єдине джерело IR |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | Підтримувані шари й анімація Lottie |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Підтримувані шари й анімація Lottie |
 | `@galacean/svg2ir` | SVG → IR / GE / статичні шари | Імпорт векторів, сцени й шари зображень/тексту |
 | `@galacean/ge-ir` | GE ↔ IR | Розбір і створення Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | Редаговане подання, валідація й відновлення |
@@ -20,7 +20,7 @@ Design Bridge містить вісім незалежних пакетів дл
 
 ## Вхід в IR
 
-Для Lottie використовуйте [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/), SVG — [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE — [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). Діагностика описує нормалізовану, відкинуту або непідтримувану семантику.
+Для Lottie використовуйте [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/), SVG — [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE — [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). Діагностика описує нормалізовану, відкинуту або непідтримувану семантику.
 
 ## Двостороннє редагування GE, IR і DSL
 
