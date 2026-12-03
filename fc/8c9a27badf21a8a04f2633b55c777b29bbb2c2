@@ -1,0 +1,24 @@
+packages/lottie-ir/src/index.ts
+  s_51978588f271f9::t_62b8da7ba4d075 1,3,5,9-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc8c9a27badf21a8a04f2633b55c777b29bbb2c2",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_51978588f271f9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ade-38b8-7da3-9c66-79961ef9c20e",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
