@@ -352,6 +352,68 @@ describe('preserved editing isolation', () => {
     expect(updated).toMatchObject({ content: { text: 'after', color: [0.123, 0.345, 0.567, 1] } });
     expect(changes.map(change => change.field)).toEqual(['text.content']);
   });
+
+  it('preserves rich text styles, layout fields, and styleRanges across non-content DSL text edits', () => {
+    const richContent = {
+      text: '¥99.00', fontAssetId: 'font', fontSize: 16, color: [0, 0, 0, 1] as [number, number, number, number],
+      letterSpacing: 0, lineHeight: 22, textAlign: 'justify' as const,
+      decoration: 'underline' as const,
+      stroke: { color: [1, 1, 1, 1] as [number, number, number, number], width: 2, paintOrder: 'stroke-first' as const },
+      baselineShift: 3, paragraphSpacing: 8,
+      sizeMode: 'fixed' as const, wrap: true, overflow: 'ellipsis' as const, verticalAlign: 'center' as const,
+      styleRanges: [{ start: 1, end: 3, fontSize: 28, lineHeight: 34, baselineShift: 0 }],
+    };
+    const source = scene([{
+      ...nullLayer('text'), type: 'text',
+      localBounds: { x: 0, y: 0, width: 160, height: 60 },
+      content: richContent,
+    }]);
+
+    source.assets = [{
+      id: 'font', type: 'font', family: 'sans-serif', style: 'normal', weight: 400, source: { kind: 'system' },
+    }];
+    const styleEdit = convertIRToDSL(source);
+    const styleLayer = styleEdit.dsl.layers[0];
+
+    if (styleLayer.type !== 'text') {
+      throw new Error('Expected text layer');
+    }
+    styleLayer.text.color = '#ff0000';
+    const styleResult = convertDSLToIR(styleEdit.dsl, { preservedData: styleEdit.preservedData });
+
+    expect(styleResult.diagnostics).toEqual([]);
+    expect(styleResult.scene.compositions[0].layers[0]).toMatchObject({
+      content: { ...richContent, color: [1, 0, 0, 1] },
+    });
+
+    const contentEdit = convertIRToDSL(source);
+    const contentLayer = contentEdit.dsl.layers[0];
+
+    if (contentLayer.type !== 'text') {
+      throw new Error('Expected text layer');
+    }
+    contentLayer.text.content = 'X';
+    const changes: DSLToIRChange[] = [];
+    const contentResult = convertDSLToIR(contentEdit.dsl, {
+      preservedData: contentEdit.preservedData,
+      onChange: change => changes.push(change),
+    });
+    const updatedLayer = contentResult.scene.compositions[0].layers[0];
+
+    expect(updatedLayer.type).toBe('text');
+    if (updatedLayer.type !== 'text') {
+      throw new Error('Expected text layer');
+    }
+    const { styleRanges: _dropped, ...expectedRetained } = richContent;
+
+    expect(updatedLayer.content).toEqual({ ...expectedRetained, text: 'X' });
+    expect(contentResult.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'TEXT_STYLE_RANGES_DROPPED', action: 'dropped', path: '$.layers[0].text.content',
+    }));
+    expect(changes).toContainEqual(expect.objectContaining({
+      kind: 'text', op: 'clear', field: 'text.styleRanges',
+    }));
+  });
 });
 
 describe('independent rotation channels', () => {

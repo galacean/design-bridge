@@ -89,7 +89,7 @@ export function updateIRLayer(
 
   updateIRTransform(irLayer, irScene, editedLayer, baselineLayer, frameRate, reportChange);
   updateIRTiming(irLayer, editedLayer, baselineLayer, frameRate, reportChange);
-  updateIRText(irLayer, irScene, editedLayer, baselineLayer, reportChange);
+  updateIRText(irLayer, irScene, editedLayer, baselineLayer, dslPath, reportWarning, reportChange);
   updateIRParticle(irLayer, editedLayer, baselineLayer, frameRate, reportChange);
   updateIRLocalBounds(irLayer, editedLayer, textOrigin, reportChange);
   updateIRAsset(irLayer, irScene, editedLayer, baselineLayer, reportChange);
@@ -328,6 +328,8 @@ function updateIRText(
   irScene: IRScene,
   editedLayer: Layer,
   baselineLayer: Layer,
+  dslPath: string,
+  reportWarning: DSLToIRWarningReporter,
   reportChange: DSLToIRChangeReporter,
 ): void {
   const editedText = readTextProperties(editedLayer);
@@ -345,6 +347,8 @@ function updateIRText(
   }
 
   const previousText = irLayer.content;
+  const droppedStyleRanges =
+    normalizedEditedText.content !== previousText.text && (previousText.styleRanges?.length ?? 0) > 0;
   const currentFontAsset = resolveFontAsset(irScene, irLayer.content.fontAssetId);
   const fontAssetId = baselineText == null || textChanges.some(change => change.field === 'font')
     ? ensureSystemFontAsset(
@@ -380,10 +384,35 @@ function updateIRText(
       });
     }
   }
+  if (droppedStyleRanges) {
+    reportUnsupportedLayerEdit(
+      reportWarning,
+      'TEXT_STYLE_RANGES_DROPPED',
+      `styleRanges on layer '${editedLayer.id}' were dropped because text.content changed.`,
+      editedLayer.id,
+      `${dslPath}.text.content`,
+    );
+    reportChange({
+      kind: 'text',
+      op: 'clear',
+      field: 'text.styleRanges',
+      layerId: editedLayer.id,
+      oldValue: previousText.styleRanges,
+      note: 'dropped when text.content changed',
+    });
+  }
 }
 
-function buildUpdatedTextData(currentText: IRTextContent, editedText: TextProperties, fontAssetId: string): IRTextContent {
+function buildUpdatedTextData(
+  currentText: IRTextContent,
+  editedText: TextProperties,
+  fontAssetId: string,
+): IRTextContent {
+  const { styleRanges, ...retainedText } = currentText;
+  const keepStyleRanges = editedText.content === currentText.text && styleRanges !== undefined;
+
   return {
+    ...retainedText,
     text: editedText.content,
     fontAssetId,
     fontSize: editedText.size,
@@ -391,6 +420,7 @@ function buildUpdatedTextData(currentText: IRTextContent, editedText: TextProper
     textAlign: editedText.align ?? currentText.textAlign,
     letterSpacing: editedText.letter_spacing ?? currentText.letterSpacing,
     lineHeight: editedText.line_height ?? currentText.lineHeight,
+    ...(keepStyleRanges && { styleRanges }),
   };
 }
 

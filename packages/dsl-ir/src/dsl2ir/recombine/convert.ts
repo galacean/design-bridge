@@ -21,7 +21,7 @@ export function convertDSLToIRWithPreservedData(
       diagnostics.push({
         code: warning.code,
         severity: 'warning',
-        action: 'unsupported',
+        action: warning.code === 'TEXT_STYLE_RANGES_DROPPED' ? 'dropped' : 'unsupported',
         path: warning.path ?? (warning.layerId != null ? '$.layers' : '$'),
         ...(warning.layerId != null && { sourceId: warning.layerId }),
         message: warning.message,
