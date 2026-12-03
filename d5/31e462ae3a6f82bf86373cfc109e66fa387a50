@@ -1,0 +1,36 @@
+web-packages/README-zh_CN.md
+  h_46fe096e0c556c 42,48
+web-packages/README.md
+  h_46fe096e0c556c 44,50
+web-packages/src/app.tsx
+  h_46fe096e0c556c 9,13,39,43
+web-packages/src/features/lottie-preview/lottie-preview-player.tsx
+  h_46fe096e0c556c 1-210
+web-packages/src/pages/ge2lottie/convert-ge-to-lottie.ts
+  h_46fe096e0c556c 1-392
+web-packages/src/pages/ge2lottie/index.tsx
+  h_46fe096e0c556c 1-537
+web-packages/src/pages/home.tsx
+  h_46fe096e0c556c 29-34,111-116
+web-packages/src/pages/lottie2ir/convert-lottie-round-trip.ts
+  h_46fe096e0c556c 1-501
+web-packages/src/pages/lottie2ir/index.tsx
+  h_46fe096e0c556c 1-720
+web-packages/src/styles/lab-theme-shared.css
+  h_46fe096e0c556c 846-848,856-858
+web-packages/tests/ge-to-lottie-page.test.ts
+  h_46fe096e0c556c 1-121
+web-packages/tests/lottie-to-ir-page.test.ts
+  h_46fe096e0c556c 1-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d531e462ae3a6f82bf86373cfc109e66fa387a50",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
