@@ -25,13 +25,20 @@ export function parseTransformAnimation(
   startFrame: number,
   endFrame: number,
   ctx: GESceneContext,
+  baseWorldPosition: readonly [number, number, number] = [0, 0, 0],
 ): Partial<IRTransform> {
   const channels: Partial<IRTransform> = {};
 
   const positionOverLifetime = asset['positionOverLifetime'] as Record<string, unknown> | undefined;
 
   if (positionOverLifetime != null) {
-    const positionAnimation = parsePositionAnimation(positionOverLifetime, startFrame, endFrame, ctx);
+    const positionAnimation = parsePositionAnimation(
+      positionOverLifetime,
+      startFrame,
+      endFrame,
+      ctx,
+      baseWorldPosition,
+    );
 
     if (positionAnimation != null) {
       channels.position = positionAnimation;
@@ -82,10 +89,18 @@ function parsePositionAnimation(
   startFrame: number,
   endFrame: number,
   ctx: GESceneContext,
+  baseWorldPosition: readonly [number, number, number],
 ): IRAnimatedProperty<IRVec3> | undefined {
   const pathData = positionOverLifetime['path'] as unknown[] | undefined;
 
-  if (pathData == null || !Array.isArray(pathData) || pathData.length < 2) {
+  if (pathData == null) {
+    if (positionOverLifetime['asMovement'] === true) {
+      return parseLinearMovementPositionAnimation(positionOverLifetime, startFrame, endFrame, ctx, baseWorldPosition);
+    }
+
+    return undefined;
+  }
+  if (!Array.isArray(pathData) || pathData.length < 2) {
     return undefined;
   }
 
@@ -123,7 +138,13 @@ function parsePositionAnimation(
   for (let i = startIndex; i < timingKeyframes.length; i++) {
     const timing = timingKeyframes[i];
     const pathPoint = pathPoints[Math.min(i, pathPoints.length - 1)];
-    const position2d = convert3dTo2dPoint(pathPoint[0], pathPoint[1], pathPoint[2] ?? 0, ctx.width, ctx.height);
+    const position2d = convert3dTo2dPoint(
+      baseWorldPosition[0] + pathPoint[0],
+      baseWorldPosition[1] + pathPoint[1],
+      baseWorldPosition[2] + (pathPoint[2] ?? 0),
+      ctx.width,
+      ctx.height,
+    );
 
     const keyframe: IRKeyframe<IRVec3> = {
       frame: timing.frame,
@@ -155,30 +176,30 @@ function parsePositionAnimation(
         const startPathPoint = pathPoints[i];
         const endPathPoint = pathPoints[Math.min(i + 1, pathPoints.length - 1)];
         const startPathPoint2d = convert3dTo2dPoint(
-          startPathPoint[0],
-          startPathPoint[1],
-          startPathPoint[2] ?? 0,
+          baseWorldPosition[0] + startPathPoint[0],
+          baseWorldPosition[1] + startPathPoint[1],
+          baseWorldPosition[2] + (startPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
         );
         const endPathPoint2d = convert3dTo2dPoint(
-          endPathPoint[0],
-          endPathPoint[1],
-          endPathPoint[2] ?? 0,
+          baseWorldPosition[0] + endPathPoint[0],
+          baseWorldPosition[1] + endPathPoint[1],
+          baseWorldPosition[2] + (endPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
         );
         const firstControlPoint2d = convert3dTo2dPoint(
-          firstControlPoint[0],
-          firstControlPoint[1],
-          firstControlPoint[2] ?? 0,
+          baseWorldPosition[0] + firstControlPoint[0],
+          baseWorldPosition[1] + firstControlPoint[1],
+          baseWorldPosition[2] + (firstControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
         );
         const secondControlPoint2d = convert3dTo2dPoint(
-          secondControlPoint[0],
-          secondControlPoint[1],
-          secondControlPoint[2] ?? 0,
+          baseWorldPosition[0] + secondControlPoint[0],
+          baseWorldPosition[1] + secondControlPoint[1],
+          baseWorldPosition[2] + (secondControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
         );
@@ -365,15 +386,85 @@ interface ScaleSegmentHandles {
   inTangent?: IRBezierHandle;
 }
 
-function toScaleAxis(property: IRAnimatedProperty<number> | undefined): ScaleAxis {
+function parseLinearMovementPositionAnimation(
+  positionOverLifetime: Record<string, unknown>,
+  startFrame: number,
+  endFrame: number,
+  ctx: GESceneContext,
+  baseWorldPosition: readonly [number, number, number],
+): IRAnimatedProperty<IRVec3> | undefined {
+  const x = parseScalarChannel(positionOverLifetime['linearX'] as unknown[] | undefined, startFrame, endFrame);
+  const y = parseScalarChannel(positionOverLifetime['linearY'] as unknown[] | undefined, startFrame, endFrame);
+  const z = parseScalarChannel(positionOverLifetime['linearZ'] as unknown[] | undefined, startFrame, endFrame);
+
+  if (x == null && y == null && z == null) {
+    return undefined;
+  }
+
+  const axes = [toScaleAxis(x, 0), toScaleAxis(y, 0), toScaleAxis(z, 0)] as const;
+  const animatedAxes = axes
+    .map(axis => axis.animation)
+    .filter((animation): animation is ScalarKeyframedProperty => animation != null);
+
+  if (animatedAxes.length === 0) {
+    return {
+      type: 'static',
+      value: convert3dTo2dPoint(
+        baseWorldPosition[0] + axes[0].staticValue,
+        baseWorldPosition[1] + axes[1].staticValue,
+        baseWorldPosition[2] + axes[2].staticValue,
+        ctx.width,
+        ctx.height,
+      ),
+    };
+  }
+
+  if (!animatedAxes.every(animation => scalarAnimationIsContinuous(animation)) ||
+    !scaleAnimationFramesAreAligned(animatedAxes)) {
+    return undefined;
+  }
+
+  const template = animatedAxes[0];
+  const segmentHandles: ScaleSegmentHandles[] = [];
+
+  for (let index = 0; index < template.keyframes.length - 1; index++) {
+    const handles = resolveScaleSegmentHandles(animatedAxes, index);
+
+    if (handles == null) {
+      return undefined;
+    }
+    segmentHandles.push(handles);
+  }
+
+  const keyframes: IRKeyframe<IRVec3>[] = template.keyframes.map((keyframe, index) => ({
+    frame: keyframe.frame,
+    value: convert3dTo2dPoint(
+      baseWorldPosition[0] + readScaleAxisValue(axes[0], index),
+      baseWorldPosition[1] + readScaleAxisValue(axes[1], index),
+      baseWorldPosition[2] + readScaleAxisValue(axes[2], index),
+      ctx.width,
+      ctx.height,
+    ),
+    ...(segmentHandles[index - 1]?.inTangent != null && {
+      inTangent: segmentHandles[index - 1].inTangent,
+    }),
+    ...(segmentHandles[index]?.outTangent != null && {
+      outTangent: segmentHandles[index].outTangent,
+    }),
+  }));
+
+  return { type: 'keyframed', keyframes };
+}
+
+function toScaleAxis(property: IRAnimatedProperty<number> | undefined, defaultValue = 1): ScaleAxis {
   if (property == null) {
-    return { staticValue: 1 };
+    return { staticValue: defaultValue };
   }
   if (property.type === 'static') {
     return { staticValue: property.value };
   }
 
-  const firstValue = property.keyframes[0]?.value ?? 1;
+  const firstValue = property.keyframes[0]?.value ?? defaultValue;
   const constant = property.keyframes.every(
     keyframe =>
       scalarValuesEqual(keyframe.value, firstValue) &&

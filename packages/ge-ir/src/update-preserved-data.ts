@@ -174,9 +174,23 @@ function invalidateChangedLayerData(
       !isValueEqual(baselineLayer.content.color, updatedLayer.content.color)) {
       targets.add('color');
     }
-    if (baselineLayer.type === 'image' && updatedLayer.type === 'image' &&
-      hasImageAssetChanged(baselineScene.assets, updatedScene.assets, baselineLayer, updatedLayer)) {
-      targets.add('asset');
+    if (baselineLayer.type === 'image' && updatedLayer.type === 'image') {
+      if (hasImageAssetChanged(baselineScene.assets, updatedScene.assets, baselineLayer, updatedLayer)) {
+        targets.add('asset');
+      } else {
+        const imageLayerData = preservedData.compositionBindings[compositionId]?.layerDataById[baselineLayer.id];
+
+        if (imageLayerData?.spriteSplits != null &&
+          !isValueEqual(baselineLayer.content.sourceRect, updatedLayer.content.sourceRect)) {
+          delete imageLayerData.spriteSplits;
+          options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'spriteSplits' });
+        }
+        if (imageLayerData?.textureSheetAnimation != null &&
+          !isValueEqual(baselineLayer.content.spriteSheet, updatedLayer.content.spriteSheet)) {
+          delete imageLayerData.textureSheetAnimation;
+          options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'textureSheetAnimation' });
+        }
+      }
     }
     if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp' &&
       !isValueEqual(baselineLayer.content, updatedLayer.content)) {
@@ -298,7 +312,12 @@ function reframePreservedAnimation(
   }
   const transform = updated.transform;
   const animations: [Record<string, unknown> | undefined, Record<string, IRAnimatedProperty | undefined>][] = [
-    [data.positionOverLifetime, { path: transform?.position }],
+    [data.positionOverLifetime, {
+      path: transform?.position,
+      linearX: transform?.position,
+      linearY: transform?.position,
+      linearZ: transform?.position,
+    }],
     [data.rotationOverLifetime, { x: transform?.rotation?.x, y: transform?.rotation?.y, z: transform?.rotation?.z }],
     [data.sizeOverLifetime, {
       size: transform?.scale, x: transform?.scale, y: transform?.scale, z: transform?.scale,

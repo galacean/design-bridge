@@ -459,7 +459,52 @@ describe('ge2ir round-trip', () => {
 
     expect(findFirstSpriteComponent(sourceGE)?.['textureSheetAnimation']).toEqual(textureSheetAnimation);
     expect(getLayerData(parsedIR)?.textureSheetAnimation).toEqual(textureSheetAnimation);
+    expect(parsedIR.layers[0].type === 'image' ? parsedIR.layers[0].content.spriteSheet : undefined).toEqual({
+      rows: 6,
+      columns: 6,
+    });
     expect(findFirstSpriteComponent(roundTripGE)?.['textureSheetAnimation']).toEqual(textureSheetAnimation);
+  });
+
+  it('converts IR image sourceRect and spriteSheet to and from GE without preserved data', () => {
+    const layer = createMinimalLayer({
+      orderIndex: 0,
+      name: 'atlas-sequence',
+      type: 'image',
+      imageUrl: 'https://example.com/atlas-seq.png',
+      localBounds: { x: 0, y: 0, width: 120, height: 80 },
+    });
+
+    if (layer.type !== 'image') {
+      throw new Error('Expected image layer');
+    }
+    layer.content = {
+      ...layer.content,
+      sourceRect: { u: 0.25, v: 0.125, width: 0.5, height: 0.25, rotated: true },
+      spriteSheet: { rows: 2, columns: 4, totalFrames: 6, animate: true, loop: false, cycleFrames: 30 },
+    };
+    const ir = createIR([layer]);
+
+    const generatedGE = convertIRSceneToGE(createTestIRScene(ir)).scene as unknown as Record<string, unknown>;
+    const spriteComponent = findFirstSpriteComponent(generatedGE);
+
+    expect(spriteComponent?.['splits']).toEqual([[0.25, 0.625, 0.25, 0.5, 1]]);
+    expect(spriteComponent?.['textureSheetAnimation']).toEqual({
+      row: 2,
+      col: 4,
+      total: 6,
+      animate: true,
+      loop: false,
+    });
+    expect(spriteComponent?.['duration']).toBe(1);
+
+    const reimported = convertGEToIRScene(generatedGE, { frameRate: 30 });
+    const reimportedLayer = getIRSceneEntryComposition(reimported.scene).layers[0];
+
+    expect(reimportedLayer.type === 'image' ? reimportedLayer.content : undefined).toMatchObject({
+      sourceRect: { u: 0.25, v: 0.125, width: 0.5, height: 0.25, rotated: true },
+      spriteSheet: { rows: 2, columns: 4, totalFrames: 6, loop: false, cycleFrames: 30 },
+    });
   });
 
   it('preserves texture sheet animation parameters on text components', () => {
@@ -853,8 +898,9 @@ describe('ge2ir round-trip', () => {
       const roundTripPosition = (roundTripItem['transform'] as Record<string, unknown>)['position'] as
         Record<string, number>;
 
-      expect(parsedIR.layers[0].transform?.position?.type).toBe('static');
+      expect(parsedIR.layers[0].transform?.position?.type).toBe('keyframed');
       expect(getLayerData(parsedIR)?.positionOverLifetime).toEqual(sourcePositionPath);
+      expect(getLayerData(parsedIR)?.transformBasePosition).toBeDefined();
       expect(roundTripPosition['x']).toBeCloseTo(sourcePosition['x'], 12);
       expect(roundTripPosition['y']).toBeCloseTo(sourcePosition['y'], 12);
       expect(roundTripPosition['z']).toBeCloseTo(sourcePosition['z'], 12);
@@ -909,8 +955,9 @@ describe('ge2ir round-trip', () => {
     const roundTripPosition = (roundTripItem?.['transform'] as Record<string, unknown> | undefined)?.['position'] as
       Record<string, unknown> | undefined;
 
-    expect(parsedLayer.transform?.position?.type).toBe('static');
+    expect(parsedLayer.transform?.position?.type).toBe('keyframed');
     expect(getLayerData(parsedIR, parsedLayer)?.positionOverLifetime).toEqual(sourcePositionPath);
+    expect(getLayerData(parsedIR, parsedLayer)?.transformBasePosition).toBeDefined();
     expect(roundTripPosition?.['x']).toBeCloseTo(sourcePosition.x, 4);
     expect(roundTripPosition?.['y']).toBeCloseTo(sourcePosition.y, 4);
     expect(roundTripPosition?.['z']).toBeCloseTo(sourcePosition.z, 4);
@@ -976,7 +1023,8 @@ describe('ge2ir round-trip', () => {
     });
 
     expect(parsedChild?.parentId).toBeDefined();
-    expect(parsedChild?.transform?.position?.type).toBe('static');
+    expect(parsedChild?.transform?.position?.type).toBe('keyframed');
+    expect(parsedChild == null ? undefined : getLayerData(parsedIR, parsedChild)?.transformBasePosition).toBeDefined();
     expect(parsedChild == null ? undefined : getLayerData(parsedIR, parsedChild)?.positionOverLifetime).toEqual(
       sourceTransformAsset['positionOverLifetime'],
     );

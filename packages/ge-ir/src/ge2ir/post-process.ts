@@ -335,6 +335,19 @@ export function resolveHierarchy(descriptors: RawLayerDescriptor[], ctx: GEScene
     descriptor.layer.parentId = parentLayerId;
 
     const parentAnchor = getDescriptorAnchor(parentDescriptor);
+    const basePos = descriptor.preservedData.transformBasePosition;
+
+    if (basePos != null) {
+      const depthScale = (DEFAULT_CAMERA_Z - (basePos[2] ?? 0)) / DEFAULT_CAMERA_Z;
+      const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+
+      descriptor.preservedData.transformBasePosition = [
+        basePos[0] + (parentAnchor[0] - ctx.width / 2) / effectiveDepthScale,
+        basePos[1] + (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale,
+        basePos[2] ?? 0,
+      ];
+    }
+
     const position = descriptor.layer.transform?.position;
 
     if (position != null && position.type === 'static' && position.value != null) {
@@ -350,6 +363,24 @@ export function resolveHierarchy(descriptors: RawLayerDescriptor[], ctx: GEScene
           position2d[1] + (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale,
           position2d[2] ?? 0,
         ],
+      };
+    } else if (position != null && position.type === 'keyframed') {
+      descriptor.layer.transform!.position = {
+        type: 'keyframed',
+        keyframes: position.keyframes.map(kf => {
+          const depthScale = (DEFAULT_CAMERA_Z - (kf.value[2] ?? 0)) / DEFAULT_CAMERA_Z;
+          const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+          const shiftX = (parentAnchor[0] - ctx.width / 2) / effectiveDepthScale;
+          const shiftY = (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale;
+
+          return {
+            ...kf,
+            value: [kf.value[0] + shiftX, kf.value[1] + shiftY, kf.value[2] ?? 0],
+            ...(kf.endValue != null && {
+              endValue: [kf.endValue[0] + shiftX, kf.endValue[1] + shiftY, kf.endValue[2] ?? 0] as [number, number, number],
+            }),
+          };
+        }),
       };
     }
   }

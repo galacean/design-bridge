@@ -135,7 +135,19 @@ export function parseItemToLayer(
   if (timeline?.transformAsset != null) {
     const transformAsset = timeline.transformAsset;
     const rawPositionOverLifetime = transformAsset['positionOverLifetime'] as Record<string, unknown> | undefined;
-    const animationChannels = parseTransformAnimation(transformAsset, time.inFrame, time.outFrame, ctx);
+    const rawItemPosition = isRecord(itemTransform?.['position']) ? itemTransform['position'] : undefined;
+    const baseWorldPosition: [number, number, number] = [
+      typeof rawItemPosition?.['x'] === 'number' ? rawItemPosition['x'] : 0,
+      typeof rawItemPosition?.['y'] === 'number' ? rawItemPosition['y'] : 0,
+      typeof rawItemPosition?.['z'] === 'number' ? rawItemPosition['z'] : 0,
+    ];
+    const animationChannels = parseTransformAnimation(
+      transformAsset,
+      time.inFrame,
+      time.outFrame,
+      ctx,
+      baseWorldPosition,
+    );
 
     if (transform == null) {
       transform = {};
@@ -144,10 +156,11 @@ export function parseItemToLayer(
     if (animationChannels.rotation != null) {
       transform.rotation = animationChannels.rotation;
     }
-    // GE position paths are additive contributions on top of the item transform. Keep
-    // the item base as normalized Position while the raw path is retained; treating
-    // both values as an absolute Position loses that base when generating GE again.
-    if (animationChannels.position != null && rawPositionOverLifetime?.['path'] == null) {
+    const basePosition: IRVec3 = transform.position?.type === 'static'
+      ? transform.position.value
+      : [ctx.width / 2, ctx.height / 2, 0];
+
+    if (animationChannels.position != null) {
       transform.position = animationChannels.position;
     }
     const baseScale: IRVec3 = transform.scale?.type === 'static' ? transform.scale.value : [1, 1, 1];
@@ -172,6 +185,7 @@ export function parseItemToLayer(
 
     if (rawPositionOverLifetime != null && Object.keys(rawPositionOverLifetime).length > 0) {
       preservedTransformData.positionOverLifetime = rawPositionOverLifetime;
+      preservedTransformData.transformBasePosition = [...basePosition];
     }
     if (rawRotationOverLifetime != null && Object.keys(rawRotationOverLifetime).length > 0) {
       preservedTransformData.rotationOverLifetime = rawRotationOverLifetime;
@@ -253,7 +267,7 @@ export function parseItemToLayer(
     // Undo the anchor and static-scale position compensation applied during GE generation.
     const position = transform.position;
 
-    if (position != null && position.type === 'static') {
+    if (position != null) {
       const scale =
         transform.scale?.type === 'static' && Array.isArray(transform.scale.value)
           ? transform.scale.value
@@ -273,14 +287,51 @@ export function parseItemToLayer(
         scaleAdjustY = anchorDiffY * (1 - scaleY);
       }
 
-      // Scale compensation is a world-space offset, outside perspective projection.
-      const depthScale = (DEFAULT_CAMERA_Z - position.value[2]) / DEFAULT_CAMERA_Z;
-      const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-      const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-      const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
+      if (rawTransformPreservedData?.transformBasePosition != null) {
+        const basePos = rawTransformPreservedData.transformBasePosition;
+        const depthScale = (DEFAULT_CAMERA_Z - basePos[2]) / DEFAULT_CAMERA_Z;
+        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
+        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
 
-      if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
-        transform.position = subtractStaticPositionOffset(position, totalX, totalY);
+        if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
+          rawTransformPreservedData.transformBasePosition = [
+            basePos[0] - totalX,
+            basePos[1] - totalY,
+            basePos[2],
+          ];
+        }
+      }
+
+      if (position.type === 'static') {
+        // Scale compensation is a world-space offset, outside perspective projection.
+        const depthScale = (DEFAULT_CAMERA_Z - position.value[2]) / DEFAULT_CAMERA_Z;
+        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
+        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
+
+        if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
+          transform.position = subtractStaticPositionOffset(position, totalX, totalY);
+        }
+      } else if (Math.abs(anchorOffsetX) > 1e-6 || Math.abs(anchorOffsetY) > 1e-6 ||
+        Math.abs(scaleAdjustX) > 1e-6 || Math.abs(scaleAdjustY) > 1e-6) {
+        transform.position = {
+          type: 'keyframed',
+          keyframes: position.keyframes.map(kf => {
+            const depthScale = (DEFAULT_CAMERA_Z - kf.value[2]) / DEFAULT_CAMERA_Z;
+            const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+            const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
+            const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
+
+            return {
+              ...kf,
+              value: [kf.value[0] - totalX, kf.value[1] - totalY, kf.value[2]],
+              ...(kf.endValue != null && {
+                endValue: [kf.endValue[0] - totalX, kf.endValue[1] - totalY, kf.endValue[2]] as IRVec3,
+              }),
+            };
+          }),
+        };
       }
     }
   }
@@ -301,7 +352,28 @@ export function parseItemToLayer(
   } as IRLayer;
 
   if (type === 'image' && componentData?.imageAssetId != null) {
-    (layer as IRImageLayer).content = { assetId: componentData.imageAssetId };
+    const rawItemDuration = typeof item['duration'] === 'number' && Number.isFinite(item['duration']) &&
+      item['duration'] > 0
+      ? item['duration']
+      : undefined;
+    const rawCycleSeconds = componentData.componentDuration ?? rawItemDuration;
+    const rawCycleFrames = rawCycleSeconds != null
+      ? Math.round(rawCycleSeconds * ctx.frameRate * 1000) / 1000
+      : undefined;
+    const activationFrames = time.outFrame - time.inFrame;
+    const spriteSheet = componentData.imageSpriteSheet != null
+      ? {
+          ...componentData.imageSpriteSheet,
+          ...(rawCycleFrames != null && rawCycleFrames > 0 &&
+            Math.abs(rawCycleFrames - activationFrames) > 1e-6 && { cycleFrames: rawCycleFrames }),
+        }
+      : undefined;
+
+    (layer as IRImageLayer).content = {
+      assetId: componentData.imageAssetId,
+      ...(componentData.imageSourceRect != null && { sourceRect: componentData.imageSourceRect }),
+      ...(spriteSheet != null && { spriteSheet }),
+    };
   }
   if (solidLayerColor != null) {
     (layer as IRSolidLayer).content = { color: solidLayerColor };

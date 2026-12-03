@@ -1,6 +1,7 @@
 import type {
-  IRBlendMode, IRColor, IRBezierPath, IRStaticProperty,
-  IRFontAsset, IRLocalBounds, IRParticleContent, IRShape, IRShapePaint, IRShapeStyle, IRTextContent,
+  IRBlendMode, IRColor, IRBezierPath, IRImageSourceRect, IRStaticProperty,
+  IRFontAsset, IRLocalBounds, IRParticleContent, IRShape, IRShapePaint,
+  IRShapeStyle, IRSpriteSheetAnimation, IRTextContent,
 } from '@galacean/animation-ir';
 import { IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode } from '@galacean/animation-ir';
 import {
@@ -24,6 +25,9 @@ import { parseParticleComponent } from './parse-particle-component';
 interface ParsedComponentData {
   type: 'image' | 'solid' | 'text' | 'shape' | 'particle';
   imageAssetId?: string;
+  imageSourceRect?: IRImageSourceRect;
+  imageSpriteSheet?: IRSpriteSheetAnimation;
+  componentDuration?: number;
   spriteStartColor?: IRColor;
   text?: IRTextContent;
   textBounds?: IRLocalBounds;
@@ -107,6 +111,13 @@ export function parseComponent(item: Record<string, unknown>, ctx: GESceneContex
     }
     if (result.type === 'image') {
       result.spriteTexture = parseSpriteTexture(component['renderer'], ctx);
+      if (result.textureSheetAnimation != null) {
+        result.imageSpriteSheet = mapTextureSheetAnimationToIR(result.textureSheetAnimation);
+      }
+      if (typeof component['duration'] === 'number' && Number.isFinite(component['duration']) &&
+        component['duration'] > 0) {
+        result.componentDuration = component['duration'];
+      }
     }
     result.GEComponentId = component['id'] as string;
 
@@ -136,6 +147,7 @@ export function parseComponent(item: Record<string, unknown>, ctx: GESceneContex
 function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneContext): ParsedComponentData {
   const renderer = component['renderer'] as Record<string, unknown> | undefined;
   const options = component['options'] as Record<string, unknown> | undefined;
+  const spriteAsset = resolveDataPath(ctx.miscById, component['sprite']);
 
   let imageAssetId: string | undefined;
   let spriteStartColor: IRColor | undefined;
@@ -145,6 +157,16 @@ function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneCo
   if (renderer != null) {
     imageAssetId = resolveImageAssetIdFromTexture(renderer['texture'], ctx);
   }
+  if (imageAssetId == null && spriteAsset != null) {
+    imageAssetId = resolveImageAssetIdFromTexture(spriteAsset['texture'], ctx);
+  }
+
+  const singleSplit = spriteSplits?.length === 1
+    ? spriteSplits[0]
+    : spriteSplits == null
+      ? parseSpriteAssetSplit(spriteAsset)
+      : undefined;
+  const imageSourceRect = singleSplit != null ? mapGESplitToSourceRect(singleSplit) : undefined;
 
   if (options != null) {
     const startColor = options['startColor'] as number[] | undefined;
@@ -167,9 +189,77 @@ function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneCo
   return {
     type,
     imageAssetId,
+    ...(type === 'image' && imageSourceRect != null && { imageSourceRect }),
     spriteStartColor,
     ...rendererLayerProperties,
     spriteSplits,
+  };
+}
+
+function parseSpriteAssetSplit(spriteAsset: Record<string, unknown> | undefined): EffectsSpriteSplit | undefined {
+  if (spriteAsset == null || spriteAsset['dataType'] !== DataType.Sprite) {
+    return undefined;
+  }
+  const rect = spriteAsset['rect'];
+  const rotation = spriteAsset['rotation'] === 1 ? 1 : 0;
+
+  if (!Array.isArray(rect) || rect.length < 4 || rect.slice(0, 4).some(entry => typeof entry !== 'number' ||
+    !Number.isFinite(entry))) {
+    return rotation === 1 ? [0, 0, 1, 1, 1] : undefined;
+  }
+
+  return [rect[0] as number, rect[1] as number, rect[2] as number, rect[3] as number, rotation];
+}
+
+function cleanNormalizedCoordinate(value: number): number {
+  const rounded = Math.round(value * 1e6) / 1e6;
+
+  return Math.abs(rounded - value) < 1e-9 ? rounded : value;
+}
+
+function mapGESplitToSourceRect(split: EffectsSpriteSplit): IRImageSourceRect | undefined {
+  const [sx, sy, sw, sh, flip] = split;
+  const rotated = flip === 1;
+  const width = cleanNormalizedCoordinate(rotated ? sh : sw);
+  const height = cleanNormalizedCoordinate(rotated ? sw : sh);
+  const u = cleanNormalizedCoordinate(sx);
+  const rawV = 1 - sy - height;
+  const v = cleanNormalizedCoordinate(Math.abs(rawV) < 1e-9 ? 0 : rawV);
+
+  if (
+    u < 0 || u >= 1 || v < 0 || v >= 1 ||
+    width <= 0 || width > 1 || height <= 0 || height > 1 ||
+    u + width > 1 + 1e-6 || v + height > 1 + 1e-6
+  ) {
+    return undefined;
+  }
+  if (!rotated && u === 0 && v === 0 && width === 1 && height === 1) {
+    return undefined;
+  }
+
+  return {
+    u,
+    v,
+    width,
+    height,
+    ...(rotated && { rotated: true }),
+  };
+}
+
+function mapTextureSheetAnimationToIR(
+  sheet: EffectsTextureSheetAnimation,
+): IRSpriteSheetAnimation | undefined {
+  const maxFrames = sheet.row * sheet.col;
+  const totalFrames = sheet.total != null
+    ? Math.min(sheet.total, maxFrames)
+    : undefined;
+
+  return {
+    rows: sheet.row,
+    columns: sheet.col,
+    ...(totalFrames != null && totalFrames !== maxFrames && { totalFrames }),
+    ...(sheet.animate === false && { animate: false }),
+    ...(sheet.loop === false && { loop: false }),
   };
 }
 

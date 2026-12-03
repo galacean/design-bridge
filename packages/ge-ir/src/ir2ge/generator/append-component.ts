@@ -19,7 +19,9 @@ import { roundNumber } from '../../common/math';
 import { mapBlendModeToGE } from '../mapping';
 import { getLayerLocalBounds } from '../converter/transform';
 import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } from '../types';
-import type { EffectsLayerPreservedData, EffectsSpriteSplit } from '../../preserved-data';
+import type {
+  EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
+} from '../../preserved-data';
 import { appendParticleComponent } from './append-particle-component';
 import { copyPreservedMaskToComponent, resolveComponentId, restoreComponentRenderData } from './component-preservation';
 
@@ -88,8 +90,21 @@ function appendSpriteComponent(
   const blending = mapBlendModeToGE(layer.blendMode);
   const layerData = ctx.layerDataById[layer.id];
   const spriteSplits = layerData?.spriteSplits;
-  const splits = spriteSplits?.map(copySpriteSplit);
-  const textureSheetAnimation = layerData?.textureSheetAnimation;
+  const splits = spriteSplits?.map(copySpriteSplit) ??
+    (layer.type === 'image' && layer.content.sourceRect != null
+      ? [mapSourceRectToGESplit(layer.content.sourceRect)]
+      : undefined);
+  const textureSheetAnimation = layerData?.textureSheetAnimation ??
+    (layer.type === 'image' && layer.content.spriteSheet != null
+      ? mapSpriteSheetToGE(layer.content.spriteSheet)
+      : undefined);
+  const cycleFrames = layerData?.textureSheetAnimation == null && layer.type === 'image'
+    ? layer.content.spriteSheet?.cycleFrames
+    : undefined;
+  const activationFrames = layer.time.outFrame - layer.time.inFrame;
+  const componentDuration = cycleFrames != null && Math.abs(cycleFrames - activationFrames) > 1e-6
+    ? roundNumber(cycleFrames / ctx.frameRate, 4)
+    : undefined;
   const normalizedColor = layer.type === 'solid' ? layer.content.color : layerData?.spriteStartColor;
   const startColor: RGBAColorValue =
     normalizedColor != null
@@ -115,6 +130,7 @@ function appendSpriteComponent(
     dataType: DataType.SpriteComponent,
     item: toDataPath(itemId),
     options: { startColor },
+    ...(componentDuration != null && { duration: componentDuration }),
     ...(splits != null && { splits }),
     ...(textureSheetAnimation != null && {
       textureSheetAnimation: normalizeJSONValue(textureSheetAnimation),
@@ -144,6 +160,30 @@ function appendSpriteComponent(
 
 function copySpriteSplit(split: EffectsSpriteSplit): SplitParameter {
   return [split[0], split[1], split[2], split[3], split[4]];
+}
+
+function mapSourceRectToGESplit(
+  sourceRect: NonNullable<Extract<IRLayer, { type: 'image' }>['content']['sourceRect']>,
+): SplitParameter {
+  const rotated = sourceRect.rotated === true;
+  const sx = roundNumber(sourceRect.u, 6);
+  const sy = roundNumber(Math.max(0, 1 - sourceRect.v - sourceRect.height), 6);
+  const sw = roundNumber(rotated ? sourceRect.height : sourceRect.width, 6);
+  const sh = roundNumber(rotated ? sourceRect.width : sourceRect.height, 6);
+
+  return [sx, sy, sw, sh, rotated ? 1 : 0];
+}
+
+function mapSpriteSheetToGE(
+  spriteSheet: NonNullable<Extract<IRLayer, { type: 'image' }>['content']['spriteSheet']>,
+): EffectsTextureSheetAnimation {
+  return {
+    row: spriteSheet.rows,
+    col: spriteSheet.columns,
+    ...(spriteSheet.totalFrames != null && { total: spriteSheet.totalFrames }),
+    animate: spriteSheet.animate !== false,
+    ...(spriteSheet.loop != null && { loop: spriteSheet.loop }),
+  };
 }
 
 function appendTextComponent(
