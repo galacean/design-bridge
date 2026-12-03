@@ -39,11 +39,13 @@ pnpm --filter web-packages test
 | --- | --- |
 | `/` | 工具导航 |
 | `/lottie2ge` | Lottie 转换、GE 渲染验证与视频导出 |
+| `/ge2lottie` | GE → IR → Lottie 转换、GE 与 Lottie 双端实时对比预览、诊断查看与 JSON 导出 |
 | `/dsl2ge` | DSL 转 GE、在线预览与 JSON 导出 |
 | `/shader2ge` | Shader 编辑、参数调整与 GE 预览 |
 | `/ge2dsl-bundle` | DSL 编辑：GE 拆分为 DSL 与保真数据、编辑与重新合成 |
 | `/ir-editing` | IR 编辑：GE 拆分为 IR 与保真数据、编辑 IR、生成 GE 与预览对比 |
 | `/ge2ir` | GE → IR → GE 的保真与标准化往返验证 |
+| `/lottie2ir` | Lottie → IR → Lottie 的保真与标准化往返验证 |
 | `/ge2dsl` | GE 输入，经 GE → IR → DSL → IR → GE 的保真往返手动对比；帧率由用户指定 |
 | `/dsl-validator` | 批量检测配置的 DSL 输入的格式与语义 |
 | `/frame-test` | Lottie 与 GE 的单文件逐帧对比 |

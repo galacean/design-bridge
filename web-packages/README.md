@@ -41,11 +41,13 @@ The home page groups tools into conversion, editing, and validation columns. Fig
 | --- | --- |
 | `/` | Tool navigation |
 | `/lottie2ge` | Lottie conversion, GE rendering checks, and video export |
+| `/ge2lottie` | GE → IR → Lottie conversion, side-by-side GE and Lottie playback comparison, diagnostics, and JSON export |
 | `/dsl2ge` | DSL conversion, preview, and JSON export |
 | `/shader2ge` | Shader editing, uniform controls, and GE preview |
 | `/ge2dsl-bundle` | Split GE into DSL and preserved data, edit, and recombine |
 | `/ir-editing` | Split GE into IR and preserved data, edit IR, and compare the regenerated GE preview |
 | `/ge2ir` | GE → IR → GE fidelity and normalization checks |
+| `/lottie2ir` | Lottie → IR → Lottie fidelity and normalization checks |
 | `/ge2dsl` | Manual GE → IR → DSL → IR → GE fidelity comparison with a user-selected frame rate |
 | `/dsl-validator` | Validate the configured DSL inputs for format and semantics |
 | `/frame-test` | Single-file Lottie and GE frame comparison |

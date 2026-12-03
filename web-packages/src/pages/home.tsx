@@ -27,6 +27,12 @@ const conversionTools: ToolItem[] = [
     desc: '将 Lottie 动画转换为 GE 场景。',
   },
   {
+    to: '/ge2lottie',
+    inputFormat: 'GE',
+    title: 'GE → Lottie',
+    desc: '将 GE 场景转换为 Lottie 动画并对比预览。',
+  },
+  {
     to: '/dsl2ge',
     inputFormat: 'DSL',
     title: 'DSL → GE',
@@ -101,6 +107,12 @@ const validationTools: ToolItem[] = [
     inputFormat: 'GE',
     title: 'GE ↔ IR 对比',
     desc: '对比 IR 保真往返或标准导出后的 GE 效果。',
+  },
+  {
+    to: '/lottie2ir',
+    inputFormat: 'Lottie',
+    title: 'Lottie ↔ IR 对比',
+    desc: '对比 IR 保真往返或标准导出后的 Lottie 效果。',
   },
   {
     to: '/ge2dsl',
