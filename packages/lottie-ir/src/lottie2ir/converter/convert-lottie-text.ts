@@ -2,8 +2,8 @@ import {
   type IRColor, type IRFontAsset, type IRLocalBounds, type IRTextContent,
 } from '@galacean/animation-ir';
 import { createIRResourceSource, resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
-import type { LottieFont, LottieLayer } from '../common/conversion-types';
-import { createId } from '../common/id';
+import type { LottieFont, LottieLayer } from '../../conversion';
+import { createId } from '../../common/id';
 import { toFiniteNumber } from '../parser/parse-lottie-property';
 import { parseLottieTextDocument } from '../parser/parse-lottie-text-document';
 

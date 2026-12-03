@@ -1,8 +1,9 @@
 import { resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
-import type { LottieJSON, LottieToIROptions, LottieToIRResult } from './common/conversion-types';
-import { LOTTIE_CONVERTER_ERROR_CODES, normalizeToConverterError } from './common/converter-error';
-import { assembleLottieIRScene } from './assemble-ir-scene';
+import type { LottieJSON, LottieToIROptions, LottieToIRResult } from '../conversion';
+import { LOTTIE_CONVERTER_ERROR_CODES, normalizeToConverterError } from '../common/converter-error';
+import { assertLottieToIRPreservedDataMatchesScene } from '../preserved-data';
+import { assembleLottieIRScene } from './assemble';
 import { parseLottieInput } from './parser/parse-lottie-input';
 
 /**
@@ -48,6 +49,7 @@ export function convertLottieToIR(input: string | LottieJSON, options?: LottieTo
 
   try {
     assertIRScene(assemblyResult.scene);
+    assertLottieToIRPreservedDataMatchesScene(assemblyResult.scene, assemblyResult.preservedData);
   } catch (error) {
     throw normalizeToConverterError(
       error,

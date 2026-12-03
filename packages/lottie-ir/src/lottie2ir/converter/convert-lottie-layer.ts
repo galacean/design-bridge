@@ -1,14 +1,15 @@
 import {
-  IRBlendMode, IREndBehavior, type IRColor, type IRLayer,
-  type IRLayerMatte, type IRLayerTime, type IRLayerType, type IRLocalBounds,
-  type IRMask, type IRPrecompTime,
+  IREndBehavior, type IRLayer, type IRLayerMatte,
+  type IRLayerTime, type IRLayerType, type IRLocalBounds, type IRMask, type IRPrecompTime,
 } from '@galacean/animation-ir';
 import type { Text } from '@lottie-animation-community/lottie-types';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type {
   LottieFont, LottieImageAsset, LottiePrecompAsset, LottieVisualLayer,
-} from '../common/conversion-types';
-import { createLottieDiagnostic } from '../common/conversion-diagnostic';
+} from '../../conversion';
+import { mapLottieBlendModeToIR } from '../../common/blend-mode';
+import { parseHexColorToIR } from '../../common/color';
+import { createLottieDiagnostic } from '../../common/conversion-diagnostic';
 import { isFiniteNumber, toFiniteNumber } from '../parser/parse-lottie-property';
 import { convertLottieMasks } from './convert-lottie-mask';
 import { SHAPE_FEATURE_LABELS, convertLottieShapes } from './convert-lottie-shapes';
@@ -61,7 +62,9 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
       layerInd: layer.ind,
     }));
   }
-  const solidLayerColor = type === 'solid' ? convertSolidColor(layer) : undefined;
+  const solidLayerColor = type === 'solid'
+    ? parseHexColorToIR((layer as unknown as Record<string, unknown>)['sc'])
+    : undefined;
 
   const parentLayerId = options.parentLayerId;
   const shapeLayer = layer.ty === 4 ? layer : undefined;
@@ -148,7 +151,7 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
       },
     }),
     transform,
-    blendMode: mapLottieBlendMode(layerRecord['bm']),
+    blendMode: mapLottieBlendModeToIR(layerRecord['bm']),
     ...(maskConversion.masks.length > 0 && { masks: maskConversion.masks }),
   } as IRLayer;
 
@@ -201,58 +204,6 @@ function computeLottieLocalBounds(
   }
 
   return undefined;
-}
-
-/** Maps Lottie `bm` values; normal mode (`0`) is omitted. */
-const LOTTIE_BLEND_MODE_BY_INDEX: Record<number, IRBlendMode> = {
-  1: IRBlendMode.Multiply,
-  2: IRBlendMode.Screen,
-  3: IRBlendMode.Overlay,
-  4: IRBlendMode.Darken,
-  5: IRBlendMode.Lighten,
-  6: IRBlendMode.ColorDodge,
-  7: IRBlendMode.ColorBurn,
-  8: IRBlendMode.HardLight,
-  9: IRBlendMode.SoftLight,
-  10: IRBlendMode.Difference,
-  11: IRBlendMode.Exclusion,
-  12: IRBlendMode.Hue,
-  13: IRBlendMode.Saturation,
-  14: IRBlendMode.Color,
-  15: IRBlendMode.Luminosity,
-  16: IRBlendMode.Add,
-};
-
-function mapLottieBlendMode(bm: unknown): IRBlendMode | undefined {
-  if (!isFiniteNumber(bm)) {
-    return undefined;
-  }
-
-  return LOTTIE_BLEND_MODE_BY_INDEX[bm];
-}
-
-function convertSolidColor(layer: LottieVisualLayer): IRColor | undefined {
-  const sc = (layer as unknown as Record<string, unknown>)['sc'];
-
-  if (typeof sc !== 'string' || sc === '') {
-    return undefined;
-  }
-
-  const hex = sc.replace('#', '');
-
-  if (hex.length < 6) {
-    return undefined;
-  }
-
-  const r = parseInt(hex.substring(0, 2), 16) / 255;
-  const g = parseInt(hex.substring(2, 4), 16) / 255;
-  const b = parseInt(hex.substring(4, 6), 16) / 255;
-
-  if (![r, g, b].every(isFiniteNumber)) {
-    return undefined;
-  }
-
-  return [r, g, b, 1];
 }
 
 /** Analyzes authored masks; precomposition clipping remains in `content.clipToBounds`. */

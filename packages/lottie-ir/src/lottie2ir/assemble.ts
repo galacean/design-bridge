@@ -1,18 +1,29 @@
 import type {
   LottieAsset, LottieImageAsset, LottieJSON, LottieLayer, LottiePrecompAsset,
   LottieToIRResult,
-} from './common/conversion-types';
+} from '../conversion';
 import {
   ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRComposition,
   type IRLayer,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
-import { createId } from './common/id';
+import { createId } from '../common/id';
+import {
+  LOTTIE_PRESERVED_DATA_VERSION,
+  type LottieCompositionSourceBinding,
+  type LottieToIRPreservedData,
+} from '../preserved-data';
 import { convertLottieImageAssets } from './converter/convert-lottie-image-assets';
 import { convertLottieTransform } from './converter/convert-lottie-transform';
 import { convertLottieLayer } from './converter/convert-lottie-layer';
 import { buildLottieFontAssetRegistry } from './converter/convert-lottie-text';
 import { parseLottieLayerStack } from './parser/parse-lottie-layer-stack';
+import {
+  buildCompositionSourceBinding,
+  buildLottieAssetBindings,
+  collectMappedLottieAssetIds,
+  extractLottieDocumentPreservedData,
+} from './preserve-scene';
 
 interface AssembleLottieIRSceneOptions {
   resolveResourceUrl?: (url: string) => string;
@@ -83,11 +94,19 @@ export function assembleLottieIRScene(
     compositionIdByAssetId.set(String(asset.id), createId());
   }
 
+  const compositionBindings: Record<string, LottieCompositionSourceBinding> = {};
+
   // Layer parsing resolves graph references before individual layers are lowered to IR.
   const convertCompositionLayers = (
     compositionLayers: LottieLayer[],
     compositionInPoint: number,
     compositionOutPoint: number,
+    sourceMeta: {
+      sourceKind: 'root' | 'precomp';
+      sourceAssetId?: string;
+      sourceName?: string;
+      irCompositionId?: string;
+    },
   ): IRLayer[] => {
     const parsed = parseLottieLayerStack({
       layers: compositionLayers,
@@ -97,12 +116,14 @@ export function assembleLottieIRScene(
       outPoint: compositionOutPoint,
     });
     const convertedLayers: IRLayer[] = [];
+    const helperIdsByChildLayerId = new Map<string, string[]>();
 
     diagnostics.push(...parsed.diagnostics);
     for (const context of parsed.contexts) {
       const refId = 'refId' in context.sourceLayer ? context.sourceLayer.refId : undefined;
       const precompCompositionId = refId != null ? compositionIdByAssetId.get(String(refId)) : undefined;
       let parentLayerId = context.parentLayerId;
+      const helperIds: string[] = [];
 
       // Private null layers retain ancestor transforms independently of visible
       // content lifetimes and preserve source-order multiplication for duplicate indices.
@@ -119,7 +140,11 @@ export function assembleLottieIRScene(
           transform,
           ...(parentLayerId != null && { parentId: parentLayerId }),
         });
+        helperIds.push(id);
         parentLayerId = id;
+      }
+      if (helperIds.length > 0) {
+        helperIdsByChildLayerId.set(context.layerId, helperIds);
       }
       const converted = convertLottieLayer({
         layer: context.sourceLayer,
@@ -138,10 +163,25 @@ export function assembleLottieIRScene(
       convertedLayers.push(converted.layer);
     }
 
+    if (sourceMeta.irCompositionId != null) {
+      compositionBindings[sourceMeta.irCompositionId] = buildCompositionSourceBinding({
+        sourceKind: sourceMeta.sourceKind,
+        sourceAssetId: sourceMeta.sourceAssetId,
+        sourceName: sourceMeta.sourceName,
+        contexts: parsed.contexts,
+        unmappedLayers: parsed.unmappedLayers,
+        helperIdsByChildLayerId,
+      });
+    }
+
     return convertedLayers;
   };
 
-  const rootLayers = convertCompositionLayers(layers, ip, op);
+  const rootLayers = convertCompositionLayers(layers, ip, op, {
+    sourceKind: 'root',
+    sourceName: name,
+    irCompositionId: rootCompositionId,
+  });
   const compositions: IRComposition[] = [
     buildIRCompositionFromIRLayers(rootLayers, {
       id: rootCompositionId,
@@ -156,25 +196,27 @@ export function assembleLottieIRScene(
 
   for (const asset of precompAssets) {
     const assetLayers = asset.layers;
-    const compositionId = compositionIdByAssetId.get(String(asset.id));
+    const sourceAssetId = String(asset.id);
+    const compositionId = compositionIdByAssetId.get(sourceAssetId);
 
     if (compositionId == null) {
       continue;
     }
     const inPoint = 0;
     const outPoint = resolvePrecompOutPoint(assetLayers, ip, op);
-    const referencedDimensions = referencedDimensionsByAssetId.get(String(asset.id));
+    const referencedDimensions = referencedDimensionsByAssetId.get(sourceAssetId);
     const compositionWidth = resolvePositiveDimension(asset.w, referencedDimensions?.width ?? width);
     const compositionHeight = resolvePositiveDimension(asset.h, referencedDimensions?.height ?? height);
-    const childLayers = convertCompositionLayers(
-      assetLayers,
-      inPoint,
-      outPoint,
-    );
+    const childLayers = convertCompositionLayers(assetLayers, inPoint, outPoint, {
+      sourceKind: 'precomp',
+      sourceAssetId,
+      sourceName: typeof asset.nm === 'string' ? asset.nm : undefined,
+      irCompositionId: compositionId,
+    });
 
     compositions.push(buildIRCompositionFromIRLayers(childLayers, {
       id: compositionId,
-      name: String(asset.id),
+      name: sourceAssetId,
       width: compositionWidth,
       height: compositionHeight,
       frameRate,
@@ -183,22 +225,37 @@ export function assembleLottieIRScene(
     }));
   }
 
+  const referencedImageAssets = collectReferencedImageAssets(layers, precompAssets, assetById);
+  const convertedImageAssets = convertLottieImageAssets(referencedImageAssets, options?.resolveResourceUrl);
+  const convertedImageAssetIdSet = new Set(convertedImageAssets.map(asset => asset.id));
+  const mappedLottieAssetIds = collectMappedLottieAssetIds(convertedImageAssetIdSet, precompAssets);
+  const sourceDocument = extractLottieDocumentPreservedData(json, mappedLottieAssetIds);
+  const preservedData: LottieToIRPreservedData = {
+    version: LOTTIE_PRESERVED_DATA_VERSION,
+    ...(sourceDocument != null && { sourceDocument }),
+    assetBindings: buildLottieAssetBindings(
+      referencedImageAssets,
+      convertedImageAssetIdSet,
+      fontRegistry.assetIdByFontName,
+      fonts,
+    ),
+    compositionBindings,
+  };
+
   const scene: LottieToIRResult['scene'] = {
     format: 'animation-ir',
     schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId: rootCompositionId,
     compositions,
     assets: [
-      ...convertLottieImageAssets(
-        collectReferencedImageAssets(layers, precompAssets, assetById),
-        options?.resolveResourceUrl,
-      ),
+      ...convertedImageAssets,
       ...fontRegistry.assets,
     ],
   };
 
   return {
     scene,
+    preservedData,
     diagnostics,
   };
 }

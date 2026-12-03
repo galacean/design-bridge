@@ -1,4 +1,4 @@
-import type { LottieVisualLayer } from '../common/conversion-types';
+import type { LottieVisualLayer } from '../../conversion';
 
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

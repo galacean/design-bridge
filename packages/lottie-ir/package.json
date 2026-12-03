@@ -55,6 +55,7 @@
   "homepage": "https://github.com/galacean/design-bridge/tree/main/packages/lottie-ir#readme",
   "keywords": [
     "lottie",
+    "lottie-ir",
     "animation",
     "animation-ir",
     "converter"

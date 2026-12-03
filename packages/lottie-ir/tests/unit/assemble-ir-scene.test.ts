@@ -5,7 +5,7 @@ import { getIRSceneEntryComposition, resolveIRResourceUrl } from '@galacean/anim
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
 import { convertLottieToIR } from '@galacean/lottie-ir';
 import type { LottieJSON } from '@galacean/lottie-ir';
-import { assembleLottieIRScene } from '../../src/assemble-ir-scene';
+import { assembleLottieIRScene } from '../../src/lottie2ir/assemble';
 import { convertLottieToGE } from '../helpers/convert-lottie-to-ge';
 
 function assembleTestLottie(

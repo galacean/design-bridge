@@ -91,7 +91,12 @@ Invalid JSON, ZIP parsing, conversion, or IR validation failures throw `LottieCo
 - `input`: a Lottie JSON object or serialized JSON string.
 - `options.resourceBaseUrl`: absolute base URL for relative image and font paths.
 - `options.zipResources`: ZIP resource directory and Data URL map returned by `extractLottieFromZip`.
-- Returns `{ scene: IRScene; diagnostics: ConversionDiagnostic[] }` after validating the IR scene.
+- Returns `{ scene: IRScene; preservedData: LottieToIRPreservedData; diagnostics: ConversionDiagnostic[] }` after validating the IR scene.
+
+### `updateLottieToIRPreservedData(baselineScene, updatedScene, preservedData, options?)`
+
+Reconciles `LottieToIRPreservedData` against an edited `IRScene` and invalidates retained Lottie fields whose
+corresponding normalized IR fields changed.
 
 ### `extractLottieFromZip(zipData)`
 
@@ -106,12 +111,13 @@ pipeline, and IR validation failures.
 
 ```text
 src/
-├── convert-lottie-to-ir.ts            # Public conversion flow and IR boundary validation
-├── assemble-ir-scene.ts               # IRScene and Composition assembly
-├── extract-lottie-from-zip.ts         # Lottie JSON and resource extraction from ZIP input
-├── parser/                             # Input, layer stack, and property parsing
-├── converter/                          # Layer, asset, mask, shape, text, and transform conversion
-├── common/                             # Types, error model, and identifier generation
+├── lottie2ir/                          # Lottie input parsing, conversion, and IRScene assembly
+├── preserved-data.ts                   # LottieToIRPreservedData schema and validation
+├── layer-preserved-data.ts             # Layer-level preserved-data invalidation rules
+├── update-preserved-data.ts            # Preserved-data reconciliation after IR edits
+├── extract-lottie-from-zip.ts          # Lottie JSON and resource extraction from ZIP input
+├── conversion.ts                       # Public conversion types
+├── common/                             # Error model, blend/color mapping, and identifier helpers
 └── index.ts                            # Stable public entry
 ```
 

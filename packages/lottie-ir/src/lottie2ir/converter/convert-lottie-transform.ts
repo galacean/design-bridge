@@ -2,7 +2,7 @@ import type {
   IRAnimatedProperty, IRBezierHandle, IRKeyframe, IRPropertyValue, IRRotation,
   IRSpatialTangent, IRStaticProperty, IRTransform, IRVec3,
 } from '@galacean/animation-ir';
-import type { LottieVisualLayer } from '../common/conversion-types';
+import type { LottieVisualLayer } from '../../conversion';
 import {
   asRecord,
   isFiniteNumber,

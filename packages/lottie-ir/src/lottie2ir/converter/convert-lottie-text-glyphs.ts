@@ -1,7 +1,7 @@
 import { IRPaintType, IRShapePrimitiveType } from '@galacean/animation-ir';
 import type { IRBezierPath, IRColor, IRShape } from '@galacean/animation-ir';
 import type { Shape, Text } from '@lottie-animation-community/lottie-types';
-import type { LottieFont, LottieShapeElement, LottieVisualLayer } from '../common/conversion-types';
+import type { LottieFont, LottieShapeElement, LottieVisualLayer } from '../../conversion';
 import { parseLottieTextDocument } from '../parser/parse-lottie-text-document';
 import { toFiniteNumber } from '../parser/parse-lottie-property';
 import { convertLottieShapes } from './convert-lottie-shapes';

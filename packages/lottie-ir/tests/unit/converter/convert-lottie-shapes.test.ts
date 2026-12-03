@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { IRLineCap, IRLineJoin, IRShapePrimitiveType } from '@galacean/animation-ir';
 import type { IRSolidPaint } from '@galacean/animation-ir';
-import type { LottieShapeElement } from '../../../src/common/conversion-types';
-import { convertLottieShapes } from '../../../src/converter/convert-lottie-shapes';
+import type { LottieShapeElement } from '../../../src/conversion';
+import { convertLottieShapes } from '../../../src/lottie2ir/converter/convert-lottie-shapes';
 import {
   expectShapePrimitive, expectStaticValue, minimalTransform, solidFill, solidStroke,
 } from '../../helpers/shape-test-helpers';

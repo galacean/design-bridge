@@ -1,5 +1,5 @@
-import type { LottieJSON } from '../common/conversion-types';
-import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from '../common/converter-error';
+import type { LottieJSON } from '../../conversion';
+import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from '../../common/converter-error';
 
 interface CompositionTimingInfo {
   frameRate: number;

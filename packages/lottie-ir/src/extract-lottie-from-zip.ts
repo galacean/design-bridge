@@ -1,5 +1,5 @@
 import JSZip, { type JSZipObject } from '@progress/jszip-esm';
-import type { LottieZipResources } from './common/conversion-types';
+import type { LottieZipResources } from './conversion';
 import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from './common/converter-error';
 
 /**

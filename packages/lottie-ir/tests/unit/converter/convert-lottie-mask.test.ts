@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IRMaskMode } from '@galacean/animation-ir';
-import { convertLottieMasks } from '../../../src/converter/convert-lottie-mask';
+import { convertLottieMasks } from '../../../src/lottie2ir/converter/convert-lottie-mask';
 
 describe('convertLottieMasks', () => {
   it('parses rectangular mask', () => {

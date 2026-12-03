@@ -3,20 +3,27 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type {
   LottieAsset, LottieFont, LottieImageAsset, LottieLayer,
   LottiePrecompAsset, LottieVisualLayer,
-} from '../common/conversion-types';
-import { createLottieDiagnostic } from '../common/conversion-diagnostic';
-import { createId } from '../common/id';
+} from '../../conversion';
+import { createLottieDiagnostic } from '../../common/conversion-diagnostic';
+import { createId } from '../../common/id';
 import { normalizeSeparatedPosition, toFiniteNumber } from './parse-lottie-property';
 import { parseLottieTextDocument } from './parse-lottie-text-document';
 
 /** Source layer with the IR identity and graph references resolved for conversion. */
-interface ParsedLottieLayerContext {
+export interface ParsedLottieLayerContext {
+  rawSourceLayer: LottieVisualLayer;
   sourceLayer: LottieVisualLayer;
+  sourceStackIndex: number;
   asset?: LottieImageAsset | LottiePrecompAsset;
   layerId: string;
   parentLayerId?: string;
   parentTransformLayers?: LottieVisualLayer[];
   matte?: IRLayerMatte;
+}
+
+export interface UnmappedLottieLayerSlot {
+  sourceStackIndex: number;
+  rawLayer: Record<string, unknown>;
 }
 
 interface ParseLottieLayerStackOptions {
@@ -29,6 +36,7 @@ interface ParseLottieLayerStackOptions {
 
 interface ParseLottieLayerStackResult {
   contexts: ParsedLottieLayerContext[];
+  unmappedLayers: UnmappedLottieLayerSlot[];
   diagnostics: ConversionDiagnostic[];
 }
 
@@ -116,6 +124,7 @@ export function parseLottieLayerStack({
   outPoint,
 }: ParseLottieLayerStackOptions): ParseLottieLayerStackResult {
   const contexts: ParsedLottieLayerContext[] = [];
+  const unmappedLayers: UnmappedLottieLayerSlot[] = [];
   const contextByLayerIndex = new Map<number, ParsedLottieLayerContext>();
   const diagnostics: ConversionDiagnostic[] = [];
   const appendParsedLayer = (context: Omit<ParsedLottieLayerContext, 'layerId'>): void => {
@@ -138,6 +147,7 @@ export function parseLottieLayerStack({
     const asset = refId != null ? assetById.get(String(refId)) : undefined;
 
     if (!isSupportedVisualLayer(layer)) {
+      unmappedLayers.push({ sourceStackIndex: layerIndex, rawLayer: layerRecord });
       diagnostics.push(createLottieDiagnostic({
         code: 'unsupported-layer-type',
         message: `Layer '${layer['nm']}' has an unsupported type (${String(layer['ty'])}).`,
@@ -167,10 +177,13 @@ export function parseLottieLayerStack({
       if (precompAsset != null) {
         recordInvalidStretchRatio(layer, diagnostics);
         appendParsedLayer({
+          rawSourceLayer: layer,
           sourceLayer: layerForTransform,
+          sourceStackIndex: layerIndex,
           asset: precompAsset,
         });
       } else {
+        unmappedLayers.push({ sourceStackIndex: layerIndex, rawLayer: layerRecord });
         diagnostics.push(createLottieDiagnostic({
           code: 'unsupported-layer-type',
           message:
@@ -183,10 +196,13 @@ export function parseLottieLayerStack({
     } else if (layer.ty === 2) {
       if (imageAsset != null) {
         appendParsedLayer({
+          rawSourceLayer: layer,
           sourceLayer: layerForTransform,
+          sourceStackIndex: layerIndex,
           asset: imageAsset,
         });
       } else {
+        unmappedLayers.push({ sourceStackIndex: layerIndex, rawLayer: layerRecord });
         diagnostics.push(createLottieDiagnostic({
           code: 'missing-image-asset',
           message:
@@ -211,9 +227,12 @@ export function parseLottieLayerStack({
           }));
         }
         appendParsedLayer({
+          rawSourceLayer: layer,
           sourceLayer: layerForTransform,
+          sourceStackIndex: layerIndex,
         });
       } else {
+        unmappedLayers.push({ sourceStackIndex: layerIndex, rawLayer: layerRecord });
         diagnostics.push(createLottieDiagnostic({
           code: 'missing-text-data',
           message: `Text layer '${layer['nm']}' has no text data`,
@@ -222,7 +241,9 @@ export function parseLottieLayerStack({
       }
     } else {
       appendParsedLayer({
+        rawSourceLayer: layer,
         sourceLayer: layerForTransform,
+        sourceStackIndex: layerIndex,
       });
     }
   }
@@ -290,5 +311,5 @@ export function parseLottieLayerStack({
 
   resolveLayerMattes(layers, contextByLayerIndex, diagnostics);
 
-  return { contexts, diagnostics };
+  return { contexts, unmappedLayers, diagnostics };
 }

@@ -4,6 +4,7 @@ import type {
   Animation, Layer, Asset, Text, AnimatedProperty,
   Shape,
 } from '@lottie-animation-community/lottie-types';
+import type { LottieToIRPreservedData } from './preserved-data';
 
 /** Parsed Lottie animation accepted by convertLottieToIR; serialized JSON strings are accepted separately. */
 export type LottieJSON = Animation;
@@ -34,9 +35,11 @@ export interface LottieToIROptions {
   zipResources?: LottieZipResources;
 }
 
-/** Conversion output and non-fatal diagnostics. */
+/** Conversion output, paired Lottie sidecar, and non-fatal diagnostics. */
 export interface LottieToIRResult {
   scene: IRScene;
+  /** Keep paired with `scene` to restore Lottie-only data during round-trip export. */
+  preservedData: LottieToIRPreservedData;
   /** Reported normalization and fidelity limits; an empty list does not guarantee lossless conversion. */
   diagnostics: ConversionDiagnostic[];
 }

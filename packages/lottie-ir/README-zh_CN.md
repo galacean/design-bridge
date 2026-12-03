@@ -90,7 +90,11 @@ JSON、ZIP 解析、转换或 IR 校验失败时会抛出 `LottieConverterError`
 - `input`：Lottie JSON 对象或序列化 JSON 字符串。
 - `options.resourceBaseUrl`：用于解析相对图片和字体路径的绝对基础 URL。
 - `options.zipResources`：`extractLottieFromZip` 返回的 ZIP 资源目录和 Data URL 映射。
-- 返回 `{ scene: IRScene; diagnostics: ConversionDiagnostic[] }`，并在返回前校验 IR。
+- 返回 `{ scene: IRScene; preservedData: LottieToIRPreservedData; diagnostics: ConversionDiagnostic[] }`，并在返回前校验 IR。
+
+### `updateLottieToIRPreservedData(baselineScene, updatedScene, preservedData, options?)`
+
+根据编辑前后的 `IRScene` 协调更新 `LottieToIRPreservedData`，对已修改的规范化 IR 字段清理冲突的源保真数据。
 
 ### `extractLottieFromZip(zipData)`
 
@@ -105,12 +109,13 @@ JSON、ZIP 解析、转换或 IR 校验失败时会抛出 `LottieConverterError`
 
 ```text
 src/
-├── convert-lottie-to-ir.ts            # 公开转换流程与 IR 边界校验
-├── assemble-ir-scene.ts               # 组装 IRScene 与 Composition
-├── extract-lottie-from-zip.ts         # 提取 ZIP 中的 Lottie 输入与资源
-├── parser/                             # 输入、图层栈和属性解析
-├── converter/                          # Layer、资源、Mask、Shape、Text 和 Transform 转换
-├── common/                             # 类型、错误模型和标识生成
+├── lottie2ir/                          # Lottie 输入解析、语义转换与 IRScene 组装
+├── preserved-data.ts                   # LottieToIRPreservedData 结构定义与校验
+├── layer-preserved-data.ts             # 图层级保真数据失效规则
+├── update-preserved-data.ts            # IR 编辑后的保真数据协调更新
+├── extract-lottie-from-zip.ts          # 提取 ZIP 中的 Lottie 输入与资源
+├── conversion.ts                       # 公开转换类型定义
+├── common/                             # 错误模型、混合模式/颜色映射与标识工具
 └── index.ts                            # 稳定公开入口
 ```
 

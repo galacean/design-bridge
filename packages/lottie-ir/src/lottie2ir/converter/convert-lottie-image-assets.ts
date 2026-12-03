@@ -1,7 +1,7 @@
 import type { IRImageAsset } from '@galacean/animation-ir';
 import { createIRResourceSource, resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import { isIRId } from '@galacean/animation-ir/validator';
-import type { LottieImageAsset } from '../common/conversion-types';
+import type { LottieImageAsset } from '../../conversion';
 
 function resolveLottieAssetPath(asset: LottieImageAsset): string {
   const basePath = asset.u ?? '';

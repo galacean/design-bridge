@@ -1,4 +1,4 @@
-import type { LottieLayer } from '../common/conversion-types';
+import type { LottieLayer } from '../../conversion';
 import { asRecord } from './parse-lottie-property';
 
 /** Returns the first Text Document keyframe used for static text conversion. */

@@ -1,4 +1,4 @@
-import type { LottieGradientData, LottieShapeElement } from '../common/conversion-types';
+import type { LottieGradientData, LottieShapeElement } from '../../conversion';
 import type { Shape } from '@lottie-animation-community/lottie-types';
 import type {
   IRColor, IRBezierPath, IRGradientColorStop, IRShape, IRShapePaint,
