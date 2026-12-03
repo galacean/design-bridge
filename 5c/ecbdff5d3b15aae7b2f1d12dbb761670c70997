@@ -1,0 +1,40 @@
+packages/ge-ir/src/ge2ir/parser/animation.ts
+  h_46fe096e0c556c 28,35-41,92,96-103,141-147,179-181,186-188,193-195,200-202,389-459,461,467
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  h_46fe096e0c556c 22-24,93-107,133,165-188
+packages/dsl-ir/src/dsl2ir/recombine/update-layer.ts
+  h_46fe096e0c556c 479-480
+packages/ge-ir/src/ge2ir/post-process.ts
+  h_46fe096e0c556c 367-384
+  h_46fe096e0c556c 338-350
+packages/ge-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 177-193
+  h_46fe096e0c556c 315-320
+packages/ge-ir/src/ge2ir/parser/parse-item-layer.ts
+  h_46fe096e0c556c 138-150,159-161,163,270,306-311,313-334,355-376
+  h_46fe096e0c556c 162,188,290-305
+packages/ge-ir/tests/ge2ir/round-trip.test.ts
+  h_46fe096e0c556c 462-465,469-509
+  h_46fe096e0c556c 901,903,958,960,1026-1027
+packages/ge-ir/src/ge2ir/parser/component.ts
+  h_46fe096e0c556c 2-4,28-30,114-120,150,160-169,192,199-265
+packages/ge-ir/src/ir2ge/converter/transform.ts
+  h_46fe096e0c556c 43-55
+packages/ge-ir/src/layer-preserved-data.ts
+  h_46fe096e0c556c 28
+packages/ge-ir/src/preserved-data.ts
+  h_46fe096e0c556c 42,307-312
+packages/ge-ir/tests/animation-regressions.test.ts
+  h_46fe096e0c556c 181-182,184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5cecbdff5d3b15aae7b2f1d12dbb761670c70997",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
