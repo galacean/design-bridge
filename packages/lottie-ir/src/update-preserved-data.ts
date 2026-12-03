@@ -293,12 +293,20 @@ function reconcileLayerBoundsPreservedData(
       baselineLayer.localBounds.height !== updatedLayer.localBounds.height;
 
     if (sizeChanged) {
+      if (layerData?.extraFields != null && ('w' in layerData.extraFields || 'h' in layerData.extraFields)) {
+        delete layerData.extraFields['w'];
+        delete layerData.extraFields['h'];
+        if (Object.keys(layerData.extraFields).length === 0) {
+          delete layerData.extraFields;
+        }
+        options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'extraFields.dimensions' });
+      }
       if (layerData?.sourceRefId !== undefined) {
         delete layerData.sourceRefId;
         options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'sourceRefId' });
-        if (binding != null && Object.keys(layerData).length === 0) {
-          delete binding.layerDataById[baselineLayer.id];
-        }
+      }
+      if (binding != null && layerData != null && Object.keys(layerData).length === 0) {
+        delete binding.layerDataById[baselineLayer.id];
       }
       const assetId = updatedLayer.content.assetId;
       const imageBinding = preservedData.assetBindings[assetId];

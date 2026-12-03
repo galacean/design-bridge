@@ -28,8 +28,9 @@ requirements. For repository setup, see the [development guide](./docs/developin
 
 ## Usage
 
-Choose packages for the conversion stages your application needs. Lottie can be imported with `@galacean/lottie-ir`
-and converted to Galacean Effects with `@galacean/ge-ir`; editable workflows combine `@galacean/dsl-ir` with the same IR.
+Choose packages for the conversion stages your application needs. Lottie and Galacean Effects can be converted
+bidirectionally through `@galacean/lottie-ir` and `@galacean/ge-ir`; editable workflows combine `@galacean/dsl-ir`
+with the same IR.
 Follow the package READMEs below for supported inputs, public APIs, examples, and preservation requirements.
 
 ## Packages
@@ -41,7 +42,7 @@ Follow the package READMEs below for supported inputs, public APIs, examples, an
 | [`@galacean/figma2ge`](./packages/figma2ge/README.md) | Figma `.fig`/Kiwi data to Galacean Effects JSONScene conversion | [README](./packages/figma2ge/README.md) |
 | [`@galacean/ge-ir`](./packages/ge-ir/README.md) | Galacean Effects JSONScene and Animation IR conversion | [README](./packages/ge-ir/README.md) |
 | [`@galacean/html2figma`](./packages/html2figma/README.md) | HTML/CSS extraction to Figma Scene, clipboard data, and `.fig` files | [README](./packages/html2figma/README.md) |
-| [`@galacean/lottie-ir`](./packages/lottie-ir/README.md) | Lottie JSON and ZIP import into Animation IR | [README](./packages/lottie-ir/README.md) |
+| [`@galacean/lottie-ir`](./packages/lottie-ir/README.md) | Bidirectional Lottie (JSON/ZIP) and Animation IR conversion | [README](./packages/lottie-ir/README.md) |
 | [`@galacean/shader2ge`](./packages/shader2ge/README.md) | GLSL fragment shader conversion to Galacean Effects JSONScene | [README](./packages/shader2ge/README.md) |
 | [`@galacean/svg2ir`](./packages/svg2ir/README.md) | SVG import into Animation IR, GE scenes, and static image/text layers | [README](./packages/svg2ir/README.md) |
 

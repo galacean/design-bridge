@@ -48,3 +48,57 @@ export function createLottieDiagnostic(options: CreateLottieDiagnosticOptions): 
     message: options.message,
   };
 }
+
+export type IRToLottieDiagnosticCode =
+  | 'unsupported-layer-type'
+  | 'unsupported-layer-as-parent-null'
+  | 'unsupported-mask'
+  | 'unsupported-matte'
+  | 'precomp-clip-forced'
+  | 'end-behavior-approximated'
+  | 'solid-alpha-normalized'
+  | 'discontinuous-keyframe-approximated';
+
+interface CreateIRToLottieDiagnosticOptions {
+  code: IRToLottieDiagnosticCode;
+  path: string;
+  message: string;
+  sourceId?: string;
+  feature?: string;
+}
+
+function resolveExportDiagnosticMeta(code: IRToLottieDiagnosticCode): {
+  severity: ConversionDiagnostic['severity'];
+  action: ConversionDiagnostic['action'];
+} {
+  switch (code) {
+    case 'solid-alpha-normalized':
+      return { severity: 'info', action: 'normalized' };
+    case 'precomp-clip-forced':
+    case 'end-behavior-approximated':
+    case 'discontinuous-keyframe-approximated':
+      return { severity: 'info', action: 'approximated' };
+    case 'unsupported-layer-as-parent-null':
+      return { severity: 'warning', action: 'approximated' };
+    case 'unsupported-mask':
+    case 'unsupported-matte':
+      return { severity: 'warning', action: 'dropped' };
+    case 'unsupported-layer-type':
+      return { severity: 'warning', action: 'unsupported' };
+  }
+}
+
+/** Creates a structured export diagnostic for normalized, approximated, or unsupported IR features. */
+export function createIRToLottieDiagnostic(options: CreateIRToLottieDiagnosticOptions): ConversionDiagnostic {
+  const { severity, action } = resolveExportDiagnosticMeta(options.code);
+
+  return {
+    code: `IR_TO_LOTTIE_${options.code.replaceAll('-', '_').toUpperCase()}`,
+    severity,
+    action,
+    path: options.path,
+    ...(options.sourceId != null && { sourceId: options.sourceId }),
+    feature: options.feature ?? options.code,
+    message: options.message,
+  };
+}

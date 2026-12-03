@@ -1,7 +1,7 @@
 {
   "name": "@galacean/lottie-ir",
   "version": "1.0.0",
-  "description": "Lottie to Animation IR converter",
+  "description": "Bidirectional Lottie and Animation IR converter",
   "module": "./dist/index.mjs",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -22,3 +22,14 @@ export function parseHexColorToIR(hexValue: unknown): IRColor | undefined {
 
   return [r, g, b, 1];
 }
+
+function toHexByte(channel: number): string {
+  const clamped = Math.min(255, Math.max(0, Math.round(channel * 255)));
+
+  return clamped.toString(16).padStart(2, '0');
+}
+
+/** Formats normalized RGB channels of an `IRColor` as a `#rrggbb` Lottie solid color string. */
+export function formatIRColorToHex(color: IRColor): string {
+  return `#${toHexByte(color[0])}${toHexByte(color[1])}${toHexByte(color[2])}`;
+}

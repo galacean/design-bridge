@@ -43,3 +43,17 @@ export interface LottieToIRResult {
   /** Reported normalization and fidelity limits; an empty list does not guarantee lossless conversion. */
   diagnostics: ConversionDiagnostic[];
 }
+
+/** Export settings for lowering an Animation IR Scene to Lottie JSON. */
+export interface IRToLottieOptions {
+  /** Paired Lottie data; reconcile it with `updateLottieToIRPreservedData` after editing the imported IR. */
+  preservedData?: LottieToIRPreservedData;
+}
+
+/** Result of lowering a normalized Animation IR Scene to a Lottie JSON object. */
+export interface IRToLottieResult {
+  animation: LottieJSON;
+  /** Composition ID -> (IR Layer ID -> exported Lottie `ind`). */
+  layerIndicesByIRId: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  diagnostics: ConversionDiagnostic[];
+}

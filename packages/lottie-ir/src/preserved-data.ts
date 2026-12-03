@@ -64,7 +64,7 @@ export interface LottieTransformPreservedData {
   skewAxis?: Record<string, unknown>;
 }
 
-/** Lottie Layer payloads that normalized Animation IR or Phase 1 export does not represent losslessly. */
+/** Lottie Layer payloads that normalized Animation IR or normalized Lottie export does not represent losslessly. */
 export interface LottieLayerPreservedData {
   sourceInd?: number;
   sourceLayerType?: number;

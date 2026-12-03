@@ -2,13 +2,14 @@
 
 English | [简体中文](./README-zh_CN.md)
 
-Lottie to Animation IR converter.
+Bidirectional Lottie and Animation IR converter.
 
 ## Contents
 
 - [Install](#install)
 - [Usage](#usage)
-- [Input capabilities](#input-capabilities)
+- [Input capabilities (`lottie2ir`)](#input-capabilities-lottie2ir)
+- [Export capabilities (`ir2lottie`)](#export-capabilities-ir2lottie)
 - [API](#api)
 - [Project structure](#project-structure)
 - [License](#license)
@@ -23,34 +24,50 @@ pnpm add @galacean/lottie-ir
 
 ## Usage
 
-### Convert JSON
+### Convert Lottie JSON or ZIP to Animation IR
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie-ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const result = convertLottieToIR(lottieJSON, {
   resourceBaseUrl: 'https://cdn.example.com/animations/data.json',
 });
 
 console.info(result.scene.format); // animation-ir
-```
-
-`convertLottieToIR` accepts either a Lottie JSON object or a serialized JSON string. Relative image and font paths are
-resolved against the absolute `resourceBaseUrl`.
-
-### Extract ZIP input
-
-```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
-const result = convertLottieToIR(extracted.json, { zipResources: extracted });
+const zipResult = convertLottieToIR(extracted.json, { zipResources: extracted });
 ```
 
-## Input capabilities
+### Convert Animation IR (for example from GE) to Lottie
 
-This matrix describes Lottie import into Animation IR. Supported means the listed subset is converted; partial means
-some values are approximated or omitted. GE export through `@galacean/ge-ir` has additional limits.
+```ts
+import { convertGEToIR } from '@galacean/ge-ir';
+import { convertIRToLottie } from '@galacean/lottie-ir';
+
+const imported = convertGEToIR(geScene, { frameRate: 30 });
+const exported = convertIRToLottie(imported.scene);
+
+console.info(exported.animation.fr); // 30
+```
+
+### Same-source Lottie round-trip with preserved data
+
+```ts
+import {
+  convertIRToLottie,
+  convertLottieToIR,
+  updateLottieToIRPreservedData,
+} from '@galacean/lottie-ir';
+
+const imported = convertLottieToIR(sourceLottie);
+const editedScene = structuredClone(imported.scene);
+// ...edit editedScene...
+const preservedData = updateLottieToIRPreservedData(imported.scene, editedScene, imported.preservedData);
+const roundTrip = convertIRToLottie(editedScene, { preservedData });
+```
+
+## Input capabilities (`lottie2ir`)
 
 | Capability | Status | Behavior |
 | --- | --- | --- |
@@ -67,22 +84,18 @@ some values are approximated or omitted. GE export through `@galacean/ge-ir` has
 | Track mattes | Partial | Alpha/luminance and inversion enter IR; GE export cannot lower luminance mattes. |
 | Text | Partial | First Text Document only. Static filled point-text glyphs become vector shapes; font-based text may use estimated bounds and fallback fonts. |
 | Resource loading | Partial | Resolves URLs or ZIP data; conversion does not fetch external images or fonts. |
-| Expressions, effects, 3D | Unsupported | No expression evaluator, general effect pipeline, or 3D scene conversion. |
+| Expressions, effects, 3D | Partial | Retained in `LottieToIRPreservedData` for same-source round-trips; not evaluated in IR. |
 
-Inspect `result.diagnostics`: examples include `LOTTIE_UNSUPPORTED_LAYER_TYPE`, `LOTTIE_UNSUPPORTED_SHAPE_FEATURE`,
-`LOTTIE_UNSUPPORTED_MASK`, `LOTTIE_ANIMATED_ANCHOR_FALLBACK`, and `LOTTIE_ANIMATED_GRADIENT_FALLBACK`.
-Masks retain source order in `layer.masks[]`. A stack containing animated, open, non-opaque, or unsupported entries
-is dropped as a whole with `LOTTIE_UNSUPPORTED_MASK`. GE export has separate limits on Add unions.
-Embedded `chars` preserve glyph contours, advance widths, tracking, alignment, and line spacing as IR Shape layers.
-These layers retain their transforms and parenting but are no longer editable text. Missing glyphs, paragraph boxes,
-strokes, animated glyphs, and unsupported outline operators fall back to font-based text with
-`LOTTIE_UNSUPPORTED_TEXT_GLYPHS`.
-Duplicate layer indices produce `LOTTIE_DUPLICATE_LAYER_INDEX`; parent references retain lottie-web's source-order
-transform multiplication through private null layers, without changing the visible parents.
-Children active outside an ancestor's visibility interval also use independent transform nodes, so the ancestor's
-animation continues to affect them while its own content keeps its authored display interval.
-Text animation and unrecognized fields do not all have dedicated diagnostics; an empty array does not prove fidelity.
-Invalid JSON, ZIP parsing, conversion, or IR validation failures throw `LottieConverterError`.
+## Export capabilities (`ir2lottie`)
+
+| Capability | Status | Behavior |
+| --- | --- | --- |
+| Compositions and precomps | Supported | Entry composition maps to root `Animation`; reachable child compositions become `Asset.Precomposition` entries with `st`/`sr` timing. |
+| Null, solid, image layers | Supported | Parenting (`ind`/`parent`), blend modes (`0..16`), visibility, and URL or embedded Data URL image assets. |
+| 2D & 3D transform animation | Supported | Static and keyframed `position` (temporal and spatial Bézier tangents, `hold`, discontinuous `endValue`), `scale`, `opacity`, 2D `r`, and 3D `rx`/`ry`/`rz` (`ddd: 1`). |
+| Frame sequences & sprite sheets | Supported | Multi-layer image sequences export as timed image layers; `IRImageContent.sourceRect` and `spriteSheet` lower synchronously to viewport-clipped precompositions with stepped `Hold` position keyframes. |
+| Same-source preserved data | Supported | Unedited Lottie expressions, separated axes, shapes, text, masks, mattes, effects, and metadata are restored via `options.preservedData`. |
+| Pure-IR shapes, text, masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
 
 ## API
 
@@ -91,12 +104,17 @@ Invalid JSON, ZIP parsing, conversion, or IR validation failures throw `LottieCo
 - `input`: a Lottie JSON object or serialized JSON string.
 - `options.resourceBaseUrl`: absolute base URL for relative image and font paths.
 - `options.zipResources`: ZIP resource directory and Data URL map returned by `extractLottieFromZip`.
-- Returns `{ scene: IRScene; preservedData: LottieToIRPreservedData; diagnostics: ConversionDiagnostic[] }` after validating the IR scene.
+- Returns `{ scene: IRScene; preservedData: LottieToIRPreservedData; diagnostics: ConversionDiagnostic[] }`.
+
+### `convertIRToLottie(irScene, options?)`
+
+- `irScene`: validated `IRScene`.
+- `options.preservedData`: optional `LottieToIRPreservedData` reconciled with `updateLottieToIRPreservedData`.
+- Returns `{ animation: LottieJSON; layerIndicesByIRId; diagnostics: ConversionDiagnostic[] }`.
 
 ### `updateLottieToIRPreservedData(baselineScene, updatedScene, preservedData, options?)`
 
-Reconciles `LottieToIRPreservedData` against an edited `IRScene` and invalidates retained Lottie fields whose
-corresponding normalized IR fields changed.
+Reconciles paired Lottie sidecar data against IR edits without mutating inputs, removing stale fields so IR edits take effect on export.
 
 ### `extractLottieFromZip(zipData)`
 
@@ -104,20 +122,20 @@ Accepts a ZIP `ArrayBuffer` and returns the serialized JSON, resource Data URL m
 
 ### Errors
 
-`LottieConverterError` and `LOTTIE_CONVERTER_ERROR_CODES` are exported from the package root for JSON, ZIP, conversion
-pipeline, and IR validation failures.
+`LottieConverterError` and `LOTTIE_CONVERTER_ERROR_CODES` are exported from the package root for JSON, ZIP, conversion pipeline, and IR validation failures.
 
 ## Project structure
 
 ```text
 src/
-├── lottie2ir/                          # Lottie input parsing, conversion, and IRScene assembly
-├── preserved-data.ts                   # LottieToIRPreservedData schema and validation
-├── layer-preserved-data.ts             # Layer-level preserved-data invalidation rules
-├── update-preserved-data.ts            # Preserved-data reconciliation after IR edits
-├── extract-lottie-from-zip.ts          # Lottie JSON and resource extraction from ZIP input
-├── conversion.ts                       # Public conversion types
-├── common/                             # Error model, blend/color mapping, and identifier helpers
+├── lottie2ir/                          # Lottie -> Animation IR pipeline & preservation
+├── ir2lottie/                          # Animation IR -> Lottie pipeline & sprite-sheet lowering
+├── common/                             # Error model, diagnostics, blend modes, color & JSON helpers
+├── conversion.ts                       # Bidirectional option and result contracts
+├── preserved-data.ts                   # LottieToIRPreservedData schema & scene consistency check
+├── layer-preserved-data.ts             # Field-level invalidation rules
+├── update-preserved-data.ts            # Pure sidecar reconciliation for IR edits
+├── extract-lottie-from-zip.ts          # ZIP input extraction
 └── index.ts                            # Stable public entry
 ```
 

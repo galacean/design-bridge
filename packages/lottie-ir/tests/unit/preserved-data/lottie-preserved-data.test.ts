@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  convertIRToLottie,
   convertLottieToIR,
   updateLottieToIRPreservedData,
   type LottieJSON,
   type LottieToIRPreservedDataChange,
 } from '@galacean/lottie-ir';
+import { validateLottieSchema } from '../../helpers/lottie-schema';
 
 function makeRichSourceLottie(): LottieJSON {
   return {
@@ -132,38 +134,45 @@ function makeRichSourceLottie(): LottieJSON {
   } as unknown as LottieJSON;
 }
 
-describe('LottieToIRPreservedData extraction and reconciliation', () => {
-  it('captures document metadata, unmapped layers, expressions, separated position, and synthetic parent markers', () => {
-    const imported = convertLottieToIR(makeRichSourceLottie());
-    const rootComp = imported.scene.compositions[0];
-    const binding = imported.preservedData.compositionBindings[rootComp.id];
+describe('LottieToIRPreservedData round-trip and reconciliation', () => {
+  it('preserves unmapped layers, expressions, separated position, text, shapes, and elides synthetic parent nulls', () => {
+    const source = makeRichSourceLottie();
+    const imported = convertLottieToIR(source);
 
-    expect(rootComp.layers.length).toBe(4);
-    expect(imported.preservedData.sourceDocument?.v).toBe('5.7.6');
-    expect(imported.preservedData.sourceDocument?.meta).toEqual({ g: 'custom-exporter' });
-    expect(imported.preservedData.sourceDocument?.markers).toEqual([{ cm: 'intro', tm: 0, dr: 15 }]);
-    expect(imported.preservedData.sourceDocument?.unmappedAssets).toHaveLength(1);
-    expect(binding?.unmappedLayers).toHaveLength(1);
+    // Imported IR synthesized a private helper null because child [0,60) outlives parent [10,30).
+    expect(imported.scene.compositions[0].layers.length).toBe(4);
 
-    const headlineLayer = rootComp.layers.find(layer => layer.name === 'headline');
-    const headlineData = headlineLayer == null ? undefined : binding?.layerDataById[headlineLayer.id];
+    const exported = convertIRToLottie(imported.scene, { preservedData: imported.preservedData });
+    const schemaReport = validateLottieSchema(exported.animation);
 
-    expect(headlineData?.transform?.position?.['s']).toBe(true);
-    expect(headlineData?.transform?.opacity?.['x']).toBe('var $bm_rt = 90;');
-    expect(headlineData?.textData).toBeDefined();
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    // Synthetic helper null is elided; original 4 layers (including unmapped camera) are restored in exact order!
+    expect(exported.animation.layers.map(layer => layer.nm)).toEqual([
+      'camera-unmapped',
+      'headline',
+      'trimmed-shape',
+      'short-lived-parent',
+    ]);
+    expect(exported.animation.v).toBe('5.7.6');
+    expect(exported.animation.meta).toEqual({ g: 'custom-exporter' });
+    expect(exported.animation.markers).toEqual([{ cm: 'intro', tm: 0, dr: 15 }]);
+    expect(exported.animation.fonts?.list?.[0]?.fName).toBe('Roboto-Bold');
+    expect(exported.animation.assets?.some(asset => asset.id === 'unused-img')).toBe(true);
 
-    const syntheticEntries = Object.values(binding?.layerDataById ?? {}).filter(
-      data => data.syntheticParentForLayerId != null,
-    );
+    const headline = exported.animation.layers[1] as unknown as Record<string, unknown>;
+    const trimmedShape = exported.animation.layers[2] as unknown as Record<string, unknown>;
 
-    expect(syntheticEntries).toHaveLength(1);
+    expect((headline['ks'] as Record<string, Record<string, unknown>>)['p']['s']).toBe(true);
+    expect((headline['ks'] as Record<string, Record<string, unknown>>)['o']['x']).toBe('var $bm_rt = 90;');
+    expect(trimmedShape['parent']).toBe(4);
   });
 
   it('invalidates only edited fields during updateLottieToIRPreservedData and keeps unrelated preserved fields', () => {
-    const imported = convertLottieToIR(makeRichSourceLottie());
+    const source = makeRichSourceLottie();
+    const imported = convertLottieToIR(source);
     const edited = structuredClone(imported.scene);
     const changes: LottieToIRPreservedDataChange[] = [];
-    const rootCompId = edited.compositions[0].id;
+
     const headlineLayer = edited.compositions[0].layers.find(layer => layer.name === 'headline');
 
     if (headlineLayer == null) {
@@ -182,16 +191,19 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
     );
 
     expect(changes).toContainEqual({
-      compositionId: rootCompId,
+      compositionId: edited.compositions[0].id,
       layerId: headlineLayer.id,
       field: 'transform.position',
     });
 
-    const reconciledHeadline = reconciled.compositionBindings[rootCompId]?.layerDataById[headlineLayer.id];
+    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const headlineOut = exported.animation.layers.find(layer => layer.nm === 'headline') as unknown as Record<string, unknown>;
+    const ks = headlineOut['ks'] as Record<string, Record<string, unknown>>;
 
-    expect(reconciledHeadline?.transform?.position).toBeUndefined();
-    expect(reconciledHeadline?.transform?.opacity?.['x']).toBe('var $bm_rt = 90;');
-    expect(reconciledHeadline?.textData).toBeDefined();
+    // Edited position now uses the new combined IR coordinate, while unedited opacity expression and text stay intact!
+    expect(ks['p']).toEqual({ a: 0, k: [320, 180, 0] });
+    expect(ks['o']['x']).toBe('var $bm_rt = 90;');
+    expect(headlineOut['ty']).toBe(5);
   });
 
   it('rejects incompatible preservedData against mismatched scenes', () => {
@@ -205,10 +217,10 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
       layerDataById: {},
     };
 
-    expect(() => updateLottieToIRPreservedData(imported.scene, imported.scene, tampered)).toThrowError(TypeError);
+    expect(() => convertIRToLottie(imported.scene, { preservedData: tampered })).toThrowError(TypeError);
   });
 
-  it('supports precomposition assets whose id is "root" without colliding with the root animation binding', () => {
+  it('supports precomposition assets whose id is "root" across full Lottie -> IR -> Lottie round-trip', () => {
     const lottieWithRootPrecomp = {
       v: '5.7.6',
       fr: 30,
@@ -269,14 +281,10 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
     } as unknown as LottieJSON;
 
     const imported = convertLottieToIR(lottieWithRootPrecomp);
-    const bindings = Object.values(imported.preservedData.compositionBindings);
+    const exported = convertIRToLottie(imported.scene, { preservedData: imported.preservedData });
 
-    expect(bindings.filter(item => item.sourceKind === 'root')).toHaveLength(1);
-    expect(bindings.find(item => item.sourceKind === 'precomp')).toMatchObject({
-      sourceKind: 'precomp',
-      sourceAssetId: 'root',
-    });
-    expect(() => updateLottieToIRPreservedData(imported.scene, imported.scene, imported.preservedData)).not.toThrow();
+    expect(exported.animation.assets?.some(asset => asset.id === 'root')).toBe(true);
+    expect((exported.animation.layers[0] as unknown as Record<string, unknown>)['refId']).toBe('root');
   });
 
   it('reconciles paragraph text ps/sz and point-text textData when localBounds changes', () => {
@@ -345,7 +353,8 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
       imported.preservedData,
       { onChange: change => changes.push(change) },
     );
-    const textDoc = ((reconciled.compositionBindings[rootCompId]?.layerDataById[textLayer.id]?.textData?.['d'] as
+    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const textDoc = (((exported.animation.layers[0] as unknown as Record<string, Record<string, unknown>>)['t']['d'] as
       Record<string, unknown>)['k'] as Array<Record<string, Record<string, unknown>>>)[0]['s'];
 
     expect(textDoc['ps']).toEqual([25, 20]);
@@ -355,7 +364,6 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
       { compositionId: rootCompId, layerId: textLayer.id, field: 'textData.d.k.s.sz' },
     ]);
 
-    // Point-text localBounds edit invalidates textData cleanly and notifies onChange.
     const pointImported = convertLottieToIR(makeRichSourceLottie());
     const pointEdited = structuredClone(pointImported.scene);
     const pointCompId = pointEdited.compositions[0].id;
@@ -473,8 +481,9 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
       imported.preservedData,
       { onChange: change => changes.push(change) },
     );
-    const keyframes = (reconciled.compositionBindings[rootCompId]?.layerDataById[textLayer.id]?.textData?.['d'] as
-      Record<string, unknown>)['k'] as Array<Record<string, Record<string, unknown>>>;
+    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const keyframes = (((exported.animation.layers[0] as unknown as Record<string, Record<string, unknown>>)['t']['d'] as
+      Record<string, unknown>)['k'] as Array<Record<string, Record<string, unknown>>>);
 
     expect(keyframes[0]['s']['ps']).toEqual([25, 20]);
     expect(keyframes[1]['s']['ps']).toEqual([25, 50]);
@@ -491,23 +500,47 @@ describe('LottieToIRPreservedData extraction and reconciliation', () => {
     const imported = convertLottieToIR(makeRichSourceLottie());
     const edited = structuredClone(imported.scene);
     const rootComp = edited.compositions[0];
-    const existingTopDownIds = rootComp.layers.map(layer => layer.id).toReversed();
 
     rootComp.layers.push({
       id: 'unmapped:0',
-      name: 'new-top-layer',
-      type: 'null',
+      name: 'new-top-solid',
+      type: 'solid',
       time: { inFrame: 0, outFrame: 60 },
       visible: true,
+      localBounds: { x: 0, y: 0, width: 50, height: 50 },
+      content: { color: [1, 0, 0, 1] },
     });
 
     const reconciled = updateLottieToIRPreservedData(imported.scene, edited, imported.preservedData);
-    const order = reconciled.compositionBindings[rootComp.id]?.sourceLayerOrder;
+    const exported = convertIRToLottie(edited, { preservedData: reconciled });
 
-    expect(order).toEqual([
-      { kind: 'unmapped', slotKey: 'unmapped:0' },
-      { kind: 'layer', layerId: 'unmapped:0' },
-      ...existingTopDownIds.map(layerId => ({ kind: 'layer' as const, layerId })),
+    expect(exported.animation.layers.map(layer => layer.nm)).toEqual([
+      'camera-unmapped',
+      'new-top-solid',
+      'headline',
+      'trimmed-shape',
+      'short-lived-parent',
     ]);
+  });
+
+  it('keeps synthetic ancestor helper instead of emitting a dangling parent ind when source parent layer is deleted', () => {
+    const imported = convertLottieToIR(makeRichSourceLottie());
+    const edited = structuredClone(imported.scene);
+    const rootComp = edited.compositions[0];
+
+    rootComp.layers = rootComp.layers.filter(layer => layer.name !== 'short-lived-parent');
+
+    const reconciled = updateLottieToIRPreservedData(imported.scene, edited, imported.preservedData);
+    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const trimmedShape = exported.animation.layers.find(layer => layer.nm === 'trimmed-shape');
+    const helperLayer = exported.animation.layers.find(layer => layer.ind === trimmedShape?.parent);
+
+    expect(trimmedShape?.parent).toBeDefined();
+    expect(helperLayer).toMatchObject({
+      ty: 3,
+      ip: 0,
+      op: 60,
+    });
+    expect(exported.animation.layers.some(layer => layer.nm === 'short-lived-parent')).toBe(false);
   });
 });
