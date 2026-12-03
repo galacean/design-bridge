@@ -3,6 +3,7 @@ import { registerOutputRoutes } from './file-api/lottie2ge-output-routes.js';
 import { registerStorageRoutes } from './file-api/lottie2ge-storage-routes.js';
 import { registerHtml2FigmaConvertRoutes } from './file-api/html2figma-routes.js';
 import { registerDSL2GEInputRoutes } from './file-api/dsl2ge-input-routes.js';
+import { registerGE2LottieInputRoutes } from './file-api/ge2lottie-input-routes.js';
 import { registerGE2IRInputRoutes } from './file-api/ge2ir-input-routes.js';
 import { registerDSLValidatorRoutes } from './file-api/dsl-validator-routes.js';
 import { registerGE2DSLBatchRoutes } from './file-api/ge2dsl-batch-routes.js';
@@ -30,6 +31,7 @@ export function createFileApiPlugin(options = {}) {
       registerHtml2FigmaConvertRoutes(server);
       registerDSL2GEInputRoutes(server, rootDir);
       registerGE2IRInputRoutes(server, rootDir);
+      registerGE2LottieInputRoutes(server, rootDir);
       registerDSLValidatorRoutes(server, rootDir);
       registerGE2DSLBatchRoutes(server, rootDir);
     },

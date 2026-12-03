@@ -45,7 +45,7 @@ export default function FrameComparePanel() {
         }
       }}
     >
-      <WorkbenchHeader title="Lottie 帧对比" description="加载动画，逐帧比较原始渲染、GE 转换与差异热力图。" />
+      <WorkbenchHeader title="Lottie → GE 帧对比" description="加载动画，逐帧比较原始渲染、GE 转换与差异热力图。" />
       <div className="ui-workspace">
         {/* Sidebar */}
         <aside className="ui-soft-panel ui-file-sidebar">

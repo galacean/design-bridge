@@ -1,0 +1,103 @@
+{
+  "pipeline": "Lottie → IR → GE",
+  "sourceRevision": "4d5c21d649278ceabce0a1a93c803c5d5566302d",
+  "spaceId": "S_BeUHb0",
+  "dimensionId": "SD_vKUDm4pPW0yc9",
+  "tagId": "ST_bcpPb6y8T5g8K",
+  "tagName": "Lottie→GE（GE→Lottie 输入）",
+  "inputs": [
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*70o1TLziz_8AAAAAQmAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*DLRgQaAP-2IAAAAAT8AAAAgAehL7AQ",
+      "assetId": "AA_UCDRyZkHKOZBx",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "a",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*kf1HRq-itJIAAAAAQFAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*q4poR6t_k8UAAAAAUIAAAAgAehL7AQ",
+      "assetId": "AA_SWhT9MlmirsAg",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "邀你参与亚运开幕式1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Ji88RqudF9gAAAAARTAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*vHsyQ4QywrsAAAAAakAAAAgAehL7AQ",
+      "assetId": "AA_Tlt5cSLrexUNz",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "5",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 5 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"ee3df767df454db8ad7ea9a1a15cb20a\"].layers[id=\"9d5c27a91b17421a9ec5a9f7d6619dbe\"].transform.opacity",
+          "sourceId": "9d5c27a91b17421a9ec5a9f7d6619dbe",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"ee3df767df454db8ad7ea9a1a15cb20a\"].layers[id=\"fb1ea8663a364b4d9db06f5a3f79fa53\"].transform.opacity",
+          "sourceId": "fb1ea8663a364b4d9db06f5a3f79fa53",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "春促-常规-蓝",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*XkgPTaswy8YAAAAAQbAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*WnDBQaBLs-AAAAAAULAAAAgAehL7AQ",
+      "assetId": "AA_Xr7iraFGNJVrD",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "9",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 9 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*L4TESLyZDZIAAAAAQoAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*agBHS7HjNR8AAAAAT0AAAAgAehL7AQ",
+      "assetId": "AA_8P7QHLIS0sTfA",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    }
+  ]
+}

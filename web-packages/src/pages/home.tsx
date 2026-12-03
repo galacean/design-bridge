@@ -87,14 +87,20 @@ const validationTools: ToolItem[] = [
   {
     to: '/frame-test',
     inputFormat: 'Lottie',
-    title: 'Lottie 帧对比',
+    title: 'Lottie → GE 帧对比',
     desc: '逐帧查看 Lottie 与 GE 转换结果的差异。',
   },
   {
     to: '/auto-frame-test',
     inputFormat: 'Lottie',
-    title: 'Lottie 批量帧回归',
-    desc: '批量对比转换结果，集中查看失败帧。',
+    title: 'Lottie → GE 批量帧回归',
+    desc: '逐帧比较原始 Lottie 与导出 GE，查看指标和差异图。',
+  },
+  {
+    to: '/ge-lottie-auto-frame-test',
+    inputFormat: 'GE',
+    title: 'GE → Lottie 批量帧回归',
+    desc: '逐帧比较原始 GE 与导出 Lottie，查看指标和差异图。',
   },
   {
     to: '/ge-auto-frame-test',

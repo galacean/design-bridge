@@ -92,7 +92,7 @@ export async function registerFrameRegressionSuite(
     return 0;
   }
 
-  describe(`Lottie→GE 帧回归测试 (${fixtures.length} files)`, function () {
+  describe(`Lottie → GE 批量帧回归 (${fixtures.length} files)`, function () {
     for (const fileName of fixtures) {
       it(fileName, async function () {
         if (isAborted(signal)) {

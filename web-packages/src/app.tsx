@@ -24,6 +24,7 @@ function LegacySVGPage() {
   return <Navigate to={`/svg-frame-test${search}`} replace />;
 }
 const AutoFrameTest = lazy(() => import('./pages/auto-frame-test'));
+const GELottieAutoFrameTest = lazy(() => import('./pages/ge-lottie-auto-frame-test'));
 const GEAutoFrameTest = lazy(() => import('./pages/ge-auto-frame-test'));
 const DSLValidator = lazy(() => import('./pages/dsl-validator'));
 
@@ -50,6 +51,7 @@ function AppRoutes() {
           <Route path="/svg-frame-test" element={<SVGFrameTest />} />
           <Route path="/frame-test" element={<FrameTest />} />
           <Route path="/auto-frame-test" element={<AutoFrameTest />} />
+          <Route path="/ge-lottie-auto-frame-test" element={<GELottieAutoFrameTest />} />
           <Route path="/ge-auto-frame-test" element={<GEAutoFrameTest />} />
           <Route path="/dsl-validator" element={<DSLValidator />} />
         </Routes>

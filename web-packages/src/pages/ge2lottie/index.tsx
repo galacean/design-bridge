@@ -29,7 +29,7 @@ export default function GEToLottie() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lottiePlayerRef = useRef<LottiePreviewPlayerHandle>(null);
-  const { files: fileList, error: fileListError, refresh: loadFileList } = useInputFiles('ge');
+  const { files: fileList, error: fileListError, refresh: loadFileList } = useInputFiles('ge-from-lottie');
 
   useEffect(() => {
     if (fileListError != null) {
@@ -109,7 +109,7 @@ export default function GEToLottie() {
 
       setActiveFile(fileName);
       try {
-        const content = await readInputText('ge', fileName, signal);
+        const content = await readInputText('ge-from-lottie', fileName, signal);
 
         if (!signal.aborted) {
           runConvert(content, frameRate, fileName);

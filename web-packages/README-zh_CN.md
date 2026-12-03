@@ -48,9 +48,10 @@ pnpm --filter web-packages test
 | `/lottie2ir` | Lottie → IR → Lottie 的保真与标准化往返验证 |
 | `/ge2dsl` | GE 输入，经 GE → IR → DSL → IR → GE 的保真往返手动对比；帧率由用户指定 |
 | `/dsl-validator` | 批量检测配置的 DSL 输入的格式与语义 |
-| `/frame-test` | Lottie 与 GE 的单文件逐帧对比 |
+| `/frame-test` | Lottie → GE 单文件帧对比 |
 | `/svg-frame-test` | SVG 与 GE 的单案例逐帧对比、预览与导出 |
 | `/auto-frame-test` | Lottie → GE 批量帧回归 |
+| `/ge-lottie-auto-frame-test` | GE → Lottie 批量帧回归（使用 Lottie 转换产物） |
 | `/ge-auto-frame-test` | GE 往返转换批量帧回归 |
 | `/svg-auto-frame-test` | SVG → GE 批量帧回归 |
 | `/figma2ge` | Figma 文件导入、转换与场景预览 |
@@ -78,6 +79,9 @@ MP4 使用 H.264、`yuv420p` 和 CRF 18 编码；奇数宽高补齐为偶数，�
 - GE、DSL、Lottie 输入统一读取 `tests/fixtures/<format>/urls.txt`（`ge`、`dsl`、`lottie`）。
   每行一个 HTTP(S) JSON 地址，忽略空行和重复地址。空清单表示无输入；清单缺失或地址无效时明确报错。
   切换输入、修改源文本或清空会取消旧读取。
+- GE → Lottie 页面独立读取 `tests/fixtures/ge-from-lottie/urls.txt`，使用从 Lottie 转换得到的 GE 场景。
+  同目录 `sources.json` 记录原始 URL、画眉素材 ID、转换代码版本及诊断信息；画眉标签为 `Lottie→GE（GE→Lottie 输入）`。
+  其他 GE 页面继续使用 `tests/fixtures/ge/urls.txt`。
 - 转换与帧对比页面由浏览器直接请求输入 URL，CDN 需允许跨域请求；JSON 中的关联资源应使用公网地址或内嵌数据。
 - GE→DSL 批处理：`POST /api/ge2dsl/batch-validate` 使用配置的 GE 输入，输出到本地 `tmp/dsl-input/*.dsl.json`。
   输入以 URL 的稳定哈希命名输出，并以原 URL 作为资源基址；`GET` 查询进度和逐项结果。输出文件不会自动加入 DSL 输入列表。
@@ -97,6 +101,7 @@ SVG 测试从 `tmp/svg_input` 和 `tmp/svg_dynamic_tests/` 读取本地案例，
 | --- | --- |
 | `tests/fixtures/lottie/urls.txt` | Lottie 转换、单文件帧对比与批量帧回归 |
 | `tests/fixtures/ge/urls.txt` | GE 往返对比、编辑和回归使用的共享输入 |
+| `tests/fixtures/ge-from-lottie/urls.txt` | GE → Lottie 转换和批量帧回归使用的 Lottie 转换产物 |
 | `tests/fixtures/dsl/urls.txt` | DSL 转换与校验使用的共享输入 |
 | `tmp/dsl-input` | GE→DSL 批处理输出 |
 | `tmp/output` | Lottie 转换输出的 GE 场景及图片资源，供页面预览 |
@@ -206,3 +211,8 @@ SSIM 使用黑底合成后的可见颜色；像素差异同时比较可见 RGB �
 避免透明度变化被忽略，也不把完全透明像素中不可见的 RGB 当作差异。
 热力图包含颜色与 alpha 差异。两侧继续经 PNG 与统一的 Canvas 2D 管线读取像素，
 避免 WebGL 预乘 alpha 差异；GE 顺序往返对比用 PNG 保存原始帧，避免长期保留大量未压缩帧。
+
+`/ge-lottie-auto-frame-test` 按原始 GE 时间轴采样 15 帧，复用 Lottie 帧对比的指标和阈值。
+默认执行全部 `ge-from-lottie` 输入，单个素材失败后继续下一项。
+支持 `fps`（默认 30）、`max`、逗号分隔的 `fixture` URL 关键词及 `exact` 精确筛选。
+默认仅展示失败素材的帧画廊，`gallery=all` 同时展示通过的素材。
