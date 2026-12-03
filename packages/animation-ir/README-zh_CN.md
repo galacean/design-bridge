@@ -81,7 +81,7 @@ assertIRScene(scene);
 | `type` | 内容 | `localBounds` |
 | --- | --- | --- |
 | `solid` | `content.color` 指定 RGBA，各通道取 `0..1` | 必填，定义矩形范围 |
-| `image` | `content.assetId` 引用图片资源 | 必填，定义显示尺寸 |
+| `image` | `content.assetId` 引用图片资源，可选 `sourceRect` 图集裁剪与 `spriteSheet` 序列帧 | 必填，定义显示尺寸 |
 | `text` | 文本、字体、样式及文本块布局 | 固定宽高或自动高度模式必需；其他模式可选 |
 | `shape` | `content.shapes` 保存矢量图形、填充和描边 | 可选 |
 | `particle` | `content` 保存粒子数量上限、寿命和发射参数 | 必填，定义编辑区域 |

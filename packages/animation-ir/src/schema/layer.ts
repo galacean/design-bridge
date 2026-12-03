@@ -173,10 +173,44 @@ export interface IRLayerBase {
   localBounds?: IRLocalBounds;
 }
 
+/** Normalized sub-rectangle in top-left image UV coordinates; dimensions measure the source-image footprint. */
+export interface IRImageSourceRect {
+  /** Left edge in [0, 1). */
+  u: number;
+  /** Top edge in [0, 1). */
+  v: number;
+  /** Width in (0, 1]; u + width <= 1. */
+  width: number;
+  /** Height in (0, 1]; v + height <= 1. */
+  height: number;
+  /** True for 90-degree clockwise atlas packing; defaults to false. */
+  rotated?: boolean;
+}
+
+/** Uniform row-major frame sequence sampled from top-left across `sourceRect` (or the full image). */
+export interface IRSpriteSheetAnimation {
+  /** Grid row count (positive integer). */
+  rows: number;
+  /** Grid column count (positive integer). */
+  columns: number;
+  /** Active frame count in 1..(rows * columns); defaults to rows * columns. */
+  totalFrames?: number;
+  /** Holds frame 0 when false; defaults to true. */
+  animate?: boolean;
+  /** Repeats after each cycle when true; defaults to true. */
+  loop?: boolean;
+  /** Cycle duration in Composition frames; defaults to outFrame - inFrame. */
+  cycleFrames?: number;
+}
+
 /** Image reference whose display dimensions are supplied by the owning Layer's localBounds. */
 export interface IRImageContent {
   /** Resolves an Image Asset in the owning Scene registry. */
   assetId: string;
+  /** Normalized crop region; defaults to the full image. */
+  sourceRect?: IRImageSourceRect;
+  /** Uniform grid frame-sequence configuration. */
+  spriteSheet?: IRSpriteSheetAnimation;
 }
 
 /** Image instance with required display bounds independent of the referenced resource dimensions. */

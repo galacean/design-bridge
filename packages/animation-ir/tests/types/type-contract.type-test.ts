@@ -1,8 +1,8 @@
 // Compile-only assertions for the public discriminated unions and assertion API.
 import type {
-  IRAnimatedProperty, IRAsset, IRComposition, IRGradientPaint, IRLayer,
-  IRParticleBurst, IRScene, IRShape, IRShapeStroke, IRTextContent,
-  IRTextStroke, IRTextStyle, IRTransform,
+  IRAnimatedProperty, IRAsset, IRComposition, IRGradientPaint, IRImageContent,
+  IRLayer, IRParticleBurst, IRScene, IRShape, IRShapeStroke,
+  IRTextContent, IRTextStroke, IRTextStyle, IRTransform,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
@@ -42,7 +42,14 @@ const text: IRTextContent = {
 const composition: IRComposition = {
   id: 'root', width: 100, height: 100, frameRate: 29.97, inPoint: 0, outPoint: 60, endBehavior: 'loop',
   layers: [
-    { ...base, id: 'image', type: 'image', content: { assetId: 'image' }, localBounds: bounds },
+    {
+      ...base, id: 'image', type: 'image', localBounds: bounds,
+      content: {
+        assetId: 'image',
+        sourceRect: { u: 0.25, v: 0, width: 0.5, height: 0.5, rotated: true },
+        spriteSheet: { rows: 4, columns: 4, totalFrames: 12, animate: true, loop: false, cycleFrames: 30 },
+      },
+    },
     { ...base, id: 'text', type: 'text', content: text, localBounds: bounds },
     { ...base, id: 'solid', type: 'solid', content: { color: [1, 0, 0, 1] }, localBounds: bounds },
     { ...base, id: 'shape', type: 'shape', content: { shapes: [shape] } },
@@ -116,5 +123,7 @@ void ({ type: 'static', value: [1, 0, 0, 1] } satisfies IRGradientPaint['gradien
 void ({ primitiveType: 'rectangle', fills: [], strokes: [], position: shape.position } satisfies IRShape);
 // @ts-expect-error Stroke geometry belongs to each stroke.
 void ({ paint: gradient } satisfies IRShapeStroke);
+// @ts-expect-error Sprite-sheet grid requires both rows and columns.
+void ({ assetId: 'image', spriteSheet: { rows: 2 } } satisfies IRImageContent);
 // @ts-expect-error Conversion diagnostics describe non-fatal observations.
 void ('error' satisfies ConversionDiagnostic['severity']);
