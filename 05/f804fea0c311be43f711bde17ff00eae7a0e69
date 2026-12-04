@@ -1,0 +1,16 @@
+web-packages/tests/fixtures/ge-from-lottie/sources.json
+  h_46fe096e0c556c 9-269,362-1170
+web-packages/tests/fixtures/ge-from-lottie/urls.txt
+  h_46fe096e0c556c 1-11,17-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05f804fea0c311be43f711bde17ff00eae7a0e69",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
