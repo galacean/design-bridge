@@ -4,6 +4,10 @@ import type {
 } from '@galacean/animation-ir';
 import type { LottieVisualLayer } from '../../conversion';
 import {
+  parseLottieAxisBezierHandle,
+  parseMultiAxisLottieKeyframes,
+} from '../parser/parse-lottie-multi-axis-keyframes';
+import {
   asRecord,
   isFiniteNumber,
   isKeyframedProperty,
@@ -83,15 +87,31 @@ function getPropertyRecord(layer: LottieVisualLayer, key: string): Record<string
 }
 
 function readBezierHandle(value: unknown): IRBezierHandle | undefined {
-  const record = asRecord(value);
-  const x = toFirstNumber(record?.['x']);
-  const y = toFirstNumber(record?.['y']);
+  return parseLottieAxisBezierHandle(value, 0);
+}
 
-  if (x == null || y == null) {
-    return undefined;
+function deduplicateTransformKeyframes<T extends IRPropertyValue>(keyframes: IRKeyframe<T>[]): IRKeyframe<T>[] {
+  if (keyframes.length <= 1) {
+    return keyframes;
+  }
+  const sorted = [...keyframes].sort((left, right) => left.frame - right.frame);
+  const deduped: IRKeyframe<T>[] = [];
+
+  for (const kf of sorted) {
+    if (deduped.length > 0 && Math.abs(kf.frame - deduped[deduped.length - 1].frame) <= 1e-6) {
+      const prev = deduped[deduped.length - 1];
+
+      deduped[deduped.length - 1] = {
+        ...kf,
+        ...(prev.inTangent != null && { inTangent: prev.inTangent }),
+        ...(prev.spatialIn != null && { spatialIn: prev.spatialIn }),
+      };
+    } else {
+      deduped.push(kf);
+    }
   }
 
-  return { x, y };
+  return deduped;
 }
 
 function readKeyframes<T extends IRPropertyValue>(
@@ -157,7 +177,9 @@ function readKeyframes<T extends IRPropertyValue>(
     pendingSpatialIn = recordSpatialIn;
   }
 
-  return keyframes.length > 0 ? keyframes : undefined;
+  const deduped = deduplicateTransformKeyframes(keyframes);
+
+  return deduped.length > 0 ? deduped : undefined;
 }
 
 function toAnimatedProperty<T extends IRPropertyValue>(
@@ -185,6 +207,40 @@ function toAnimatedProperty<T extends IRPropertyValue>(
   return value != null ? { type: 'static', value } : undefined;
 }
 
+function toAnimatedMultiAxisVec3Property(
+  property: Record<string, unknown> | undefined,
+  reader: LottieValueReader<IRVec3>,
+  includeSpatialTangents = false,
+): IRAnimatedProperty<IRVec3> | undefined {
+  if (property == null) {
+    return undefined;
+  }
+
+  if (isKeyframedProperty(property)) {
+    const rawK = property['k'];
+    const keyframes = Array.isArray(rawK)
+      ? parseMultiAxisLottieKeyframes<IRVec3>({
+          rawKeyframes: rawK,
+          dimensions: 3,
+          reader,
+          ...(includeSpatialTangents && { readSpatialTangent }),
+        })
+      : undefined;
+
+    if (keyframes != null && keyframes.length >= 2) {
+      return { type: 'keyframed', keyframes };
+    }
+
+    const staticValue = keyframes?.[0]?.value ?? reader(property['k']);
+
+    return staticValue != null ? { type: 'static', value: staticValue } : undefined;
+  }
+
+  const value = reader(property['k']);
+
+  return value != null ? { type: 'static', value } : undefined;
+}
+
 /**
  * Converts Lottie transform properties and keyframes to IR units and tangent ownership.
  *
@@ -195,8 +251,8 @@ export function convertLottieTransform(layer: LottieVisualLayer): IRTransform {
   const transform: IRTransform = {};
   const anchor = toStaticAnchor(layer);
   const positionProperty = getPropertyRecord(layer, 'p');
-  const position = toAnimatedProperty(positionProperty, readVector3);
-  const scale = toAnimatedProperty(getPropertyRecord(layer, 's'), readScaleVector);
+  const position = toAnimatedMultiAxisVec3Property(positionProperty, readVector3, true);
+  const scale = toAnimatedMultiAxisVec3Property(getPropertyRecord(layer, 's'), readScaleVector, false);
   const rotationZ = toAnimatedProperty(
     getPropertyRecord(layer, 'rz') ?? getPropertyRecord(layer, 'r'),
     toFirstNumber,

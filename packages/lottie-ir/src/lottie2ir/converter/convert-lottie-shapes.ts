@@ -1,10 +1,32 @@
-import type { LottieGradientData, LottieShapeElement } from '../../conversion';
-import type { Shape } from '@lottie-animation-community/lottie-types';
-import type {
-  IRColor, IRBezierPath, IRGradientColorStop, IRShape, IRShapePaint,
-  IRShapeStroke,
+import {
+  IRFillRule, IRLineCap, IRLineJoin, IRPaintType, IRShapePrimitiveType,
+  type IRAnimatedProperty, type IRBezierPath,
+  type IRShape, type IRShapePaint, type IRShapeStroke, type IRVec2,
 } from '@galacean/animation-ir';
-import { IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType } from '@galacean/animation-ir';
+import type { Shape } from '@lottie-animation-community/lottie-types';
+import { clampUnit } from '../../common/bezier-math';
+import type { LottieShapeElement } from '../../conversion';
+import {
+  convertLottieGradientStops,
+  parseLottieAnimatedAxis,
+  parseLottieAnimatedBezierPath,
+  parseLottieAnimatedOpacity,
+  parseLottieAnimatedScalar,
+  parseLottieAnimatedSolidColor,
+  parseLottieAnimatedVec2,
+  readInitialLottieScalar,
+} from '../parser/parse-lottie-shape-property';
+import {
+  addAnimatedScalars,
+  buildCompoundCustomPathsWithMatrix,
+  combineAnimatedAxesToVec2,
+  composeGroupTransformMatrix,
+  extractGroupScaleMagnitudes,
+  IDENTITY_GROUP_MATRIX,
+  multiplyAnimatedScalars,
+  transformPointByGroupMatrix,
+  type GroupTransformMatrix,
+} from './compose-lottie-shape-transform';
 
 /** Stable diagnostic labels for unsupported Lottie shape operators. */
 export const SHAPE_FEATURE_LABELS: Record<string, string> = {
@@ -15,114 +37,49 @@ export const SHAPE_FEATURE_LABELS: Record<string, string> = {
   zz: 'zig-zag',
   op: 'offset-path',
   rd: 'round-corners',
-  'fill-rule': 'even-odd-fill-rule',
-  'paint-order': 'interleaved-fill-stroke-order',
+  tw: 'twist',
+  'stroke-dash': 'stroke-dash',
+  'paint-order': 'paint-order',
+  'fill-rule': 'fill-rule',
+  'group-transform': 'group-transform',
 };
 
-interface LottieShapeConversion {
+export interface LottieShapeConversion {
   shapes: IRShape[];
+  unsupportedFeatures: string[];
   approximatedFeatures: string[];
   hasRenderableGeometry: boolean;
-  unsupportedFeatures: string[];
+}
+
+interface ScopedPaintEntry {
+  item: Shape.Fill | Shape.GradientFill | Shape.Stroke | Shape.GradientStroke;
+  paintMatrix: GroupTransformMatrix;
+  paintOpacity: IRAnimatedProperty<number>;
 }
 
 interface ShapeFeatureCollector {
+  unsupportedFeatures: Set<string>;
   approximatedFeatures: Set<string>;
   hasRenderableGeometry: boolean;
-  unsupportedFeatures: Set<string>;
 }
 
-function recordShapeFeatures(item: LottieShapeElement, collector: ShapeFeatureCollector): void {
-  const type = item.ty;
+const UNSUPPORTED_OPERATOR_TYPES = new Set(['tm', 'rp', 'mm', 'pb', 'zz', 'op', 'rd', 'tw']);
+const IDENTITY_OPACITY: IRAnimatedProperty<number> = { type: 'static', value: 1 };
 
-  if (type in SHAPE_FEATURE_LABELS) {
-    collector.unsupportedFeatures.add(type);
-  }
-  if ((type === 'fl' || type === 'gf') && item.r === 2) {
-    collector.unsupportedFeatures.add('fill-rule');
-  }
-  if (hasAnimatedGradient(item)) {
-    collector.approximatedFeatures.add('animated-gradient');
-  }
-  if (type === 'el' || type === 'rc' || type === 'sr' || type === 'sh') {
-    collector.hasRenderableGeometry = true;
-  }
+function clampNonNegative(value: number): number {
+  return Math.max(0, value);
 }
 
-function recordPaintOrder(
-  type: LottieShapeElement['ty'],
-  hasFillAbove: boolean,
-  collector: ShapeFeatureCollector,
-): boolean {
-  if ((type === 'st' || type === 'gs') && hasFillAbove) {
-    collector.unsupportedFeatures.add('paint-order');
-  }
-
-  return hasFillAbove || type === 'fl' || type === 'gf';
+function clampPercentage(value: number): number {
+  return Math.min(100, Math.max(0, value));
 }
 
-function collectDroppedGroupFeatures(items: LottieShapeElement[], collector: ShapeFeatureCollector): void {
-  let hasFillAbove = false;
+function clampRectangleCornerRadius(radius: number, width: number, height: number): number {
+  const maxRadius = Math.max(0, Math.min(width, height) / 2);
 
-  for (const item of items) {
-    if (item.hd === true) {
-      continue;
-    }
-    recordShapeFeatures(item, collector);
-    hasFillAbove = recordPaintOrder(item.ty, hasFillAbove, collector);
-    if (item.ty === 'gr') {
-      collectDroppedGroupFeatures(item.it ?? [], collector);
-    }
-  }
+  return Math.min(Math.max(0, radius), maxRadius);
 }
 
-function hasAnimatedGradient(item: LottieShapeElement): boolean {
-  if ((item.ty !== 'gf' && item.ty !== 'gs') || item.g == null) {
-    return false;
-  }
-
-  const gradientProperty = item.g.k;
-
-  return gradientProperty.a === 1 || gradientProperty.k.some(value => typeof value === 'object' && value != null);
-}
-
-function getStaticValue(prop: unknown, defaultValue: number = 0): number {
-  if (prop == null) {
-    return defaultValue;
-  }
-  if (typeof prop === 'number') {
-    return prop;
-  }
-  if (typeof prop === 'object' && 'k' in prop) {
-    const keyValue = prop.k;
-
-    if (typeof keyValue === 'number') {
-      return keyValue;
-    }
-    if (Array.isArray(keyValue) && typeof keyValue[0] === 'number') {
-      return keyValue[0];
-    }
-  }
-
-  return defaultValue;
-}
-
-function getStaticArrayValue(prop: unknown, defaultValue: number[] = [0, 0]): number[] {
-  if (prop == null) {
-    return defaultValue;
-  }
-  if (typeof prop === 'object' && 'k' in prop) {
-    const keyValue = prop.k;
-
-    if (Array.isArray(keyValue) && typeof keyValue[0] === 'number') {
-      return keyValue as number[];
-    }
-  }
-
-  return defaultValue;
-}
-
-/** Maps Lottie `lc`: 1 butt, 2 round, 3 square. */
 function mapLineCap(lottieCap: number): IRLineCap {
   switch (lottieCap) {
     case 2:
@@ -134,7 +91,6 @@ function mapLineCap(lottieCap: number): IRLineCap {
   }
 }
 
-/** Maps Lottie `lj`: 1 miter, 2 round, 3 bevel. */
 function mapLineJoin(lottieJoin: number): IRLineJoin {
   switch (lottieJoin) {
     case 2:
@@ -146,7 +102,6 @@ function mapLineJoin(lottieJoin: number): IRLineJoin {
   }
 }
 
-/** Maps gradient `t`: 1 linear, 2 radial, 3 angular. */
 function mapGradientType(
   lottieType: number,
 ): typeof IRPaintType.LinearGradient | typeof IRPaintType.RadialGradient | typeof IRPaintType.AngularGradient {
@@ -160,457 +115,445 @@ function mapGradientType(
   }
 }
 
-function makeSolidPaint(r: number, g: number, b: number, a: number): IRShapePaint {
+function isPaintElement(
+  item: LottieShapeElement,
+): item is Shape.Fill | Shape.GradientFill | Shape.Stroke | Shape.GradientStroke {
+  return item.ty === 'fl' || item.ty === 'gf' || item.ty === 'st' || item.ty === 'gs';
+}
+
+type ParametricShapeElement = Extract<LottieShapeElement, { ty: 'el' | 'rc' | 'sr' }>;
+
+function isParametricGeometry(item: LottieShapeElement): item is ParametricShapeElement {
+  return item.ty === 'el' || item.ty === 'rc' || item.ty === 'sr';
+}
+
+function buildSolidPaintFromEntry(
+  colorProp: unknown,
+  opacityProp: unknown,
+  paintOpacity: IRAnimatedProperty<number>,
+): IRShapePaint {
+  const itemOpacity = parseLottieAnimatedOpacity(opacityProp, 100);
+  const combinedOpacity = multiplyAnimatedScalars(itemOpacity, paintOpacity, clampUnit);
+
+  if (combinedOpacity.type === 'static') {
+    return {
+      type: IRPaintType.Solid,
+      color: parseLottieAnimatedSolidColor(colorProp, combinedOpacity.value),
+    };
+  }
+
   return {
     type: IRPaintType.Solid,
-    color: { type: 'static', value: [r, g, b, a] as IRColor },
+    color: parseLottieAnimatedSolidColor(colorProp, 1),
+    opacity: combinedOpacity,
   };
 }
 
-/** Converts color and opacity stops to IR RGBA stops. */
-function convertGradientStops(
-  gradientData: LottieGradientData | undefined | null,
-  opacity: number,
-): IRGradientColorStop[] {
-  if (gradientData == null) {
-    return [];
+function mapGradientPointToLeafSpace(
+  rawProp: unknown,
+  defaultVec: IRVec2,
+  paintMatrix: GroupTransformMatrix,
+  leafShapePosition: IRAnimatedProperty<IRVec2>,
+): IRAnimatedProperty<IRVec2> {
+  const localVec = parseLottieAnimatedVec2(rawProp, defaultVec, 1, 1);
+  const worldVec = transformPointByGroupMatrix(paintMatrix, localVec);
+
+  if (leafShapePosition.type === 'static' && Math.abs(leafShapePosition.value[0]) <= 1e-9 && Math.abs(leafShapePosition.value[1]) <= 1e-9) {
+    return worldVec;
   }
+  const negLeafX: IRAnimatedProperty<number> = leafShapePosition.type === 'static'
+    ? { type: 'static', value: -leafShapePosition.value[0] }
+    : {
+        type: 'keyframed',
+        keyframes: leafShapePosition.keyframes.map(({ endValue, ...rest }) => ({
+          ...rest,
+          value: -rest.value[0],
+          ...(endValue != null && { endValue: -endValue[0] }),
+        })),
+      };
+  const negLeafY: IRAnimatedProperty<number> = leafShapePosition.type === 'static'
+    ? { type: 'static', value: -leafShapePosition.value[1] }
+    : {
+        type: 'keyframed',
+        keyframes: leafShapePosition.keyframes.map(({ endValue, ...rest }) => ({
+          ...rest,
+          value: -rest.value[1],
+          ...(endValue != null && { endValue: -endValue[1] }),
+        })),
+      };
+  const worldX: IRAnimatedProperty<number> = worldVec.type === 'static'
+    ? { type: 'static', value: worldVec.value[0] }
+    : {
+        type: 'keyframed',
+        keyframes: worldVec.keyframes.map(({ endValue, ...rest }) => ({
+          ...rest,
+          value: rest.value[0],
+          ...(endValue != null && { endValue: endValue[0] }),
+        })),
+      };
+  const worldY: IRAnimatedProperty<number> = worldVec.type === 'static'
+    ? { type: 'static', value: worldVec.value[1] }
+    : {
+        type: 'keyframed',
+        keyframes: worldVec.keyframes.map(({ endValue, ...rest }) => ({
+          ...rest,
+          value: rest.value[1],
+          ...(endValue != null && { endValue: endValue[1] }),
+        })),
+      };
 
-  const colorCount = gradientData.p ?? 0;
-  const keyData = gradientData.k;
-
-  if (keyData == null) {
-    return [];
-  }
-
-  let flatValues: number[];
-  const keyValue = keyData.k;
-
-  if (Array.isArray(keyValue) && typeof keyValue[0] === 'number') {
-    flatValues = keyValue as number[];
-  } else if (Array.isArray(keyValue) && typeof keyValue[0] === 'object' && keyValue[0] != null) {
-    // Animated gradients use the first keyframe value.
-    const startValues = keyValue[0].s;
-
-    if (Array.isArray(startValues)) {
-      flatValues = startValues;
-    } else {
-      return [];
-    }
-  } else {
-    return [];
-  }
-
-  const stops: IRGradientColorStop[] = [];
-  const colorDataLength = colorCount * 4;
-
-  for (let i = 0; i < colorCount; i++) {
-    const offset = i * 4;
-
-    if (offset + 3 >= flatValues.length) {
-      break;
-    }
-
-    const position = flatValues[offset];
-    const r = flatValues[offset + 1];
-    const g = flatValues[offset + 2];
-    const b = flatValues[offset + 3];
-
-    let alpha = opacity;
-    const alphaOffset = colorDataLength + i * 2;
-
-    if (alphaOffset + 1 < flatValues.length) {
-      alpha = flatValues[alphaOffset + 1] * opacity;
-    }
-
-    stops.push([position, r, g, b, alpha]);
-  }
-
-  return stops;
+  return combineAnimatedAxesToVec2(addAnimatedScalars(worldX, negLeafX), addAnimatedScalars(worldY, negLeafY));
 }
 
-function convertGradientPaint(item: Shape.GradientFill | Shape.GradientStroke): IRShapePaint {
+function buildGradientPaintFromEntry(
+  item: Shape.GradientFill | Shape.GradientStroke,
+  paintMatrix: GroupTransformMatrix,
+  paintOpacity: IRAnimatedProperty<number>,
+  leafShapePosition: IRAnimatedProperty<IRVec2>,
+  collector: ShapeFeatureCollector,
+): IRShapePaint | undefined {
   const gradientType = mapGradientType(typeof item.t === 'number' ? item.t : 1);
-  const opacity = getStaticValue(item.o, 100) / 100;
-  const stops = convertGradientStops(item.g, opacity);
+  const itemOpacity = parseLottieAnimatedOpacity(item.o, 100);
+  const combinedOpacity = multiplyAnimatedScalars(itemOpacity, paintOpacity, clampUnit);
+  const staticOpacityScale = combinedOpacity.type === 'static' ? combinedOpacity.value : 1;
+  const { stops, isAnimated } = convertLottieGradientStops(item.g, staticOpacityScale);
 
-  const startPoint = getStaticArrayValue(item.s, [0, 0]);
-  const endPoint = getStaticArrayValue(item.e, [100, 0]);
+  if (isAnimated) {
+    collector.approximatedFeatures.add('animated-gradient');
+  }
+  if (stops.length === 0) {
+    return undefined;
+  }
 
   return {
     type: gradientType,
     gradientStops: { type: 'static', value: stops },
-    gradientStart: { type: 'static', value: [startPoint[0], startPoint[1]] },
-    gradientEnd: { type: 'static', value: [endPoint[0], endPoint[1]] },
+    gradientStart: mapGradientPointToLeafSpace(item.s, [0, 0], paintMatrix, leafShapePosition),
+    gradientEnd: mapGradientPointToLeafSpace(item.e, [100, 0], paintMatrix, leafShapePosition),
+    ...(combinedOpacity.type === 'keyframed' && { opacity: combinedOpacity }),
   };
-}
-
-interface PaintStyles {
-  fills: IRShapePaint[];
-  strokes: IRShapeStroke[];
-}
-
-function makeStroke(item: Shape.Stroke | Shape.GradientStroke, paint: IRShapePaint): IRShapeStroke {
-  return {
-    paint,
-    width: { type: 'static', value: Math.max(getStaticValue(item.w, 1), 0) },
-    cap: mapLineCap(item.lc ?? 1),
-    join: mapLineJoin(item.lj ?? 1),
-  };
-}
-
-function applyPaintItem(item: LottieShapeElement, styles: PaintStyles): boolean {
-  switch (item.ty) {
-    case 'fl': {
-      const colorArray = getStaticArrayValue(item.c, [0, 0, 0]);
-      const opacity = getStaticValue(item.o, 100) / 100;
-
-      styles.fills.unshift(makeSolidPaint(colorArray[0] ?? 0, colorArray[1] ?? 0, colorArray[2] ?? 0, opacity));
-
-      return true;
-    }
-    case 'gf': {
-      styles.fills.unshift(convertGradientPaint(item));
-
-      return true;
-    }
-    case 'st': {
-      const colorArray = getStaticArrayValue(item.c, [0, 0, 0]);
-      const opacity = getStaticValue(item.o, 100) / 100;
-      const paint = makeSolidPaint(colorArray[0] ?? 0, colorArray[1] ?? 0, colorArray[2] ?? 0, opacity);
-
-      styles.strokes.unshift(makeStroke(item, paint));
-
-      return true;
-    }
-    case 'gs': {
-      styles.strokes.unshift(makeStroke(item, convertGradientPaint(item)));
-
-      return true;
-    }
-    default:
-      return false;
-  }
 }
 
 /**
- * Converts supported visible shape geometry into IR painter order.
- *
- * Top-level paints are inherited by groups that do not define their own fills or strokes.
+ * Materializes all open styles (`openStyles` ordered bottom-to-top from `lottie-web` `searchShapes`)
+ * using each style's OWN group `paintMatrix` and `paintOpacity`.
  */
-export function convertLottieShapes(shapes: LottieShapeElement[]): LottieShapeConversion {
-  const results: IRShape[] = [];
-  const topStyles: PaintStyles = { fills: [], strokes: [] };
-  const groups: Shape.Group[] = [];
-  const collector: ShapeFeatureCollector = {
-    approximatedFeatures: new Set(),
-    hasRenderableGeometry: false,
-    unsupportedFeatures: new Set(),
-  };
-  let topGeometry: Shape.Ellipse | Shape.Rectangle | Shape.PolyStar | null = null;
-  let hasFillAbove = false;
+function materializeStylesForLeaf(
+  openStyles: readonly ScopedPaintEntry[],
+  leafShapePosition: IRAnimatedProperty<IRVec2>,
+  collector: ShapeFeatureCollector,
+): { fills: IRShapePaint[]; strokes: IRShapeStroke[]; fillRule?: IRFillRule } {
+  const fills: IRShapePaint[] = [];
+  const strokes: IRShapeStroke[] = [];
+  const fillRules = new Set<number>();
+  let seenStroke = false;
 
-  for (const shape of shapes) {
-    if (shape.hd === true) {
-      continue;
-    }
-    recordShapeFeatures(shape, collector);
-    hasFillAbove = recordPaintOrder(shape.ty, hasFillAbove, collector);
-    if (applyPaintItem(shape, topStyles)) {
-      continue;
-    }
+  for (const entry of openStyles) {
+    const { item, paintMatrix, paintOpacity } = entry;
 
-    if (shape.ty === 'gr') {
-      groups.push(shape);
-    } else if (topGeometry == null && (shape.ty === 'el' || shape.ty === 'rc' || shape.ty === 'sr')) {
-      topGeometry = shape;
+    if (item.ty === 'fl' || item.ty === 'gf') {
+      // IR shapes always draw fills below strokes; if a fill sits above a stroke in Lottie, record `paint-order`.
+      if (seenStroke) {
+        collector.unsupportedFeatures.add('paint-order');
+      }
+      fillRules.add(item.r === 2 ? 2 : 1);
+      if (item.ty === 'fl') {
+        fills.push(buildSolidPaintFromEntry(item.c, item.o, paintOpacity));
+      } else {
+        const grad = buildGradientPaintFromEntry(item, paintMatrix, paintOpacity, leafShapePosition, collector);
+
+        if (grad != null) {
+          fills.push(grad);
+        }
+      }
+    } else {
+      seenStroke = true;
+      if ('d' in item && Array.isArray(item.d) && item.d.length > 0) {
+        collector.unsupportedFeatures.add('stroke-dash');
+      }
+      const { scaleX: paintScaleX } = extractGroupScaleMagnitudes(paintMatrix, clampNonNegative);
+      const rawWidth = parseLottieAnimatedScalar(item.w, 1, 1, clampNonNegative);
+      const width = multiplyAnimatedScalars(rawWidth, paintScaleX, clampNonNegative);
+      const cap = mapLineCap(typeof item.lc === 'number' ? item.lc : 1);
+      const join = mapLineJoin(typeof item.lj === 'number' ? item.lj : 1);
+      const paint = item.ty === 'st'
+        ? buildSolidPaintFromEntry(item.c, item.o, paintOpacity)
+        : buildGradientPaintFromEntry(item, paintMatrix, paintOpacity, leafShapePosition, collector);
+
+      if (paint != null) {
+        strokes.push({ paint, width, cap, join });
+      }
     }
   }
 
-  if (groups.length > 0) {
-    for (const group of groups) {
-      const groupShapes = convertShapeGroup(group.it ?? [], collector);
+  if (fillRules.has(2) && fillRules.size > 1) {
+    collector.unsupportedFeatures.add('fill-rule');
+  }
+  const fillRule = fillRules.size === 1 && fillRules.has(2) ? IRFillRule.EvenOdd : undefined;
 
-      for (const shapeData of groupShapes) {
-        if (shapeData.fills.length === 0 && topStyles.fills.length > 0) {
-          shapeData.fills = [...topStyles.fills];
-        }
-        if (shapeData.strokes.length === 0 && topStyles.strokes.length > 0) {
-          shapeData.strokes = [...topStyles.strokes];
-        }
-      }
-      results.push(...groupShapes);
-    }
-  } else if (topGeometry != null) {
-    const convertedShape = buildShapeData(topGeometry, topStyles.fills, topStyles.strokes, null);
+  return { fills, strokes, ...(fillRule != null && { fillRule }) };
+}
 
-    if (convertedShape != null) {
-      results.push(convertedShape);
-    }
+function buildParametricShape(
+  geometry: ParametricShapeElement,
+  leafMatrix: GroupTransformMatrix,
+  openStyles: readonly ScopedPaintEntry[],
+  collector: ShapeFeatureCollector,
+): IRShape | undefined {
+  collector.hasRenderableGeometry = true;
+  if (!leafMatrix.isAxisAligned) {
+    collector.unsupportedFeatures.add('group-transform');
+  }
+
+  const localGeoPos = parseLottieAnimatedVec2(geometry.p, [0, 0], 1, 1);
+  const position = transformPointByGroupMatrix(leafMatrix, localGeoPos);
+  const { fills, strokes, fillRule } = materializeStylesForLeaf(openStyles, position, collector);
+
+  if (fills.length === 0 && strokes.length === 0) {
+    return undefined;
+  }
+
+  const { scaleX: absScaleX, scaleY: absScaleY } = extractGroupScaleMagnitudes(leafMatrix, clampNonNegative);
+
+  if (geometry.ty === 'el') {
+    const rawRx = parseLottieAnimatedAxis(geometry.s, 0, 100, 0.5, clampNonNegative);
+    const rawRy = parseLottieAnimatedAxis(geometry.s, 1, 100, 0.5, clampNonNegative);
+
+    return {
+      primitiveType: IRShapePrimitiveType.Ellipse,
+      xRadius: multiplyAnimatedScalars(rawRx, absScaleX, clampNonNegative),
+      yRadius: multiplyAnimatedScalars(rawRy, absScaleY, clampNonNegative),
+      fills,
+      strokes,
+      ...(fillRule != null && { fillRule }),
+      position,
+    };
+  }
+
+  if (geometry.ty === 'rc') {
+    const rawW = parseLottieAnimatedAxis(geometry.s, 0, 100, 1, clampNonNegative);
+    const rawH = parseLottieAnimatedAxis(geometry.s, 1, 100, 1, clampNonNegative);
+    const width = multiplyAnimatedScalars(rawW, absScaleX, clampNonNegative);
+    const height = multiplyAnimatedScalars(rawH, absScaleY, clampNonNegative);
+    const minScale = absScaleX.type === 'static' && absScaleY.type === 'static'
+      ? Math.min(absScaleX.value, absScaleY.value)
+      : 1;
+    const rawCorner = parseLottieAnimatedScalar(geometry.r, 0, minScale, clampNonNegative);
+    const cornerRadius: IRAnimatedProperty<number> =
+      rawCorner.type === 'static' && width.type === 'static' && height.type === 'static'
+        ? { type: 'static', value: clampRectangleCornerRadius(rawCorner.value, width.value, height.value) }
+        : rawCorner;
+
+    return {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      width,
+      height,
+      cornerRadius,
+      fills,
+      strokes,
+      ...(fillRule != null && { fillRule }),
+      position,
+    };
+  }
+
+  const pointCount = Math.max(2, Math.round(readInitialLottieScalar(geometry.pt, 5)));
+  const maxDynamicScale = absScaleX.type === 'static' && absScaleY.type === 'static'
+    ? { type: 'static' as const, value: Math.max(absScaleX.value, absScaleY.value) }
+    : absScaleX;
+  const outerRadius = multiplyAnimatedScalars(
+    parseLottieAnimatedScalar(geometry.or, 50, 1, clampNonNegative),
+    maxDynamicScale,
+    clampNonNegative,
+  );
+  const outerRoundness = parseLottieAnimatedScalar(geometry.os, 0, 1, clampPercentage);
+  const isPolygon = ('sy' in geometry && geometry.sy === 2) || !('ir' in geometry) || geometry.ir == null;
+  const rawInner = !isPolygon && 'ir' in geometry
+    ? parseLottieAnimatedScalar(geometry.ir, 0, 1, clampNonNegative)
+    : { type: 'static' as const, value: 0 };
+  const hasPositiveInner = rawInner.type === 'keyframed' || rawInner.value > 0;
+
+  if (hasPositiveInner) {
+    const innerRadius = multiplyAnimatedScalars(rawInner, maxDynamicScale, clampNonNegative);
+    const innerRoundness = 'is' in geometry
+      ? parseLottieAnimatedScalar(geometry.is, 0, 1, clampPercentage)
+      : { type: 'static' as const, value: 0 };
+
+    return {
+      primitiveType: IRShapePrimitiveType.Star,
+      pointCount,
+      innerRadius,
+      outerRadius,
+      innerRoundness,
+      outerRoundness,
+      fills,
+      strokes,
+      ...(fillRule != null && { fillRule }),
+      position,
+    };
   }
 
   return {
-    shapes: results.filter(shape => shape.fills.length > 0 || shape.strokes.length > 0).reverse(),
-    approximatedFeatures: Array.from(collector.approximatedFeatures).sort(),
-    hasRenderableGeometry: collector.hasRenderableGeometry,
-    unsupportedFeatures: Array.from(collector.unsupportedFeatures).sort(),
+    primitiveType: IRShapePrimitiveType.Polygon,
+    pointCount,
+    radius: outerRadius,
+    roundness: outerRoundness,
+    fills,
+    strokes,
+    ...(fillRule != null && { fillRule }),
+    position,
   };
 }
 
-function convertShapeGroup(items: LottieShapeElement[], collector: ShapeFeatureCollector): IRShape[] {
-  let geometry: Shape.Ellipse | Shape.Rectangle | Shape.PolyStar | null = null;
-  const styles: PaintStyles = { fills: [], strokes: [] };
-  let transform: Shape.Transform | null = null;
-  const shPaths: Shape.Path[] = [];
-  let nestedItems: LottieShapeElement[] | undefined;
-  let hasFillAbove = false;
+function buildCustomShapeFromPathRun(
+  shItems: readonly Shape.Path[],
+  leafMatrix: GroupTransformMatrix,
+  openStyles: readonly ScopedPaintEntry[],
+  collector: ShapeFeatureCollector,
+): IRShape | undefined {
+  const rawSubpaths = shItems
+    .map(shItem => parseLottieAnimatedBezierPath(shItem.ks))
+    .filter((entry): entry is IRAnimatedProperty<IRBezierPath[]> => entry != null);
+
+  if (rawSubpaths.length === 0) {
+    return undefined;
+  }
+  collector.hasRenderableGeometry = true;
+
+  const { customPaths, position } = buildCompoundCustomPathsWithMatrix(rawSubpaths, leafMatrix);
+  const { fills, strokes, fillRule } = materializeStylesForLeaf(openStyles, position, collector);
+
+  if (fills.length === 0 && strokes.length === 0) {
+    return undefined;
+  }
+
+  return {
+    primitiveType: IRShapePrimitiveType.Custom,
+    customPaths,
+    fills,
+    strokes,
+    ...(fillRule != null && { fillRule }),
+    position,
+  };
+}
+
+/**
+ * Mirrors `lottie-web` `SVGShapeElement.prototype.searchShapes` (`for (i = len; i >= 0; i--)`):
+ * - Styles pushed below geometries/subgroups remain open while visiting items above them in the same scope
+ *   (including nested child `gr` scopes) and close automatically when this scope exits.
+ * - Styles located above all geometries in their scope close immediately without painting anything.
+ */
+function convertScopeItems(
+  items: readonly LottieShapeElement[],
+  inheritedMatrix: GroupTransformMatrix,
+  inheritedOpacity: IRAnimatedProperty<number>,
+  inheritedOpenStyles: readonly ScopedPaintEntry[],
+  collector: ShapeFeatureCollector,
+): IRShape[] {
+  let ownTransform: Shape.Transform | null = null;
 
   for (const item of items) {
     if (item.hd === true) {
       continue;
     }
-    recordShapeFeatures(item, collector);
-    hasFillAbove = recordPaintOrder(item.ty, hasFillAbove, collector);
-    if (nestedItems != null) {
-      if (item.ty === 'gr') {
-        collectDroppedGroupFeatures(item.it ?? [], collector);
+    if (item.ty === 'tr') {
+      ownTransform = item;
+    }
+  }
+
+  const scopeMatrix = composeGroupTransformMatrix(inheritedMatrix, ownTransform);
+  const scopeOpacity = ownTransform != null
+    ? multiplyAnimatedScalars(inheritedOpacity, parseLottieAnimatedOpacity(ownTransform.o, 100), clampUnit)
+    : inheritedOpacity;
+  const openStyles: ScopedPaintEntry[] = [...inheritedOpenStyles];
+  const outputShapes: IRShape[] = [];
+
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+
+    if (item.hd === true || item.ty === 'tr') {
+      continue;
+    }
+    if (UNSUPPORTED_OPERATOR_TYPES.has(item.ty)) {
+      collector.unsupportedFeatures.add(item.ty);
+      continue;
+    }
+    if (isPaintElement(item)) {
+      openStyles.push({
+        item,
+        paintMatrix: scopeMatrix,
+        paintOpacity: scopeOpacity,
+      });
+      continue;
+    }
+    if (item.ty === 'gr') {
+      outputShapes.push(
+        ...convertScopeItems(item.it ?? [], scopeMatrix, scopeOpacity, openStyles, collector),
+      );
+      continue;
+    }
+    if (item.ty === 'sh') {
+      // Collect contiguous `sh` items above `index` so multi-contour compound paths stay in one `IRCustomShape`.
+      const shRunBottomToTop: Shape.Path[] = [item];
+
+      while (index - 1 >= 0) {
+        const prev = items[index - 1];
+
+        if (prev.hd === true) {
+          index--;
+          continue;
+        }
+        if (prev.ty === 'sh') {
+          shRunBottomToTop.push(prev);
+          index--;
+          continue;
+        }
+
+        break;
+      }
+      // Preserve authored contour order (`shRunBottomToTop.toReversed()`).
+      const customShape = buildCustomShapeFromPathRun(
+        shRunBottomToTop.toReversed(),
+        scopeMatrix,
+        openStyles,
+        collector,
+      );
+
+      if (customShape != null) {
+        outputShapes.push(customShape);
       }
       continue;
     }
-    if (applyPaintItem(item, styles)) {
-      continue;
-    }
+    if (isParametricGeometry(item)) {
+      const built = buildParametricShape(item, scopeMatrix, openStyles, collector);
 
-    switch (item.ty) {
-      case 'el':
-      case 'rc':
-      case 'sr':
-        geometry = item;
-
-        break;
-      case 'sh':
-        shPaths.push(item);
-
-        break;
-      case 'tr':
-        transform = item;
-
-        break;
-      case 'gr':
-        nestedItems = item.it ?? [];
-
-        break;
-    }
-  }
-
-  if (nestedItems != null) {
-    return convertShapeGroup(nestedItems, collector);
-  }
-
-  if (geometry != null) {
-    const shapeData = buildShapeData(geometry, styles.fills, styles.strokes, transform);
-
-    return shapeData ? [shapeData] : [];
-  }
-
-  if (shPaths.length > 0) {
-    const customShape = buildCustomShapeData(shPaths, styles.fills, styles.strokes, transform);
-
-    return customShape ? [customShape] : [];
-  }
-
-  return [];
-}
-
-function clampRectangleCornerRadius(value: number, width: number, height: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  const maxRadius = Math.min(Math.abs(width), Math.abs(height)) / 2;
-
-  return Math.min(Math.max(value, 0), maxRadius);
-}
-
-function buildShapeData(
-  geometry: Shape.Ellipse | Shape.Rectangle | Shape.PolyStar,
-  fills: IRShapePaint[],
-  strokes: IRShapeStroke[],
-  transform: Shape.Transform | null,
-): IRShape | null {
-  const geoType = geometry.ty;
-  let shapeData: IRShape;
-
-  const geoPosition = getStaticArrayValue(geometry.p, [0, 0]);
-  const trPosition = transform == null ? [0, 0] : getStaticArrayValue(transform.p, [0, 0]);
-  const trScale = transform == null ? [100, 100] : getStaticArrayValue(transform.s, [100, 100]);
-  const scaleX = trScale[0] / 100;
-  const scaleY = trScale[1] / 100;
-  const position: [number, number] = [
-    geoPosition[0] * scaleX + trPosition[0], geoPosition[1] * scaleY + trPosition[1],
-  ];
-
-  if (geoType === 'el') {
-    const sizeArray = getStaticArrayValue(geometry.s, [100, 100]);
-    const xRadius = sizeArray[0] / 2;
-    const yRadius = sizeArray[1] / 2;
-
-    shapeData = {
-      primitiveType: IRShapePrimitiveType.Ellipse,
-      xRadius: { type: 'static', value: xRadius * scaleX },
-      yRadius: { type: 'static', value: yRadius * scaleY },
-      fills,
-      strokes,
-      position: { type: 'static', value: position },
-    };
-  } else if (geoType === 'rc') {
-    const sizeArray = getStaticArrayValue(geometry.s, [100, 100]);
-    const cornerRadius = clampRectangleCornerRadius(getStaticValue(geometry.r, 0), sizeArray[0], sizeArray[1]);
-
-    shapeData = {
-      primitiveType: IRShapePrimitiveType.Rectangle,
-      width: { type: 'static', value: sizeArray[0] * scaleX },
-      height: { type: 'static', value: sizeArray[1] * scaleY },
-      cornerRadius: { type: 'static', value: clampRectangleCornerRadius(
-        cornerRadius * Math.min(Math.abs(scaleX), Math.abs(scaleY)), sizeArray[0] * scaleX, sizeArray[1] * scaleY,
-      ) },
-      fills,
-      strokes,
-      position: { type: 'static', value: position },
-    };
-  } else if (geoType === 'sr') {
-    const pointCount = getStaticValue(geometry.pt, 5);
-    const outerRadius = getStaticValue(geometry.or, 50);
-    const outerRoundness = getStaticValue(geometry.os, 0);
-    const innerRadius = 'ir' in geometry ? getStaticValue(geometry.ir, 0) : 0;
-    const innerRoundness = 'is' in geometry ? getStaticValue(geometry.is, 0) : 0;
-
-    if (innerRadius > 0) {
-      shapeData = {
-        primitiveType: IRShapePrimitiveType.Star,
-        pointCount,
-        innerRadius: { type: 'static', value: innerRadius * Math.max(scaleX, scaleY) },
-        outerRadius: { type: 'static', value: outerRadius * Math.max(scaleX, scaleY) },
-        innerRoundness: { type: 'static', value: innerRoundness },
-        outerRoundness: { type: 'static', value: outerRoundness },
-        fills,
-        strokes,
-        position: { type: 'static', value: position },
-      };
-    } else {
-      shapeData = {
-        primitiveType: IRShapePrimitiveType.Polygon,
-        pointCount,
-        radius: { type: 'static', value: outerRadius * Math.max(scaleX, scaleY) },
-        roundness: { type: 'static', value: outerRoundness },
-        fills,
-        strokes,
-        position: { type: 'static', value: position },
-      };
-    }
-  } else {
-    return null;
-  }
-
-  if (transform != null) {
-    // Gradient endpoints use the shape's local pixel space.
-    for (const paint of [...shapeData.fills, ...shapeData.strokes.map(stroke => stroke.paint)]) {
-      if ('gradientStart' in paint && paint.gradientStart.type === 'static') {
-        paint.gradientStart = { type: 'static', value: [
-          paint.gradientStart.value[0] * scaleX, paint.gradientStart.value[1] * scaleY,
-        ] };
-      }
-      if ('gradientEnd' in paint && paint.gradientEnd.type === 'static') {
-        paint.gradientEnd = { type: 'static', value: [
-          paint.gradientEnd.value[0] * scaleX, paint.gradientEnd.value[1] * scaleY,
-        ] };
+      if (built != null) {
+        outputShapes.push(built);
       }
     }
   }
 
-  return shapeData;
+  return outputShapes;
 }
 
-/** Maps Lottie `sh` vertices and relative tangents to an IR Bezier path. */
-function convertSinglePath(shItem: Shape.Path): IRBezierPath | null {
-  const ks = shItem.ks;
-
-  if (ks == null) {
-    return null;
-  }
-
-  const keyData = ks.k;
-
-  if (keyData == null || Array.isArray(keyData) || keyData.v == null) {
-    return null;
-  }
-
-  const vertices: number[][] = keyData.v;
-  const relativeInTangents: number[][] = keyData.i ?? [];
-  const relativeOutTangents: number[][] = keyData.o ?? [];
-  const closed: boolean = keyData.c ?? false;
-
-  const points: Array<{ x: number; y: number }> = [];
-  const inTangents: Array<{ x: number; y: number }> = [];
-  const outTangents: Array<{ x: number; y: number }> = [];
-
-  for (let idx = 0; idx < vertices.length; idx++) {
-    const vx = vertices[idx][0];
-    const vy = vertices[idx][1];
-
-    points.push({ x: vx, y: vy });
-
-    const inTangent = relativeInTangents[idx] as number[] | undefined;
-    const inX = inTangent != null ? inTangent[0] : 0;
-    const inY = inTangent != null ? inTangent[1] : 0;
-
-    inTangents.push({ x: inX, y: inY });
-
-    const outTangent = relativeOutTangents[idx] as number[] | undefined;
-    const outX = outTangent != null ? outTangent[0] : 0;
-    const outY = outTangent != null ? outTangent[1] : 0;
-
-    outTangents.push({ x: outX, y: outY });
-  }
-
-  return { points, inTangents, outTangents, closed };
-}
-
-function buildCustomShapeData(
-  shPaths: Shape.Path[],
-  fills: IRShapePaint[],
-  strokes: IRShapeStroke[],
-  transform: Shape.Transform | null,
-): IRShape | null {
-  const customPaths: IRBezierPath[] = [];
-
-  for (const shItem of shPaths) {
-    const path = convertSinglePath(shItem);
-
-    if (path) {
-      customPaths.push(path);
-    }
-  }
-
-  if (customPaths.length === 0) {
-    return null;
-  }
-
-  const position: [number, number] = [0, 0];
-
-  if (transform != null) {
-    const trPosition = getStaticArrayValue(transform.p, [0, 0]);
-
-    position[0] = trPosition[0];
-    position[1] = trPosition[1];
-  }
-
-  const shapeData: IRShape = {
-    primitiveType: IRShapePrimitiveType.Custom,
-    customPaths: { type: 'static', value: customPaths },
-    fills,
-    strokes,
-    position: { type: 'static', value: position },
+/** Converts a Lottie Shape Layer's `shapes` tree into back-to-front `IRShape[]` and structured feature diagnostics. */
+export function convertLottieShapes(shapes: readonly LottieShapeElement[]): LottieShapeConversion {
+  const collector: ShapeFeatureCollector = {
+    unsupportedFeatures: new Set<string>(),
+    approximatedFeatures: new Set<string>(),
+    hasRenderableGeometry: false,
   };
+  const convertedShapes = convertScopeItems(
+    shapes,
+    IDENTITY_GROUP_MATRIX,
+    IDENTITY_OPACITY,
+    [],
+    collector,
+  );
 
-  return shapeData;
+  return {
+    shapes: convertedShapes,
+    unsupportedFeatures: Array.from(collector.unsupportedFeatures).sort(),
+    approximatedFeatures: Array.from(collector.approximatedFeatures).sort(),
+    hasRenderableGeometry: collector.hasRenderableGeometry,
+  };
 }

@@ -34,8 +34,17 @@ function isAnimatedFlag(flag: unknown): boolean {
   return flag === 1 || flag === true;
 }
 
+function isKeyframeRecordArray(value: unknown): value is LottieKeyframe[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+  const first = asRecord(value[0]);
+
+  return first != null && ('t' in first || 's' in first);
+}
+
 export function isKeyframedProperty(property: Record<string, unknown>): boolean {
-  return isAnimatedFlag(property['a']);
+  return isAnimatedFlag(property['a']) || (property['a'] === undefined && isKeyframeRecordArray(property['k']));
 }
 
 export function toFiniteNumber(value: unknown, fallback: number): number {
@@ -91,6 +100,50 @@ function resolveAxisValue(kf: LottieKeyframe, prevKf: LottieKeyframe | undefined
   return prevKf?.s?.[0] ?? 0;
 }
 
+function evalAxisEasing(
+  outHandle: LottieKeyframe['o'],
+  inHandle: LottieKeyframe['i'],
+  progress: number,
+): number {
+  if (progress <= 0) {
+    return 0;
+  }
+  if (progress >= 1) {
+    return 1;
+  }
+  const ox = Math.min(1, Math.max(0, toFirstNumber(outHandle?.x) ?? 0));
+  const oy = toFirstNumber(outHandle?.y) ?? 0;
+  const ix = Math.min(1, Math.max(0, toFirstNumber(inHandle?.x) ?? 1));
+  const iy = toFirstNumber(inHandle?.y) ?? 1;
+
+  if (Math.abs(ox - oy) <= 1e-6 && Math.abs(ix - iy) <= 1e-6) {
+    return progress;
+  }
+
+  let low = 0;
+  let high = 1;
+  let u = progress;
+
+  for (let iter = 0; iter < 24; iter++) {
+    const inv = 1 - u;
+    const x = 3 * inv * inv * u * ox + 3 * inv * u * u * ix + u * u * u;
+    const diff = x - progress;
+
+    if (Math.abs(diff) <= 1e-9) {
+      break;
+    }
+    if (diff < 0) {
+      low = u;
+    } else {
+      high = u;
+    }
+    u = 0.5 * (low + high);
+  }
+  const inv = 1 - u;
+
+  return 3 * inv * inv * u * oy + 3 * inv * u * u * iy + u * u * u;
+}
+
 function interpolateAxisValue(keyframes: LottieKeyframe[], targetTime: number): number {
   if (keyframes.length === 0) {
     return 0;
@@ -107,12 +160,18 @@ function interpolateAxisValue(keyframes: LottieKeyframe[], targetTime: number): 
     const currentKf = keyframes[i];
     const nextKf = keyframes[i + 1];
 
-    if (targetTime >= currentKf.t && targetTime <= nextKf.t) {
-      const progress = (targetTime - currentKf.t) / (nextKf.t - currentKf.t);
+    if (targetTime >= currentKf.t && targetTime < nextKf.t) {
       const startVal = resolveAxisValue(currentKf, i > 0 ? keyframes[i - 1] : undefined);
+
+      if (currentKf.h === 1) {
+        return startVal;
+      }
+      const span = nextKf.t - currentKf.t;
+      const progress = span > 1e-9 ? (targetTime - currentKf.t) / span : 0;
+      const eased = evalAxisEasing(currentKf.o, currentKf.i, progress);
       const endVal = resolveAxisValue(nextKf, currentKf);
 
-      return startVal + (endVal - startVal) * progress;
+      return startVal + (endVal - startVal) * eased;
     }
   }
 
@@ -154,8 +213,8 @@ function mergeSeparatedPosition(pRecord: Record<string, unknown>): { property: L
   const xProp = asSeparatedAxisProp(pRecord['x']);
   const yProp = asSeparatedAxisProp(pRecord['y']);
 
-  const xAnimated = xProp?.a === 1;
-  const yAnimated = yProp?.a === 1;
+  const xAnimated = xProp != null && isKeyframedProperty(xProp);
+  const yAnimated = yProp != null && isKeyframedProperty(yProp);
 
   function getStaticAxisValue(prop: SeparatedAxisProp | undefined): number {
     if (prop == null) {
@@ -178,8 +237,8 @@ function mergeSeparatedPosition(pRecord: Record<string, unknown>): { property: L
     };
   }
 
-  const xKeyframes = xProp?.a === 1 ? xProp.k : [];
-  const yKeyframes = yProp?.a === 1 ? yProp.k : [];
+  const xKeyframes = xAnimated && Array.isArray(xProp?.k) ? (xProp.k as LottieKeyframe[]) : [];
+  const yKeyframes = yAnimated && Array.isArray(yProp?.k) ? (yProp.k as LottieKeyframe[]) : [];
   const xStaticVal = !xAnimated ? getStaticAxisValue(xProp) : 0;
   const yStaticVal = !yAnimated ? getStaticAxisValue(yProp) : 0;
 

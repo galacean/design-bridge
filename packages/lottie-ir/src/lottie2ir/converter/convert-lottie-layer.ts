@@ -1,6 +1,6 @@
 import {
-  IREndBehavior, type IRLayer, type IRLayerMatte,
-  type IRLayerTime, type IRLayerType, type IRLocalBounds, type IRMask, type IRPrecompTime,
+  IREndBehavior, type IRLayer, type IRLayerTime, type IRLayerType,
+  type IRLocalBounds, type IRMask, type IRMatteMode, type IRPrecompTime,
 } from '@galacean/animation-ir';
 import type { Text } from '@lottie-animation-community/lottie-types';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
@@ -10,6 +10,7 @@ import type {
 import { mapLottieBlendModeToIR } from '../../common/blend-mode';
 import { parseHexColorToIR } from '../../common/color';
 import { createLottieDiagnostic } from '../../common/conversion-diagnostic';
+import { isRecord } from '../../common/json-normalization';
 import { isFiniteNumber, toFiniteNumber } from '../parser/parse-lottie-property';
 import { convertLottieMasks } from './convert-lottie-mask';
 import { SHAPE_FEATURE_LABELS, convertLottieShapes } from './convert-lottie-shapes';
@@ -20,6 +21,8 @@ import { convertLottieTransform, hasAnimatedAnchor } from './convert-lottie-tran
 interface CompositionFrameRange {
   inPoint: number;
   outPoint: number;
+  width: number;
+  height: number;
 }
 
 interface ConvertLottieLayerOptions {
@@ -27,7 +30,11 @@ interface ConvertLottieLayerOptions {
   asset?: LottieImageAsset | LottiePrecompAsset;
   id: string;
   parentLayerId?: string;
-  matte?: IRLayerMatte;
+  matte?: {
+    sourceLayerId: string;
+    mode: IRMatteMode;
+    inverted?: boolean;
+  };
   compositionRange: CompositionFrameRange;
   precompCompositionId?: string;
   fontAssetIdByName: ReadonlyMap<string, string>;
@@ -74,6 +81,15 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
   const transform = convertLottieTransform(layer);
   const { time, clippedOut } = buildTimeContext(layer, options.compositionRange);
 
+  if (layer.ty === 0 && isRecord(layerRecord['tm'])) {
+    diagnostics.push(createLottieDiagnostic({
+      code: 'unsupported-time-remap',
+      message:
+        `Precomposition layer '${layer['nm']}' uses time remapping (tm), which Animation IR preserves only ` +
+        'in LottieToIRPreservedData; normalized playback uses linear precomposition timing.',
+      layerInd: layer['ind'],
+    }));
+  }
   if (hasAnimatedAnchor(layer)) {
     diagnostics.push(createLottieDiagnostic({
       code: 'animated-anchor-fallback',
@@ -127,7 +143,7 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
   }
 
   // Invalid or disjoint parent bounds make the layer invisible.
-  if (clippedOut && transform.opacity != null) {
+  if (clippedOut) {
     transform.opacity = { type: 'static', value: 0 };
   }
 
@@ -155,7 +171,13 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
     ...(maskConversion.masks.length > 0 && { masks: maskConversion.masks }),
   } as IRLayer;
 
-  const localBounds = computeLottieLocalBounds(convertedLayer, layer, asset, textConversion?.localBounds);
+  const localBounds = computeLottieLocalBounds(
+    convertedLayer,
+    layer,
+    asset,
+    textConversion?.localBounds,
+    options.compositionRange,
+  );
 
   if (localBounds != null) {
     convertedLayer.localBounds = localBounds;
@@ -169,15 +191,26 @@ function computeLottieLocalBounds(
   sourceLayer: LottieVisualLayer,
   asset: LottieImageAsset | LottiePrecompAsset | undefined,
   textBounds: IRLocalBounds | undefined,
+  compositionRange: CompositionFrameRange,
 ): IRLocalBounds | undefined {
   if (node.type === 'image' || node.type === 'precomp') {
     const sourceRecord = sourceLayer as unknown as Record<string, unknown>;
     const assetRecord = asset as unknown as Record<string, unknown> | undefined;
-    const width = toFiniteNumber(sourceRecord['w'] ?? assetRecord?.['w'], 0);
-    const height = toFiniteNumber(sourceRecord['h'] ?? assetRecord?.['h'], 0);
+    const rawSourceW = toFiniteNumber(sourceRecord['w'], 0);
+    const rawSourceH = toFiniteNumber(sourceRecord['h'], 0);
+    const width = rawSourceW > 0 ? rawSourceW : toFiniteNumber(assetRecord?.['w'], 0);
+    const height = rawSourceH > 0 ? rawSourceH : toFiniteNumber(assetRecord?.['h'], 0);
 
     if (width > 0 && height > 0) {
       return { x: 0, y: 0, width, height };
+    }
+    if (node.type === 'image') {
+      return {
+        x: 0,
+        y: 0,
+        width: Math.max(1, compositionRange.width),
+        height: Math.max(1, compositionRange.height),
+      };
     }
   }
 

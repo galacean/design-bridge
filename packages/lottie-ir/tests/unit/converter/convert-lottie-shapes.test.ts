@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { IRLineCap, IRLineJoin, IRShapePrimitiveType } from '@galacean/animation-ir';
-import type { IRSolidPaint } from '@galacean/animation-ir';
+import {
+  IRFillRule, IRLineCap, IRLineJoin, IRPaintType, IRShapePrimitiveType,
+} from '@galacean/animation-ir';
+import type { IRGradientPaint, IRSolidPaint } from '@galacean/animation-ir';
 import type { LottieShapeElement } from '../../../src/conversion';
+import { sampleAnimatedScalar } from '../../../src/lottie2ir/converter/compose-lottie-shape-transform';
 import { convertLottieShapes } from '../../../src/lottie2ir/converter/convert-lottie-shapes';
 import {
   expectShapePrimitive, expectStaticValue, minimalTransform, solidFill, solidStroke,
@@ -144,10 +147,14 @@ describe('convertLottieShapes', () => {
     const { shapes: resultA } = convertLottieShapes(rectThenEllipse);
     const { shapes: resultB } = convertLottieShapes(ellipseThenRect);
 
-    expect(resultA).toHaveLength(1);
-    expect(resultB).toHaveLength(1);
-    expect(resultA[0].primitiveType).toBe(IRShapePrimitiveType.Ellipse);
-    expect(resultB[0].primitiveType).toBe(IRShapePrimitiveType.Rectangle);
+    expect(resultA.map(shape => shape.primitiveType)).toEqual([
+      IRShapePrimitiveType.Ellipse,
+      IRShapePrimitiveType.Rectangle,
+    ]);
+    expect(resultB.map(shape => shape.primitiveType)).toEqual([
+      IRShapePrimitiveType.Rectangle,
+      IRShapePrimitiveType.Ellipse,
+    ]);
   });
 
   it('keeps parsing stable with trim-path modifier order changes', () => {
@@ -576,5 +583,477 @@ describe('convertLottieShapes', () => {
 
     expect(path.inTangents[0]).toEqual({ x: 0, y: 27.6 });
     expect(path.outTangents[0]).toEqual({ x: 0, y: -27.6 });
+  });
+
+  it('traverses top-level sh, sibling child groups, inherited group transforms, and evenodd fillRule', () => {
+    const topLevelResult = convertLottieShapes([
+      {
+        ty: 'sh',
+        ks: {
+          k: {
+            v: [[0, 0], [20, 0], [20, 20]],
+            i: [[0, 0], [0, 0], [0, 0]],
+            o: [[0, 0], [0, 0], [0, 0]],
+            c: true,
+          },
+        },
+      },
+      { ty: 'fl', r: 2, c: { k: [1, 0, 0, 1] }, o: { k: 100 } },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(topLevelResult.shapes).toHaveLength(1);
+    expect(topLevelResult.shapes[0].primitiveType).toBe(IRShapePrimitiveType.Custom);
+    expect(topLevelResult.shapes[0].fillRule).toBe(IRFillRule.EvenOdd);
+
+    const nestedGroupsResult = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          {
+            ty: 'gr',
+            it: [
+              { ty: 'rc', p: { k: [5, 0] }, s: { k: [20, 10] }, r: { k: 0 } },
+              solidFill([1, 0, 0, 1]),
+              minimalTransform(),
+            ],
+          },
+          {
+            ty: 'gr',
+            it: [
+              { ty: 'el', p: { k: [0, 10] }, s: { k: [40, 20] } },
+              solidFill([0, 1, 0, 1]),
+              minimalTransform(),
+            ],
+          },
+          {
+            ty: 'tr',
+            p: { k: [10, 20] },
+            a: { k: [0, 0] },
+            s: { k: [200, 100] },
+            r: { k: 0 },
+            o: { k: 50 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(nestedGroupsResult.shapes.map(shape => shape.primitiveType)).toEqual([
+      IRShapePrimitiveType.Ellipse,
+      IRShapePrimitiveType.Rectangle,
+    ]);
+    const ellipse = expectShapePrimitive(nestedGroupsResult.shapes[0], IRShapePrimitiveType.Ellipse);
+    const rect = expectShapePrimitive(nestedGroupsResult.shapes[1], IRShapePrimitiveType.Rectangle);
+
+    expect(expectStaticValue(ellipse.position)).toEqual([10, 30]);
+    expect(expectStaticValue(ellipse.xRadius)).toBe(40);
+    expect(expectStaticValue(ellipse.yRadius)).toBe(10);
+    expect(expectStaticValue((ellipse.fills[0] as IRSolidPaint).color)).toEqual([0, 1, 0, 0.5]);
+    expect(expectStaticValue(rect.position)).toEqual([20, 20]);
+    expect(expectStaticValue(rect.width)).toBe(40);
+    expect(expectStaticValue(rect.height)).toBe(10);
+  });
+
+  it('imports animated shape dimensions and solid fill keyframes without falling back to defaults', () => {
+    const { shapes, unsupportedFeatures } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          {
+            ty: 'rc',
+            p: { a: 0, k: [0, 0] },
+            s: {
+              k: [
+                { t: 0, s: [20, 10], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } },
+                { t: 12, s: [60, 10] },
+              ],
+            },
+            r: { a: 0, k: 0 },
+          },
+          {
+            ty: 'fl',
+            c: {
+              a: 1,
+              k: [
+                { t: 0, s: [1, 0, 0, 1], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } },
+                { t: 12, s: [0, 0, 1, 1] },
+              ],
+            },
+            o: { a: 0, k: 100 },
+          },
+          minimalTransform(),
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(unsupportedFeatures).toEqual([]);
+    const rect = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Rectangle);
+
+    expect(rect.width).toMatchObject({
+      type: 'keyframed',
+      keyframes: [{ frame: 0, value: 20 }, { frame: 12, value: 60 }],
+    });
+    expect(expectStaticValue(rect.height)).toBe(10);
+    expect((rect.fills[0] as IRSolidPaint).color).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: [1, 0, 0, 1] },
+        { frame: 12, value: [0, 0, 1, 1] },
+      ],
+    });
+  });
+
+  it('interpolates gradient opacity stops by position instead of pairing by array index', () => {
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'rc', p: { k: [0, 0] }, s: { k: [100, 50] }, r: { k: 0 } },
+          {
+            ty: 'gf',
+            t: 1,
+            o: { k: 100 },
+            s: { k: [0, 0] },
+            e: { k: [100, 0] },
+            g: {
+              p: 3,
+              k: {
+                k: [
+                  0, 1, 0, 0,
+                  0.5, 0, 1, 0,
+                  1, 0, 0, 1,
+                  0, 0,
+                  1, 1,
+                ],
+              },
+            },
+          },
+          minimalTransform(),
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const gradient = shapes[0].fills[0] as IRGradientPaint;
+
+    expect(gradient.type).toBe(IRPaintType.LinearGradient);
+    const stops = expectStaticValue(gradient.gradientStops);
+
+    expect(stops.map(stop => [stop[0], stop[4]])).toEqual([
+      [0, 0],
+      [0.5, 0.5],
+      [1, 1],
+    ]);
+  });
+
+  it('preserves intermediate quadratic curve when multiplying animated group and fill opacities', () => {
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'rc', p: { k: [0, 0] }, s: { k: [40, 40] }, r: { k: 0 } },
+          {
+            ty: 'fl',
+            c: { k: [1, 0, 0, 1] },
+            o: { a: 1, k: [{ t: 0, s: [0], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } }, { t: 10, s: [100] }] },
+          },
+          {
+            ty: 'tr',
+            p: { k: [0, 0] },
+            a: { k: [0, 0] },
+            s: { k: [100, 100] },
+            r: { k: 0 },
+            o: { a: 1, k: [{ t: 0, s: [0], o: { x: [0], y: [0] }, i: { x: [1], y: [1] } }, { t: 10, s: [100] }] },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const composedOpacity = (shapes[0].fills[0] as IRSolidPaint).opacity!;
+
+    expect(sampleAnimatedScalar(composedOpacity, 5)).toBeCloseTo(0.25, 4);
+  });
+
+  it('merges static outer contour and animated inner hole contour into a single compound custom shape', () => {
+    const outerBox = {
+      c: true,
+      v: [[0, 0], [100, 0], [100, 100], [0, 100]],
+      i: [[0, 0], [0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0], [0, 0]],
+    };
+    const holeStart = {
+      c: true,
+      v: [[20, 20], [40, 20], [40, 40], [20, 40]],
+      i: [[0, 0], [0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0], [0, 0]],
+    };
+    const holeEnd = {
+      c: true,
+      v: [[50, 20], [70, 20], [70, 40], [50, 40]],
+      i: [[0, 0], [0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'sh', ks: { a: 0, k: outerBox } },
+          {
+            ty: 'sh',
+            ks: {
+              a: 1,
+              k: [
+                { t: 0, s: [holeStart], o: { x: 0, y: 0 }, i: { x: 1, y: 1 } },
+                { t: 10, s: [holeEnd] },
+              ],
+            },
+          },
+          { ty: 'fl', r: 2, c: { k: [1, 0, 0, 1] }, o: { k: 100 } },
+          minimalTransform(),
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(shapes).toHaveLength(1);
+    const compound = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(compound.fillRule).toBe(IRFillRule.EvenOdd);
+    expect(compound.customPaths.type).toBe('keyframed');
+    if (compound.customPaths.type === 'keyframed') {
+      expect(compound.customPaths.keyframes[0].value).toHaveLength(2);
+      expect(compound.customPaths.keyframes[1].value).toHaveLength(2);
+      expect(compound.customPaths.keyframes[1].value[1].points[0]).toEqual({ x: 50, y: 20 });
+    }
+  });
+
+  it('rotates group geometry around a non-zero group anchor without shifting the pivot', () => {
+    const unitTriangle = {
+      c: true,
+      v: [[50, 50], [60, 50], [50, 70]],
+      i: [[0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'sh', ks: { a: 0, k: unitTriangle } },
+          solidFill([1, 0, 0, 1]),
+          {
+            ty: 'tr',
+            p: { k: [50, 50] },
+            a: { k: [50, 50] },
+            s: { k: [100, 100] },
+            r: { k: 90 },
+            o: { k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const rotatedShape = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+    const pos = expectStaticValue(rotatedShape.position);
+    const points = expectStaticValue(rotatedShape.customPaths)[0].points;
+
+    expect(pos[0] + points[0].x).toBeCloseTo(50, 6);
+    expect(pos[1] + points[0].y).toBeCloseTo(50, 6);
+    expect(pos[0] + points[1].x).toBeCloseTo(50, 6);
+    expect(pos[1] + points[1].y).toBeCloseTo(60, 6);
+  });
+
+  it('bakes animated group scale into custom paths while preserving position easing tangents', () => {
+    const unitTriangle = {
+      c: true,
+      v: [[50, 50], [60, 50], [50, 70]],
+      i: [[0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'sh', ks: { a: 0, k: unitTriangle } },
+          solidFill([0, 1, 0, 1]),
+          {
+            ty: 'tr',
+            p: {
+              a: 1,
+              k: [
+                { t: 0, s: [0, 0], o: { x: 0.2, y: 0.9 }, i: { x: 0.8, y: 1 } },
+                { t: 10, s: [100, 0] },
+              ],
+            },
+            a: { k: [0, 0] },
+            s: {
+              a: 1,
+              k: [
+                { t: 0, s: [0, 0], o: { x: 0.2, y: 1.2 }, i: { x: 0.8, y: 1 } },
+                { t: 10, s: [200, 200] },
+              ],
+            },
+            r: { k: 0 },
+            o: { k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const scalePopShape = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(scalePopShape.customPaths).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, outTangent: { x: 0.2, y: 1.2 }, value: [{ points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }] }] },
+        { frame: 10, inTangent: { x: 0.8, y: 1 }, value: [{ points: [{ x: 100, y: 100 }, { x: 120, y: 100 }, { x: 100, y: 140 }] }] },
+      ],
+    });
+    expect(scalePopShape.position).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, outTangent: { x: 0.2, y: 0.9 } },
+        { frame: 10, inTangent: { x: 0.8, y: 1 } },
+      ],
+    });
+  });
+
+  it('composes non-uniform group scale before group rotation', () => {
+    const unitVector = {
+      c: false,
+      v: [[0, 0], [10, 0]],
+      i: [[0, 0], [0, 0]],
+      o: [[0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'sh', ks: { a: 0, k: unitVector } },
+          solidStroke([1, 0, 0, 1], 2),
+          {
+            ty: 'tr',
+            p: { k: [0, 0] },
+            a: { k: [0, 0] },
+            s: { k: [200, 100] },
+            r: { k: 90 },
+            o: { k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const custom = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+    const tip = expectStaticValue(custom.customPaths)[0].points[1];
+
+    // Scaling `[10, 0]` by `[2, 1]` yields `[20, 0]`, then rotating +90 deg yields `[0, 20]` (not `[0, 10]`).
+    expect(tip.x).toBeCloseTo(0, 6);
+    expect(tip.y).toBeCloseTo(20, 6);
+  });
+
+  it('evaluates stroke width and paint opacity in the group scope where the paint is defined', () => {
+    const unitTriangle = {
+      c: true,
+      v: [[0, 0], [10, 0], [0, 10]],
+      i: [[0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          {
+            ty: 'gr',
+            it: [
+              { ty: 'sh', ks: { a: 0, k: unitTriangle } },
+              {
+                ty: 'tr',
+                p: { k: [0, 0] },
+                a: { k: [0, 0] },
+                s: { k: [300, 300] },
+                r: { k: 0 },
+                o: { k: 20 },
+              },
+            ],
+          },
+          solidStroke([1, 1, 1, 1], 4, 100, 1, 1),
+          {
+            ty: 'tr',
+            p: { k: [0, 0] },
+            a: { k: [0, 0] },
+            s: { k: [100, 100] },
+            r: { k: 0 },
+            o: { k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const scopedShape = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(expectStaticValue(scopedShape.strokes[0].width)).toBeCloseTo(4, 6);
+    expect(expectStaticValue((scopedShape.strokes[0].paint as IRSolidPaint).color)[3]).toBeCloseTo(1, 6);
+  });
+
+  it('rotates inner animated translation and outer gradient direction by outer group rotation', () => {
+    const unitTriangle = {
+      c: true,
+      v: [[0, 0], [10, 0], [0, 10]],
+      i: [[0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0]],
+    };
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          {
+            ty: 'gr',
+            it: [
+              { ty: 'sh', ks: { a: 0, k: unitTriangle } },
+              {
+                ty: 'tr',
+                p: { a: 1, k: [{ t: 0, s: [0, 0], h: 1 }, { t: 10, s: [20, 0] }] },
+                a: { k: [0, 0] },
+                s: { k: [100, 100] },
+                r: { k: 0 },
+                o: { k: 100 },
+              },
+            ],
+          },
+          {
+            ty: 'gf',
+            t: 1,
+            o: { k: 100 },
+            s: { k: [0, 0] },
+            e: { k: [10, 0] },
+            g: { p: 2, k: { k: [0, 1, 0, 0, 1, 0, 0, 1] } },
+          },
+          {
+            ty: 'tr',
+            p: { k: [0, 0] },
+            a: { k: [0, 0] },
+            s: { k: [100, 100] },
+            r: { k: 90 },
+            o: { k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    const rotatedShape = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(rotatedShape.position).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: [0, 0], hold: true },
+        { frame: 10, value: [expect.closeTo(0, 5), expect.closeTo(20, 5)] },
+      ],
+    });
+    const gradFill = rotatedShape.fills[0] as IRGradientPaint;
+    const startAt0 = gradFill.gradientStart.type === 'keyframed'
+      ? gradFill.gradientStart.keyframes[0].value
+      : gradFill.gradientStart.value;
+    const endAt0 = gradFill.gradientEnd.type === 'keyframed'
+      ? gradFill.gradientEnd.keyframes[0].value
+      : gradFill.gradientEnd.value;
+
+    expect(endAt0[0] - startAt0[0]).toBeCloseTo(0, 5);
+    expect(endAt0[1] - startAt0[1]).toBeCloseTo(10, 5);
   });
 });

@@ -109,6 +109,10 @@ export interface LottieCompositionSourceBinding {
   /** Source Precomposition Asset ID; required when `sourceKind === 'precomp'`. */
   sourceAssetId?: string;
   sourceName?: string;
+  /** Original Precomposition Asset canvas width when explicitly authored on the Lottie asset. */
+  sourceWidth?: number;
+  /** Original Precomposition Asset canvas height when explicitly authored on the Lottie asset. */
+  sourceHeight?: number;
   /** Top-to-bottom Lottie layer stack order of converted IR Layers and `unmappedLayers` slots. */
   sourceLayerOrder: LottieLayerStackOrderEntry[];
   unmappedLayers?: LottieUnmappedLayerEntry[];
@@ -117,11 +121,13 @@ export interface LottieCompositionSourceBinding {
 }
 
 /**
- * Lottie-owned data retained outside Animation IR; keep it paired with the Scene returned by `convertLottieToIR`.
- * Use `updateLottieToIRPreservedData` to reconcile IR edits before passing it to `convertIRToLottie`.
+ * Opaque Lottie-owned snapshot paired with the `IRScene` returned by `convertLottieToIR`.
+ * Pass it unchanged to `convertIRToLottie` to retain data outside normalized IR while automatically
+ * reconciling any fields edited on the `IRScene`.
  */
 export interface LottieToIRPreservedData {
   version: typeof LOTTIE_PRESERVED_DATA_VERSION;
+  readonly baselineScene: IRScene;
   sourceDocument?: LottieDocumentPreservedData;
   assetBindings: Record<string, LottieAssetPreservedData>;
   compositionBindings: Record<string, LottieCompositionSourceBinding>;
@@ -140,8 +146,25 @@ export function assertLottieToIRPreservedDataMatchesScene(
       `[lottie-ir:preserved-data] Unsupported preserved data version '${String(preservedData.version)}'.`,
     );
   }
-  if (preservedData.sourceDocument !== undefined && !isRecord(preservedData.sourceDocument)) {
-    throw new TypeError('[lottie-ir:preserved-data] sourceDocument must be an object when present.');
+  if (!isRecord(preservedData.baselineScene)) {
+    throw new TypeError('[lottie-ir:preserved-data] baselineScene must be an IRScene object.');
+  }
+  if (preservedData.sourceDocument !== undefined) {
+    if (!isRecord(preservedData.sourceDocument)) {
+      throw new TypeError('[lottie-ir:preserved-data] sourceDocument must be an object when present.');
+    }
+    const sourceDocRecord: Record<string, unknown> = preservedData.sourceDocument;
+
+    for (const recordKey of ['meta', 'metadata', 'mb', 'slots']) {
+      if (sourceDocRecord[recordKey] !== undefined && !isRecord(sourceDocRecord[recordKey])) {
+        throw new TypeError(`[lottie-ir:preserved-data] sourceDocument.${recordKey} must be an object.`);
+      }
+    }
+    for (const arrayKey of ['markers', 'chars', 'comps', 'unmappedAssets']) {
+      if (sourceDocRecord[arrayKey] !== undefined && !Array.isArray(sourceDocRecord[arrayKey])) {
+        throw new TypeError(`[lottie-ir:preserved-data] sourceDocument.${arrayKey} must be an array.`);
+      }
+    }
   }
   if (!isRecord(preservedData.assetBindings)) {
     throw new TypeError('[lottie-ir:preserved-data] assetBindings must be an object.');
@@ -161,6 +184,22 @@ export function assertLottieToIRPreservedDataMatchesScene(
     if (!isRecord(binding) || (binding['assetType'] !== 'image' && binding['assetType'] !== 'font')) {
       throw new TypeError(`[lottie-ir:preserved-data] Asset binding '${assetId}' is invalid.`);
     }
+    if (
+      binding['assetType'] === 'image' &&
+      (typeof binding['sourceAssetId'] !== 'string' || typeof binding['p'] !== 'string')
+    ) {
+      throw new TypeError(`[lottie-ir:preserved-data] Image asset binding '${assetId}' is missing required strings.`);
+    }
+    if (
+      binding['assetType'] === 'font' &&
+      (
+        typeof binding['fName'] !== 'string' ||
+        typeof binding['fFamily'] !== 'string' ||
+        typeof binding['fStyle'] !== 'string'
+      )
+    ) {
+      throw new TypeError(`[lottie-ir:preserved-data] Font asset binding '${assetId}' is missing required strings.`);
+    }
     if (binding['assetType'] !== asset.type) {
       throw new TypeError(
         `[lottie-ir:preserved-data] Asset binding '${assetId}' expects type '${String(binding['assetType'])}', ` +
@@ -171,7 +210,6 @@ export function assertLottieToIRPreservedDataMatchesScene(
 
   const compositionById = new Map(scene.compositions.map(composition => [composition.id, composition] as const));
   let hasRootBinding = false;
-  const precompAssetIdSet = new Set<string>();
 
   for (const [compositionId, binding] of Object.entries(preservedData.compositionBindings)) {
     const composition = compositionById.get(compositionId);
@@ -203,12 +241,15 @@ export function assertLottieToIRPreservedDataMatchesScene(
           `[lottie-ir:preserved-data] Precomp binding '${compositionId}' requires a non-empty sourceAssetId.`,
         );
       }
-      if (precompAssetIdSet.has(sourceAssetId)) {
-        throw new TypeError(
-          `[lottie-ir:preserved-data] Precomposition Asset '${sourceAssetId}' is bound more than once.`,
-        );
+      for (const dimKey of ['sourceWidth', 'sourceHeight']) {
+        const dimVal = binding[dimKey];
+
+        if (dimVal !== undefined && (typeof dimVal !== 'number' || !Number.isFinite(dimVal) || dimVal <= 0)) {
+          throw new TypeError(
+            `[lottie-ir:preserved-data] Precomp binding '${compositionId}' ${dimKey} must be a positive number.`,
+          );
+        }
       }
-      precompAssetIdSet.add(sourceAssetId);
     } else {
       throw new TypeError(`[lottie-ir:preserved-data] Composition binding '${compositionId}' has invalid sourceKind.`);
     }
@@ -303,6 +344,9 @@ function assertLottieLayerPreservedData(value: unknown, path: string): void {
     if (value[field] !== undefined && !isRecord(value[field])) {
       throw new TypeError(`[lottie-ir:preserved-data] Layer data '${path}.${field}' must be an object.`);
     }
+  }
+  if (isRecord(value['matte']) && typeof value['matte']['tt'] !== 'number') {
+    throw new TypeError(`[lottie-ir:preserved-data] Layer data '${path}.matte.tt' must be a number.`);
   }
   for (const arrayField of ['effects', 'layerStyles', 'masksProperties', 'shapes']) {
     if (value[arrayField] !== undefined && !Array.isArray(value[arrayField])) {

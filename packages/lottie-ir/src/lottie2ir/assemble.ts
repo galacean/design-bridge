@@ -8,6 +8,7 @@ import {
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { createId } from '../common/id';
+import { normalizeJSONValue } from '../common/json-normalization';
 import {
   LOTTIE_PRESERVED_DATA_VERSION,
   type LottieCompositionSourceBinding,
@@ -76,23 +77,72 @@ export function assembleLottieIRScene(
   const diagnostics: ConversionDiagnostic[] = [];
   const fonts = json.fonts?.list ?? [];
   const rootCompositionId = createId();
-  const precompAssets = assets.filter(isPrecompAsset);
-  const assetById = new Map(
-    assets
-      .filter(asset => typeof asset.id === 'string' && asset.id !== '')
-      .map(asset => [asset.id, asset]),
-  );
-  const compositionIdByAssetId = new Map<string, string>();
-  const referencedDimensionsByAssetId = collectReferencedPrecompDimensions(layers, precompAssets);
+  const seenPrecompAssetIds = new Set<string>();
+  const precompAssets = assets.filter((asset): asset is LottiePrecompAsset => {
+    if (!isPrecompAsset(asset) || typeof asset.id !== 'string' || asset.id === '') {
+      return false;
+    }
+    if (seenPrecompAssetIds.has(asset.id)) {
+      return false;
+    }
+    seenPrecompAssetIds.add(asset.id);
+
+    return true;
+  });
+  const assetById = new Map<string, LottieAsset>();
+
+  for (const asset of assets) {
+    if (typeof asset.id === 'string' && asset.id !== '' && !assetById.has(asset.id)) {
+      assetById.set(asset.id, asset);
+    }
+  }
+  const precompAssetById = new Map(precompAssets.map(asset => [String(asset.id), asset] as const));
+  const precompVariantIdByKey = new Map<string, string>();
+  const emittedPrecompAssetIds = new Set<string>();
+  const pendingPrecompQueue: Array<{
+    asset: LottiePrecompAsset;
+    irCompositionId: string;
+    width: number;
+    height: number;
+  }> = [];
+  const forbiddenBackEdgesByPrecompId = collectCyclicPrecompBackEdges(precompAssets);
   const fontSourceLayers = [
     ...layers.toReversed(),
     ...precompAssets.flatMap(asset => asset.layers.toReversed()),
   ];
   const fontRegistry = buildLottieFontAssetRegistry(fontSourceLayers, fonts, options?.resolveResourceUrl);
 
-  for (const asset of precompAssets) {
-    compositionIdByAssetId.set(String(asset.id), createId());
-  }
+  const resolveOrAllocatePrecompVariant = (
+    refId: string,
+    layerWidth: unknown,
+    layerHeight: unknown,
+    parentWidth: number,
+    parentHeight: number,
+  ): string | undefined => {
+    const targetAsset = precompAssetById.get(refId);
+
+    if (targetAsset == null) {
+      return undefined;
+    }
+    const instWidth = resolvePositiveDimension(layerWidth, resolvePositiveDimension(targetAsset.w, parentWidth));
+    const instHeight = resolvePositiveDimension(layerHeight, resolvePositiveDimension(targetAsset.h, parentHeight));
+    const variantKey = `${refId}|${instWidth}x${instHeight}`;
+    let variantId = precompVariantIdByKey.get(variantKey);
+
+    if (variantId == null) {
+      variantId = createId();
+      precompVariantIdByKey.set(variantKey, variantId);
+      emittedPrecompAssetIds.add(refId);
+      pendingPrecompQueue.push({
+        asset: targetAsset,
+        irCompositionId: variantId,
+        width: instWidth,
+        height: instHeight,
+      });
+    }
+
+    return variantId;
+  };
 
   const compositionBindings: Record<string, LottieCompositionSourceBinding> = {};
 
@@ -101,11 +151,16 @@ export function assembleLottieIRScene(
     compositionLayers: LottieLayer[],
     compositionInPoint: number,
     compositionOutPoint: number,
+    compositionWidth: number,
+    compositionHeight: number,
     sourceMeta: {
       sourceKind: 'root' | 'precomp';
       sourceAssetId?: string;
       sourceName?: string;
+      sourceWidth?: number;
+      sourceHeight?: number;
       irCompositionId?: string;
+      forbiddenPrecompAssetIds?: ReadonlySet<string>;
     },
   ): IRLayer[] => {
     const parsed = parseLottieLayerStack({
@@ -114,14 +169,24 @@ export function assembleLottieIRScene(
       fonts,
       inPoint: compositionInPoint,
       outPoint: compositionOutPoint,
+      forbiddenPrecompAssetIds: sourceMeta.forbiddenPrecompAssetIds,
     });
     const convertedLayers: IRLayer[] = [];
     const helperIdsByChildLayerId = new Map<string, string[]>();
 
     diagnostics.push(...parsed.diagnostics);
     for (const context of parsed.contexts) {
+      const sourceRecord = context.sourceLayer as unknown as Record<string, unknown>;
       const refId = 'refId' in context.sourceLayer ? context.sourceLayer.refId : undefined;
-      const precompCompositionId = refId != null ? compositionIdByAssetId.get(String(refId)) : undefined;
+      const precompCompositionId = context.sourceLayer.ty === 0 && typeof refId === 'string' && refId !== ''
+        ? resolveOrAllocatePrecompVariant(
+            refId,
+            sourceRecord['w'],
+            sourceRecord['h'],
+            compositionWidth,
+            compositionHeight,
+          )
+        : undefined;
       let parentLayerId = context.parentLayerId;
       const helperIds: string[] = [];
 
@@ -152,7 +217,12 @@ export function assembleLottieIRScene(
         id: context.layerId,
         parentLayerId,
         matte: context.matte,
-        compositionRange: { inPoint: compositionInPoint, outPoint: compositionOutPoint },
+        compositionRange: {
+          inPoint: compositionInPoint,
+          outPoint: compositionOutPoint,
+          width: compositionWidth,
+          height: compositionHeight,
+        },
         precompCompositionId,
         fontAssetIdByName: fontRegistry.assetIdByFontName,
         fonts,
@@ -168,6 +238,8 @@ export function assembleLottieIRScene(
         sourceKind: sourceMeta.sourceKind,
         sourceAssetId: sourceMeta.sourceAssetId,
         sourceName: sourceMeta.sourceName,
+        sourceWidth: sourceMeta.sourceWidth,
+        sourceHeight: sourceMeta.sourceHeight,
         contexts: parsed.contexts,
         unmappedLayers: parsed.unmappedLayers,
         helperIdsByChildLayerId,
@@ -177,7 +249,7 @@ export function assembleLottieIRScene(
     return convertedLayers;
   };
 
-  const rootLayers = convertCompositionLayers(layers, ip, op, {
+  const rootLayers = convertCompositionLayers(layers, ip, op, width, height, {
     sourceKind: 'root',
     sourceName: name,
     irCompositionId: rootCompositionId,
@@ -194,35 +266,75 @@ export function assembleLottieIRScene(
     }),
   ];
 
-  for (const asset of precompAssets) {
+  const emitPrecompVariantComposition = (
+    asset: LottiePrecompAsset,
+    compositionId: string,
+    compositionWidth: number,
+    compositionHeight: number,
+  ): void => {
     const assetLayers = asset.layers;
     const sourceAssetId = String(asset.id);
-    const compositionId = compositionIdByAssetId.get(sourceAssetId);
-
-    if (compositionId == null) {
-      continue;
-    }
     const inPoint = 0;
     const outPoint = resolvePrecompOutPoint(assetLayers, ip, op);
-    const referencedDimensions = referencedDimensionsByAssetId.get(sourceAssetId);
-    const compositionWidth = resolvePositiveDimension(asset.w, referencedDimensions?.width ?? width);
-    const compositionHeight = resolvePositiveDimension(asset.h, referencedDimensions?.height ?? height);
-    const childLayers = convertCompositionLayers(assetLayers, inPoint, outPoint, {
-      sourceKind: 'precomp',
-      sourceAssetId,
-      sourceName: typeof asset.nm === 'string' ? asset.nm : undefined,
-      irCompositionId: compositionId,
-    });
+    const sourceName = typeof asset.nm === 'string' && asset.nm !== '' ? asset.nm : undefined;
+    const authoredAssetWidth = resolvePositiveDimension(asset.w, 0);
+    const authoredAssetHeight = resolvePositiveDimension(asset.h, 0);
+    const childLayers = convertCompositionLayers(
+      assetLayers,
+      inPoint,
+      outPoint,
+      compositionWidth,
+      compositionHeight,
+      {
+        sourceKind: 'precomp',
+        sourceAssetId,
+        sourceName,
+        ...(authoredAssetWidth > 0 && { sourceWidth: authoredAssetWidth }),
+        ...(authoredAssetHeight > 0 && { sourceHeight: authoredAssetHeight }),
+        irCompositionId: compositionId,
+        forbiddenPrecompAssetIds: forbiddenBackEdgesByPrecompId.get(sourceAssetId),
+      },
+    );
 
     compositions.push(buildIRCompositionFromIRLayers(childLayers, {
       id: compositionId,
-      name: sourceAssetId,
+      name: sourceName ?? sourceAssetId,
       width: compositionWidth,
       height: compositionHeight,
       frameRate,
       inPoint,
       outPoint,
     }));
+  };
+
+  for (let queueIndex = 0; queueIndex < pendingPrecompQueue.length; queueIndex++) {
+    const pending = pendingPrecompQueue[queueIndex];
+
+    emitPrecompVariantComposition(pending.asset, pending.irCompositionId, pending.width, pending.height);
+  }
+
+  for (const asset of precompAssets) {
+    const sourceAssetId = String(asset.id);
+
+    if (emittedPrecompAssetIds.has(sourceAssetId)) {
+      continue;
+    }
+    emittedPrecompAssetIds.add(sourceAssetId);
+    emitPrecompVariantComposition(
+      asset,
+      createId(),
+      resolvePositiveDimension(asset.w, width),
+      resolvePositiveDimension(asset.h, height),
+    );
+  }
+
+  // Drain any nested precomps discovered inside initially unreferenced precomposition assets.
+  for (let queueIndex = compositions.length - 1; queueIndex < pendingPrecompQueue.length; queueIndex++) {
+    const pending = pendingPrecompQueue[queueIndex];
+
+    if (pending != null && !compositions.some(comp => comp.id === pending.irCompositionId)) {
+      emitPrecompVariantComposition(pending.asset, pending.irCompositionId, pending.width, pending.height);
+    }
   }
 
   const referencedImageAssets = collectReferencedImageAssets(layers, precompAssets, assetById);
@@ -230,18 +342,6 @@ export function assembleLottieIRScene(
   const convertedImageAssetIdSet = new Set(convertedImageAssets.map(asset => asset.id));
   const mappedLottieAssetIds = collectMappedLottieAssetIds(convertedImageAssetIdSet, precompAssets);
   const sourceDocument = extractLottieDocumentPreservedData(json, mappedLottieAssetIds);
-  const preservedData: LottieToIRPreservedData = {
-    version: LOTTIE_PRESERVED_DATA_VERSION,
-    ...(sourceDocument != null && { sourceDocument }),
-    assetBindings: buildLottieAssetBindings(
-      referencedImageAssets,
-      convertedImageAssetIdSet,
-      fontRegistry.assetIdByFontName,
-      fonts,
-    ),
-    compositionBindings,
-  };
-
   const scene: LottieToIRResult['scene'] = {
     format: 'animation-ir',
     schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
@@ -251,6 +351,19 @@ export function assembleLottieIRScene(
       ...convertedImageAssets,
       ...fontRegistry.assets,
     ],
+  };
+
+  const preservedData: LottieToIRPreservedData = {
+    version: LOTTIE_PRESERVED_DATA_VERSION,
+    baselineScene: normalizeJSONValue(scene),
+    ...(sourceDocument != null && { sourceDocument }),
+    assetBindings: buildLottieAssetBindings(
+      referencedImageAssets,
+      convertedImageAssetIdSet,
+      fontRegistry.assetIdByFontName,
+      fonts,
+    ),
+    compositionBindings,
   };
 
   return {
@@ -264,29 +377,47 @@ function resolvePositiveDimension(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** Collects the first usable instance dimensions for precomposition assets that omit their own canvas size. */
-function collectReferencedPrecompDimensions(
-  rootLayers: LottieLayer[],
-  precompAssets: LottiePrecompAsset[],
-): Map<string, { width: number; height: number }> {
-  const dimensionsByAssetId = new Map<string, { width: number; height: number }>();
-  const allCompositionLayers = [rootLayers, ...precompAssets.map(asset => asset.layers)];
+function collectCyclicPrecompBackEdges(
+  precompAssets: readonly LottiePrecompAsset[],
+): Map<string, Set<string>> {
+  const precompById = new Map(precompAssets.map(asset => [String(asset.id), asset] as const));
+  const backEdges = new Map<string, Set<string>>();
+  const visited = new Set<string>();
+  const activeStack = new Set<string>();
 
-  for (const compositionLayers of allCompositionLayers) {
-    for (const layer of compositionLayers) {
-      if (layer.ty !== 0 || layer.refId == null || dimensionsByAssetId.has(String(layer.refId))) {
+  const visit = (assetId: string): void => {
+    visited.add(assetId);
+    activeStack.add(assetId);
+    const asset = precompById.get(assetId);
+
+    for (const layer of asset?.layers ?? []) {
+      if (layer.ty !== 0 || typeof layer.refId !== 'string' || !precompById.has(layer.refId)) {
         continue;
       }
-      const width = resolvePositiveDimension(layer.w, 0);
-      const height = resolvePositiveDimension(layer.h, 0);
+      if (activeStack.has(layer.refId)) {
+        let set = backEdges.get(assetId);
 
-      if (width > 0 && height > 0) {
-        dimensionsByAssetId.set(String(layer.refId), { width, height });
+        if (set == null) {
+          set = new Set<string>();
+          backEdges.set(assetId, set);
+        }
+        set.add(layer.refId);
+      } else if (!visited.has(layer.refId)) {
+        visit(layer.refId);
       }
+    }
+    activeStack.delete(assetId);
+  };
+
+  for (const asset of precompAssets) {
+    const id = String(asset.id);
+
+    if (!visited.has(id)) {
+      visit(id);
     }
   }
 
-  return dimensionsByAssetId;
+  return backEdges;
 }
 
 function isPrecompAsset(asset: LottieAsset): asset is LottiePrecompAsset {

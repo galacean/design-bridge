@@ -1,5 +1,5 @@
 import type { IRAsset, IRComposition, IRLayer, IRScene } from '@galacean/animation-ir';
-import { isJSONValueEqual, isRecord } from './common/json-normalization';
+import { isJSONValueEqual, isRecord, normalizeJSONValue } from './common/json-normalization';
 import {
   invalidateLottieLayerPreservedData,
   type LottieLayerPreservedDataInvalidationTarget,
@@ -36,25 +36,35 @@ export function updateLottieToIRPreservedData(
 ): LottieToIRPreservedData {
   assertLottieToIRPreservedDataMatchesScene(baselineScene, preservedData);
 
-  const updatedPreservedData = structuredClone(preservedData);
+  const { baselineScene: _previousBaseline, ...preservedWithoutBaseline } = preservedData;
+  const updatedPreservedData: LottieToIRPreservedData = {
+    ...structuredClone(preservedWithoutBaseline),
+    baselineScene: normalizeJSONValue(updatedScene),
+  };
 
   reconcileAssetBindings(baselineScene.assets, updatedScene.assets, updatedPreservedData, options);
 
+  const baselineCompositionById = new Map(
+    baselineScene.compositions.map(composition => [composition.id, composition] as const),
+  );
   const updatedCompositionById = new Map(
     updatedScene.compositions.map(composition => [composition.id, composition] as const),
   );
 
   for (const baselineComposition of baselineScene.compositions) {
     const updatedComposition = updatedCompositionById.get(baselineComposition.id);
+    const baselineBinding = preservedData.compositionBindings[baselineComposition.id];
     const binding = updatedPreservedData.compositionBindings[baselineComposition.id];
 
     if (updatedComposition == null) {
       delete updatedPreservedData.compositionBindings[baselineComposition.id];
       continue;
     }
-    if (binding == null) {
+    if (binding == null || baselineBinding == null) {
       continue;
     }
+
+    const helperChildrenBySourceAncestorInd = collectHelperChildrenBySourceAncestorInd(baselineBinding);
 
     reconcileCompositionLayerOrder(baselineComposition, updatedComposition, binding);
 
@@ -62,23 +72,50 @@ export function updateLottieToIRPreservedData(
 
     for (const baselineLayer of baselineComposition.layers) {
       const updatedLayer = updatedLayerById.get(baselineLayer.id);
+      const baselineLayerData = baselineBinding.layerDataById[baselineLayer.id];
 
       if (updatedLayer == null) {
         delete binding.layerDataById[baselineLayer.id];
         clearSyntheticHelpersForDeletedChild(binding, baselineLayer.id, baselineComposition.id, options);
+        if (baselineLayerData?.syntheticParentForLayerId != null) {
+          materializeSyntheticHelperChain(
+            binding,
+            baselineLayerData.syntheticParentForLayerId,
+            baselineComposition.id,
+            options,
+          );
+        }
+        if (typeof baselineLayerData?.sourceInd === 'number') {
+          for (const childId of helperChildrenBySourceAncestorInd.get(baselineLayerData.sourceInd) ?? []) {
+            materializeSyntheticHelperChain(binding, childId, baselineComposition.id, options);
+          }
+        }
         continue;
       }
 
-      invalidateChangedLayerFields(
+      invalidateChangedLayerFields({
         baselineScene,
         updatedScene,
-        baselineComposition.id,
+        baselineComposition,
+        updatedComposition,
+        baselineCompositionById,
+        updatedCompositionById,
+        baselineBinding,
+        helperChildrenBySourceAncestorInd,
         baselineLayer,
         updatedLayer,
-        updatedPreservedData,
+        preservedData: updatedPreservedData,
         options,
-      );
+      });
     }
+
+    reconcileCompositionReferences(
+      baselineComposition,
+      updatedComposition,
+      baselineBinding,
+      binding,
+      options,
+    );
   }
 
   assertLottieToIRPreservedDataMatchesScene(updatedScene, updatedPreservedData);
@@ -175,6 +212,10 @@ function clearSyntheticHelpersForDeletedChild(
     if (helperData.syntheticParentForLayerId === deletedChildId) {
       delete helperData.syntheticParentForLayerId;
       options.onChange?.({ compositionId, layerId: helperId, field: 'syntheticParentForLayerId' });
+      if ('sourceParentInd' in helperData) {
+        delete helperData.sourceParentInd;
+        options.onChange?.({ compositionId, layerId: helperId, field: 'sourceParentInd' });
+      }
       if (Object.keys(helperData).length === 0) {
         delete binding.layerDataById[helperId];
       }
@@ -182,15 +223,97 @@ function clearSyntheticHelpersForDeletedChild(
   }
 }
 
-function invalidateChangedLayerFields(
-  baselineScene: IRScene,
-  updatedScene: IRScene,
+function materializeSyntheticHelperChain(
+  binding: LottieCompositionSourceBinding,
+  childLayerId: string,
   compositionId: string,
-  baselineLayer: IRLayer,
-  updatedLayer: IRLayer,
-  preservedData: LottieToIRPreservedData,
   options: UpdateLottieToIRPreservedDataOptions,
 ): void {
+  clearSyntheticHelpersForDeletedChild(binding, childLayerId, compositionId, options);
+
+  const childData = binding.layerDataById[childLayerId];
+
+  if (childData != null && 'sourceParentInd' in childData) {
+    delete childData.sourceParentInd;
+    options.onChange?.({ compositionId, layerId: childLayerId, field: 'sourceParentInd' });
+    if (Object.keys(childData).length === 0) {
+      delete binding.layerDataById[childLayerId];
+    }
+  }
+}
+
+function collectHelperChildrenBySourceAncestorInd(
+  baselineBinding: LottieCompositionSourceBinding,
+): Map<number, Set<string>> {
+  const parentIndByInd = new Map<number, number>();
+
+  for (const layerData of Object.values(baselineBinding.layerDataById)) {
+    if (
+      layerData.syntheticParentForLayerId == null &&
+      typeof layerData.sourceInd === 'number' &&
+      typeof layerData.sourceParentInd === 'number'
+    ) {
+      parentIndByInd.set(layerData.sourceInd, layerData.sourceParentInd);
+    }
+  }
+
+  const childrenWithHelpers = new Set<string>();
+
+  for (const layerData of Object.values(baselineBinding.layerDataById)) {
+    if (layerData.syntheticParentForLayerId != null) {
+      childrenWithHelpers.add(layerData.syntheticParentForLayerId);
+    }
+  }
+
+  const result = new Map<number, Set<string>>();
+
+  for (const childId of childrenWithHelpers) {
+    let cursor = baselineBinding.layerDataById[childId]?.sourceParentInd;
+    const visited = new Set<number>();
+
+    while (typeof cursor === 'number' && !visited.has(cursor)) {
+      visited.add(cursor);
+      const set = result.get(cursor) ?? new Set<string>();
+
+      set.add(childId);
+      result.set(cursor, set);
+      cursor = parentIndByInd.get(cursor);
+    }
+  }
+
+  return result;
+}
+
+function invalidateChangedLayerFields(params: {
+  baselineScene: IRScene;
+  updatedScene: IRScene;
+  baselineComposition: IRComposition;
+  updatedComposition: IRComposition;
+  baselineCompositionById: ReadonlyMap<string, IRComposition>;
+  updatedCompositionById: ReadonlyMap<string, IRComposition>;
+  baselineBinding: LottieCompositionSourceBinding;
+  helperChildrenBySourceAncestorInd: ReadonlyMap<number, ReadonlySet<string>>;
+  baselineLayer: IRLayer;
+  updatedLayer: IRLayer;
+  preservedData: LottieToIRPreservedData;
+  options: UpdateLottieToIRPreservedDataOptions;
+}): void {
+  const {
+    baselineScene,
+    updatedScene,
+    baselineComposition,
+    updatedComposition,
+    baselineCompositionById,
+    updatedCompositionById,
+    baselineBinding,
+    helperChildrenBySourceAncestorInd,
+    baselineLayer,
+    updatedLayer,
+    preservedData,
+    options,
+  } = params;
+  const compositionId = baselineComposition.id;
+  const binding = preservedData.compositionBindings[compositionId];
   const targets = new Set<LottieLayerPreservedDataInvalidationTarget>();
 
   if (baselineLayer.type !== updatedLayer.type) {
@@ -224,6 +347,20 @@ function invalidateChangedLayerFields(
       baselineLayer.endBehavior !== updatedLayer.endBehavior) {
       targets.add('time');
     }
+    if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp') {
+      const baselineTargetComp = baselineCompositionById.get(baselineLayer.content.compositionId);
+      const updatedTargetComp = updatedCompositionById.get(updatedLayer.content.compositionId);
+
+      if (baselineComposition.frameRate !== updatedComposition.frameRate) {
+        targets.add('time');
+      } else if (
+        baselineLayer.content.compositionId !== updatedLayer.content.compositionId ||
+        baselineTargetComp?.frameRate !== updatedTargetComp?.frameRate ||
+        (updatedLayer.time.sourceStartFrame == null && baselineTargetComp?.inPoint !== updatedTargetComp?.inPoint)
+      ) {
+        targets.add('precompTiming');
+      }
+    }
     if (baselineLayer.blendMode !== updatedLayer.blendMode) {
       targets.add('blendMode');
     }
@@ -244,6 +381,8 @@ function invalidateChangedLayerFields(
 
   const changedBounds = baselineLayer.type === updatedLayer.type &&
     !isJSONValueEqual(baselineLayer.localBounds, updatedLayer.localBounds);
+  const baselineLayerData = baselineBinding.layerDataById[baselineLayer.id];
+  const baselineHelperChildId = baselineLayerData?.syntheticParentForLayerId;
 
   for (const target of targets) {
     const removedFields = invalidateLottieLayerPreservedData(
@@ -255,6 +394,30 @@ function invalidateChangedLayerFields(
 
     for (const field of removedFields) {
       options.onChange?.({ compositionId, layerId: baselineLayer.id, field });
+    }
+  }
+
+  if (
+    binding != null &&
+    baselineHelperChildId != null &&
+    binding.layerDataById[baselineLayer.id]?.syntheticParentForLayerId == null
+  ) {
+    materializeSyntheticHelperChain(binding, baselineHelperChildId, compositionId, options);
+  }
+
+  if (
+    binding != null &&
+    typeof baselineLayerData?.sourceInd === 'number' &&
+    (
+      targets.has('position') ||
+      targets.has('rotation') ||
+      targets.has('scale') ||
+      targets.has('anchor') ||
+      targets.has('parent')
+    )
+  ) {
+    for (const childId of helperChildrenBySourceAncestorInd.get(baselineLayerData.sourceInd) ?? []) {
+      materializeSyntheticHelperChain(binding, childId, compositionId, options);
     }
   }
 
@@ -460,13 +623,324 @@ function clearChildSyntheticHelperFlags(
   if (binding == null) {
     return;
   }
-  for (const [helperId, helperData] of Object.entries(binding.layerDataById)) {
-    if (helperData.syntheticParentForLayerId === childLayerId) {
-      delete helperData.syntheticParentForLayerId;
-      options.onChange?.({ compositionId, layerId: helperId, field: 'syntheticParentForLayerId' });
-      if (Object.keys(helperData).length === 0) {
-        delete binding.layerDataById[helperId];
+  materializeSyntheticHelperChain(binding, childLayerId, compositionId, options);
+}
+
+function ensureLayerSourceInd(
+  binding: LottieCompositionSourceBinding,
+  layerId: string,
+): number {
+  const layerData = (binding.layerDataById[layerId] ??= {});
+
+  if (
+    typeof layerData.sourceInd === 'number' &&
+    Number.isSafeInteger(layerData.sourceInd) &&
+    layerData.sourceInd > 0
+  ) {
+    return layerData.sourceInd;
+  }
+
+  const usedInds = new Set<number>();
+
+  for (const entry of binding.unmappedLayers ?? []) {
+    const rawInd = entry.rawLayer['ind'];
+
+    if (typeof rawInd === 'number' && Number.isSafeInteger(rawInd) && rawInd > 0) {
+      usedInds.add(rawInd);
+    }
+  }
+  for (const data of Object.values(binding.layerDataById)) {
+    if (typeof data.sourceInd === 'number' && Number.isSafeInteger(data.sourceInd) && data.sourceInd > 0) {
+      usedInds.add(data.sourceInd);
+    }
+  }
+
+  let candidate = 1;
+
+  while (usedInds.has(candidate)) {
+    candidate++;
+  }
+  layerData.sourceInd = candidate;
+
+  return candidate;
+}
+
+function findEffectivePreviousStackEntry(
+  order: LottieCompositionSourceBinding['sourceLayerOrder'],
+  targetIndex: number,
+  binding: LottieCompositionSourceBinding,
+): LottieCompositionSourceBinding['sourceLayerOrder'][number] | undefined {
+  for (let index = targetIndex - 1; index >= 0; index--) {
+    const entry = order[index];
+
+    if (entry.kind === 'layer' && binding.layerDataById[entry.layerId]?.syntheticParentForLayerId != null) {
+      continue;
+    }
+
+    return entry;
+  }
+
+  return undefined;
+}
+
+function reconcileCompositionReferences(
+  baselineComposition: IRComposition,
+  updatedComposition: IRComposition,
+  baselineBinding: LottieCompositionSourceBinding,
+  binding: LottieCompositionSourceBinding,
+  options: UpdateLottieToIRPreservedDataOptions,
+): void {
+  const compositionId = baselineComposition.id;
+  const updatedLayerById = new Map(updatedComposition.layers.map(layer => [layer.id, layer] as const));
+  const remainingInds = new Set<number>();
+
+  for (const unmapped of binding.unmappedLayers ?? []) {
+    const rawInd = unmapped.rawLayer['ind'];
+
+    if (typeof rawInd === 'number' && Number.isSafeInteger(rawInd) && rawInd > 0) {
+      remainingInds.add(rawInd);
+    }
+  }
+  for (const data of Object.values(binding.layerDataById)) {
+    if (typeof data.sourceInd === 'number' && Number.isSafeInteger(data.sourceInd) && data.sourceInd > 0) {
+      remainingInds.add(data.sourceInd);
+    }
+  }
+
+  const deletedSourceInds = new Set<number>();
+
+  for (const baselineLayer of baselineComposition.layers) {
+    if (updatedLayerById.has(baselineLayer.id)) {
+      continue;
+    }
+    const sourceInd = baselineBinding.layerDataById[baselineLayer.id]?.sourceInd;
+
+    if (
+      typeof sourceInd === 'number' &&
+      Number.isSafeInteger(sourceInd) &&
+      sourceInd > 0 &&
+      !remainingInds.has(sourceInd)
+    ) {
+      deletedSourceInds.add(sourceInd);
+    }
+  }
+
+  for (const unmapped of binding.unmappedLayers ?? []) {
+    const rawParent = unmapped.rawLayer['parent'];
+    const rawTp = unmapped.rawLayer['tp'];
+    const rawTt = unmapped.rawLayer['tt'];
+
+    if (typeof rawParent === 'number' && deletedSourceInds.has(rawParent)) {
+      delete unmapped.rawLayer['parent'];
+    }
+    if (typeof rawTp === 'number' && deletedSourceInds.has(rawTp)) {
+      delete unmapped.rawLayer['tp'];
+      delete unmapped.rawLayer['tt'];
+    } else if (typeof rawTt === 'number' && rawTt !== 0 && rawTp == null) {
+      const baseIdx = baselineBinding.sourceLayerOrder.findIndex(
+        entry => entry.kind === 'unmapped' && entry.slotKey === unmapped.slotKey,
+      );
+      const basePrev = baseIdx > 0
+        ? findEffectivePreviousStackEntry(baselineBinding.sourceLayerOrder, baseIdx, baselineBinding)
+        : undefined;
+
+      if (basePrev?.kind === 'layer') {
+        if (!updatedLayerById.has(basePrev.layerId)) {
+          delete unmapped.rawLayer['tt'];
+        } else {
+          const currIdx = binding.sourceLayerOrder.findIndex(
+            entry => entry.kind === 'unmapped' && entry.slotKey === unmapped.slotKey,
+          );
+          const currPrev = currIdx > 0
+            ? findEffectivePreviousStackEntry(binding.sourceLayerOrder, currIdx, binding)
+            : undefined;
+
+          if (currPrev?.kind !== 'layer' || currPrev.layerId !== basePrev.layerId) {
+            unmapped.rawLayer['tp'] = ensureLayerSourceInd(binding, basePrev.layerId);
+          }
+        }
       }
+    }
+  }
+
+  const unmappedBySlotKey = new Map(
+    (binding.unmappedLayers ?? []).map(entry => [entry.slotKey, entry] as const),
+  );
+  const ensureUnmappedInd = (slotKey: string): number | undefined => {
+    const entry = unmappedBySlotKey.get(slotKey);
+
+    if (entry == null) {
+      return undefined;
+    }
+    const rawInd = entry.rawLayer['ind'];
+
+    if (typeof rawInd === 'number' && Number.isSafeInteger(rawInd) && rawInd > 0) {
+      return rawInd;
+    }
+    const usedInds = new Set<number>();
+
+    for (const u of binding.unmappedLayers ?? []) {
+      const ind = u.rawLayer['ind'];
+
+      if (typeof ind === 'number' && Number.isSafeInteger(ind) && ind > 0) {
+        usedInds.add(ind);
+      }
+    }
+    for (const d of Object.values(binding.layerDataById)) {
+      if (typeof d.sourceInd === 'number' && Number.isSafeInteger(d.sourceInd) && d.sourceInd > 0) {
+        usedInds.add(d.sourceInd);
+      }
+    }
+    let next = 1;
+
+    while (usedInds.has(next)) {
+      next++;
+    }
+    entry.rawLayer['ind'] = next;
+
+    return next;
+  };
+
+  for (const [layerId, layerData] of Object.entries(binding.layerDataById)) {
+    if (layerData.matte == null) {
+      continue;
+    }
+    const updatedLayer = updatedLayerById.get(layerId);
+
+    if (updatedLayer == null) {
+      delete layerData.matte;
+      continue;
+    }
+    if (updatedLayer.matte != null) {
+      if (!updatedLayerById.has(updatedLayer.matte.sourceLayerId)) {
+        delete layerData.matte;
+        options.onChange?.({ compositionId, layerId, field: 'matte' });
+        if (Object.keys(layerData).length === 0) {
+          delete binding.layerDataById[layerId];
+        }
+      }
+      continue;
+    }
+
+    // `updatedLayer.matte == null` with retained `layerData.matte` means the matte source was an unmapped layer.
+    if (typeof layerData.matte.tp === 'number') {
+      const existsInUnmapped = (binding.unmappedLayers ?? []).some(u => u.rawLayer['ind'] === layerData.matte?.tp);
+
+      if (!existsInUnmapped) {
+        delete layerData.matte;
+        options.onChange?.({ compositionId, layerId, field: 'matte' });
+        if (Object.keys(layerData).length === 0) {
+          delete binding.layerDataById[layerId];
+        }
+      }
+    } else {
+      const baseIdx = baselineBinding.sourceLayerOrder.findIndex(
+        entry => entry.kind === 'layer' && entry.layerId === layerId,
+      );
+      const basePrev = baseIdx > 0
+        ? findEffectivePreviousStackEntry(baselineBinding.sourceLayerOrder, baseIdx, baselineBinding)
+        : undefined;
+
+      if (basePrev?.kind === 'unmapped' && unmappedBySlotKey.has(basePrev.slotKey)) {
+        const currIdx = binding.sourceLayerOrder.findIndex(
+          entry => entry.kind === 'layer' && entry.layerId === layerId,
+        );
+        const currPrev = currIdx > 0
+          ? findEffectivePreviousStackEntry(binding.sourceLayerOrder, currIdx, binding)
+          : undefined;
+
+        if (currPrev?.kind !== 'unmapped' || currPrev.slotKey !== basePrev.slotKey) {
+          const allocatedInd = ensureUnmappedInd(basePrev.slotKey);
+
+          if (allocatedInd != null) {
+            layerData.matte.tp = allocatedInd;
+            options.onChange?.({ compositionId, layerId, field: 'matte.tp' });
+          }
+        }
+      } else {
+        delete layerData.matte;
+        options.onChange?.({ compositionId, layerId, field: 'matte' });
+        if (Object.keys(layerData).length === 0) {
+          delete binding.layerDataById[layerId];
+        }
+      }
+    }
+  }
+
+  const activeMatteSourceIRIds = new Set<string>();
+
+  for (const layer of updatedComposition.layers) {
+    if (layer.matte != null && binding.layerDataById[layer.id]?.matte != null) {
+      activeMatteSourceIRIds.add(layer.matte.sourceLayerId);
+    }
+  }
+  for (const unmapped of binding.unmappedLayers ?? []) {
+    const rawTt = unmapped.rawLayer['tt'];
+    const rawTp = unmapped.rawLayer['tp'];
+
+    if (typeof rawTt !== 'number' || rawTt === 0) {
+      continue;
+    }
+    if (typeof rawTp === 'number') {
+      for (const [layerId, layerData] of Object.entries(binding.layerDataById)) {
+        if (layerData.sourceInd === rawTp) {
+          activeMatteSourceIRIds.add(layerId);
+        }
+      }
+    } else {
+      const currIdx = binding.sourceLayerOrder.findIndex(
+        entry => entry.kind === 'unmapped' && entry.slotKey === unmapped.slotKey,
+      );
+      const currPrev = currIdx > 0
+        ? findEffectivePreviousStackEntry(binding.sourceLayerOrder, currIdx, binding)
+        : undefined;
+
+      if (currPrev?.kind === 'layer') {
+        activeMatteSourceIRIds.add(currPrev.layerId);
+      }
+    }
+  }
+
+  for (const [layerId, layerData] of Object.entries(binding.layerDataById)) {
+    if (layerData.td != null && !activeMatteSourceIRIds.has(layerId)) {
+      delete layerData.td;
+      options.onChange?.({ compositionId, layerId, field: 'td' });
+      if (Object.keys(layerData).length === 0) {
+        delete binding.layerDataById[layerId];
+      }
+    }
+  }
+
+  for (const layer of updatedComposition.layers) {
+    const targetData = binding.layerDataById[layer.id];
+
+    if (layer.matte == null || targetData?.matte == null) {
+      continue;
+    }
+    const sourceLayerId = layer.matte.sourceLayerId;
+    const sourceData = binding.layerDataById[sourceLayerId];
+    const targetOrderIdx = binding.sourceLayerOrder.findIndex(
+      entry => entry.kind === 'layer' && entry.layerId === layer.id,
+    );
+    const prevEntry = targetOrderIdx > 0
+      ? findEffectivePreviousStackEntry(binding.sourceLayerOrder, targetOrderIdx, binding)
+      : undefined;
+    const isAdjacentToSource = prevEntry?.kind === 'layer' && prevEntry.layerId === sourceLayerId;
+
+    if (!isAdjacentToSource) {
+      const sourceInd = ensureLayerSourceInd(binding, sourceLayerId);
+
+      if (targetData.matte.tp !== sourceInd) {
+        targetData.matte.tp = sourceInd;
+        options.onChange?.({ compositionId, layerId: layer.id, field: 'matte.tp' });
+      }
+    } else if (
+      targetData.matte.tp != null &&
+      typeof sourceData?.sourceInd === 'number' &&
+      targetData.matte.tp !== sourceData.sourceInd
+    ) {
+      targetData.matte.tp = sourceData.sourceInd;
+      options.onChange?.({ compositionId, layerId: layer.id, field: 'matte.tp' });
     }
   }
 }

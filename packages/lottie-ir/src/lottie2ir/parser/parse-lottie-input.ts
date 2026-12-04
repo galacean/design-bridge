@@ -7,26 +7,22 @@ interface CompositionTimingInfo {
   height: number;
   inPoint: number;
   outPoint: number;
-  duration: number;
 }
 
-function readCompositionTimingInfo(json: LottieJSON): CompositionTimingInfo {
-  const frameRate = Number(json['fr']);
-  const width = Math.round(Number(json['w']));
-  const height = Math.round(Number(json['h']));
-  const inPoint = json['ip'];
-  const outPoint = json['op'];
-  const duration = (outPoint - inPoint) / frameRate;
+function readCompositionTimingInfo(record: Record<string, unknown>): CompositionTimingInfo {
+  const frameRate = Number(record['fr']);
+  const width = Math.round(Number(record['w']));
+  const height = Math.round(Number(record['h']));
+  const inPoint = Number(record['ip']);
+  const outPoint = Number(record['op']);
 
-  return { frameRate, width, height, inPoint, outPoint, duration };
+  return { frameRate, width, height, inPoint, outPoint };
 }
 
 /**
  * Parses serialized input and validates the required root composition fields.
  *
- * Validation is limited to the root composition timing and canvas fields.
- *
- * @throws `LottieConverterError` when the input is not an object with a valid `fr`, `w`, `h`, `ip`, and `op` range.
+ * @throws `LottieConverterError` when the input is not an object with valid `fr`, `w`, `h`, `ip`, `op`, and `layers`.
  */
 export function parseLottieInput(input: string | LottieJSON): LottieJSON {
   let parsedInput: unknown;
@@ -51,9 +47,8 @@ export function parseLottieInput(input: string | LottieJSON): LottieJSON {
       'The input is not a Lottie JSON object.',
     );
   }
-  const json = parsedInput as LottieJSON;
-
-  const timing = readCompositionTimingInfo(json);
+  const record = parsedInput as Record<string, unknown>;
+  const timing = readCompositionTimingInfo(record);
 
   if (
     !Number.isFinite(timing.frameRate) ||
@@ -65,21 +60,21 @@ export function parseLottieInput(input: string | LottieJSON): LottieJSON {
     !Number.isFinite(timing.inPoint) ||
     !Number.isFinite(timing.outPoint) ||
     timing.outPoint <= timing.inPoint ||
-    !Number.isFinite(timing.duration)
+    !Array.isArray(record['layers']) ||
+    (record['assets'] !== undefined && !Array.isArray(record['assets']))
   ) {
     throw new LottieConverterError(
       LOTTIE_CONVERTER_ERROR_CODES.INVALID_LOTTIE_JSON,
-      'The required Lottie fields are invalid (fr, w, h, ip, or op).',
+      'The required Lottie fields are invalid (fr, w, h, ip, op, or layers).',
       {
         frameRate: timing.frameRate,
         width: timing.width,
         height: timing.height,
         ip: timing.inPoint,
         op: timing.outPoint,
-        duration: timing.duration,
       },
     );
   }
 
-  return json;
+  return parsedInput as LottieJSON;
 }

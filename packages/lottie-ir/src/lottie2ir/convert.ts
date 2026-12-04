@@ -2,6 +2,7 @@ import { resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import type { LottieJSON, LottieToIROptions, LottieToIRResult } from '../conversion';
 import { LOTTIE_CONVERTER_ERROR_CODES, normalizeToConverterError } from '../common/converter-error';
+import { normalizeArchivePath } from '../common/archive-path';
 import { assertLottieToIRPreservedDataMatchesScene } from '../preserved-data';
 import { assembleLottieIRScene } from './assemble';
 import { parseLottieInput } from './parser/parse-lottie-input';
@@ -18,11 +19,11 @@ export function convertLottieToIR(input: string | LottieJSON, options?: LottieTo
   const json = parseLottieInput(input);
 
   const resolveResourceUrl = (resourceUrl: string): string => {
-    if (options?.zipResources != null) {
-      const resourcePath = [options.zipResources.dirPath, resourceUrl]
-        .join('/')
-        .replace(/[\\/]+/g, '/')
-        .replace(/^\//, '');
+    if (options?.zipResources != null && !/^(?:data:|blob:|https?:\/\/)/i.test(resourceUrl)) {
+      const joined = resourceUrl.startsWith('/')
+        ? resourceUrl.slice(1)
+        : [options.zipResources.dirPath, resourceUrl].filter(Boolean).join('/');
+      const resourcePath = normalizeArchivePath(joined);
       const embeddedUrl = options.zipResources.resources[resourcePath];
 
       if (embeddedUrl != null && embeddedUrl !== '') {

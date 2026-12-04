@@ -134,11 +134,11 @@ describe('convertLottieShapes style and edge cases', () => {
 
   it('passes top-level fill into gr group that has no fill', () => {
     const shapes = [
-      solidFill([0.5, 0.5, 0.5, 1]),
       {
         ty: 'gr',
         it: [{ ty: 'el', p: { k: [0, 0] }, s: { k: [80, 80] } }, minimalTransform()],
       },
+      solidFill([0.5, 0.5, 0.5, 1]),
     ] as unknown as LottieShapeElement[];
 
     const { shapes: result } = convertLottieShapes(shapes);
@@ -150,11 +150,11 @@ describe('convertLottieShapes style and edge cases', () => {
 
   it('passes top-level stroke into gr group that has no stroke', () => {
     const shapes = [
-      solidStroke([0, 1, 0, 1], 5, 100, 3, 3),
       {
         ty: 'gr',
         it: [{ ty: 'el', p: { k: [0, 0] }, s: { k: [80, 80] } }, solidFill([1, 0, 0, 1]), minimalTransform()],
       },
+      solidStroke([0, 1, 0, 1], 5, 100, 3, 3),
     ] as unknown as LottieShapeElement[];
 
     const { shapes: result } = convertLottieShapes(shapes);
@@ -164,23 +164,37 @@ describe('convertLottieShapes style and edge cases', () => {
     expect(expectStaticValue(result[0].strokes[0].width)).toBe(5);
   });
 
-  it('does not override gr-level fill with top-level fill', () => {
+  it('stacks outer-group and inner-group fills in bottom-to-top painter order', () => {
     const shapes = [
-      solidFill([0.1, 0.1, 0.1, 1]),
       {
         ty: 'gr',
         it: [{ ty: 'el', p: { k: [0, 0] }, s: { k: [80, 80] } }, solidFill([0.9, 0.9, 0.9, 1]), minimalTransform()],
       },
+      solidFill([0.1, 0.1, 0.1, 1]),
     ] as unknown as LottieShapeElement[];
 
     const { shapes: result } = convertLottieShapes(shapes);
 
-    expect(result[0].fills).toHaveLength(1);
-    expect(expectStaticValue((result[0].fills[0] as IRSolidPaint).color)[0]).toBe(0.9);
+    expect(result[0].fills).toHaveLength(2);
+    expect(expectStaticValue((result[0].fills[0] as IRSolidPaint).color)[0]).toBe(0.1);
+    expect(expectStaticValue((result[0].fills[1] as IRSolidPaint).color)[0]).toBe(0.9);
+  });
+
+  it('ignores paints placed above all geometries in a scope', () => {
+    const { shapes } = convertLottieShapes([
+      solidFill([1, 0, 0, 1]),
+      { ty: 'el', p: { k: [0, 0] }, s: { k: [80, 80] } },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(shapes).toHaveLength(0);
   });
 
   it('passes top-level gradient fill into gr', () => {
     const shapes = [
+      {
+        ty: 'gr',
+        it: [{ ty: 'rc', p: { k: [0, 0] }, s: { k: [100, 100] }, r: { k: 0 } }, minimalTransform()],
+      },
       {
         ty: 'gf',
         t: 1,
@@ -188,10 +202,6 @@ describe('convertLottieShapes style and edge cases', () => {
         s: { k: [0, 0] },
         e: { k: [50, 50] },
         g: { p: 2, k: { k: [0, 1, 0, 0, 1, 0, 0, 1] } },
-      },
-      {
-        ty: 'gr',
-        it: [{ ty: 'rc', p: { k: [0, 0] }, s: { k: [100, 100] }, r: { k: 0 } }, minimalTransform()],
       },
     ] as unknown as LottieShapeElement[];
 
@@ -203,11 +213,11 @@ describe('convertLottieShapes style and edge cases', () => {
 
   it('keeps a top-level NonZero fill rule implicit in IR', () => {
     const shapes = [
-      { ty: 'fl', c: { k: [1, 0, 0] }, o: { k: 100 }, r: 1 },
       {
         ty: 'gr',
         it: [{ ty: 'el', p: { k: [0, 0] }, s: { k: [80, 80] } }, minimalTransform()],
       },
+      { ty: 'fl', c: { k: [1, 0, 0] }, o: { k: 100 }, r: 1 },
     ] as unknown as LottieShapeElement[];
 
     const { shapes: result } = convertLottieShapes(shapes);

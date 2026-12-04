@@ -12,6 +12,7 @@ import type {
   LottieLayerStackOrderEntry,
   LottieTransformPreservedData,
 } from '../preserved-data';
+import { hasDivergentLottieMultiAxisEasing } from './parser/parse-lottie-multi-axis-keyframes';
 import type { ParsedLottieLayerContext, UnmappedLottieLayerSlot } from './parser/parse-lottie-layer-stack';
 
 const HANDLED_LAYER_KEYS = new Set([
@@ -84,11 +85,17 @@ export function extractFontAssetPreservedData(
   const record = (fontInfo ?? {}) as unknown as Record<string, unknown>;
   const extraFields = fontInfo != null ? pickRemainingFields(record, HANDLED_FONT_KEYS) : undefined;
 
+  const resolvedFontName = typeof fontInfo?.fName === 'string' && fontInfo.fName !== ''
+    ? fontInfo.fName
+    : fontName !== ''
+      ? fontName
+      : 'sans-serif';
+
   return {
     assetType: 'font',
-    fName: fontInfo?.fName ?? fontName,
-    fFamily: fontInfo?.fFamily ?? (fontName !== '' ? fontName : 'sans-serif'),
-    fStyle: fontInfo?.fStyle ?? 'Regular',
+    fName: resolvedFontName,
+    fFamily: typeof fontInfo?.fFamily === 'string' && fontInfo.fFamily !== '' ? fontInfo.fFamily : resolvedFontName,
+    fStyle: typeof fontInfo?.fStyle === 'string' && fontInfo.fStyle !== '' ? fontInfo.fStyle : 'Regular',
     ...(typeof fontInfo?.fWeight === 'string' && { fWeight: fontInfo.fWeight }),
     ...(typeof fontInfo?.fPath === 'string' && { fPath: fontInfo.fPath }),
     ...(typeof fontInfo?.fClass === 'string' && { fClass: fontInfo.fClass }),
@@ -127,6 +134,8 @@ export function buildCompositionSourceBinding(options: {
   sourceKind: 'root' | 'precomp';
   sourceAssetId?: string;
   sourceName?: string;
+  sourceWidth?: number;
+  sourceHeight?: number;
   contexts: readonly ParsedLottieLayerContext[];
   unmappedLayers: readonly UnmappedLottieLayerSlot[];
   helperIdsByChildLayerId: ReadonlyMap<string, readonly string[]>;
@@ -142,9 +151,6 @@ export function buildCompositionSourceBinding(options: {
     for (const helperId of helperIds) {
       layerDataById[helperId] = {
         syntheticParentForLayerId: context.layerId,
-        ...(typeof context.rawSourceLayer.parent === 'number' && {
-          sourceParentInd: context.rawSourceLayer.parent,
-        }),
       };
     }
 
@@ -176,6 +182,16 @@ export function buildCompositionSourceBinding(options: {
       sourceAssetId: options.sourceAssetId,
     }),
     ...(options.sourceName != null && { sourceName: options.sourceName }),
+    ...(typeof options.sourceWidth === 'number' && Number.isFinite(options.sourceWidth) && options.sourceWidth > 0 && {
+      sourceWidth: options.sourceWidth,
+    }),
+    ...(
+      typeof options.sourceHeight === 'number' &&
+      Number.isFinite(options.sourceHeight) &&
+      options.sourceHeight > 0 && {
+        sourceHeight: options.sourceHeight,
+      }
+    ),
     sourceLayerOrder: orderedSlots.flatMap(slot => slot.entries),
     ...(unmappedEntries.length > 0 && { unmappedLayers: unmappedEntries }),
     layerDataById,
@@ -257,10 +273,15 @@ function extractTransformPreservedData(ksValue: unknown): LottieTransformPreserv
     ...(shouldPreserveTransformChannel(anchor, isRecord(anchor) && anchor['a'] === 1) && {
       anchor: normalizeJSONValue(anchor),
     }),
-    ...(shouldPreserveTransformChannel(position, isRecord(position) && position['s'] === true) && {
+    ...(shouldPreserveTransformChannel(
+      position,
+      (isRecord(position) && position['s'] === true) || hasDivergentLottieMultiAxisEasing(position, 3),
+    ) && {
       position: normalizeJSONValue(position),
     }),
-    ...(shouldPreserveTransformChannel(scale) && { scale: normalizeJSONValue(scale) }),
+    ...(shouldPreserveTransformChannel(scale, hasDivergentLottieMultiAxisEasing(scale, 3)) && {
+      scale: normalizeJSONValue(scale),
+    }),
     ...(shouldPreserveTransformChannel(rotation) && { rotation: normalizeJSONValue(rotation) }),
     ...(shouldPreserveTransformChannel(rotationX) && { rotationX: normalizeJSONValue(rotationX) }),
     ...(shouldPreserveTransformChannel(rotationY) && { rotationY: normalizeJSONValue(rotationY) }),

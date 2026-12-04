@@ -1,12 +1,12 @@
 import JSZip, { type JSZipObject } from '@progress/jszip-esm';
 import type { LottieZipResources } from './conversion';
+import { isIgnoredArchiveMetadataPath, normalizeArchivePath } from './common/archive-path';
 import { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from './common/converter-error';
 
 /**
  * Extracts Lottie JSON and supported image or font resources from a ZIP archive.
  *
- * Include a single `.json` file in the archive, containing the Lottie animation.
- * Resource Data URLs are keyed by archive path, and `dirPath` identifies the JSON file's parent directory.
+ * Resource Data URLs are keyed by normalized archive path, and `dirPath` identifies the JSON file's parent directory.
  *
  * @throws `LottieConverterError` when the archive is invalid or contains no JSON file.
  */
@@ -20,21 +20,34 @@ export async function extractLottieFromZip(zipData: ArrayBuffer): Promise<Lottie
       cause: error instanceof Error ? error.message : String(error),
     });
   }
-  const resourceEntries: Array<{ file: JSZipObject; mimeType: string }> = [];
-  let jsonEntry: JSZipObject | undefined;
+  const resourceEntries: Array<{ file: JSZipObject; normalizedPath: string; mimeType: string }> = [];
+  const jsonCandidates: Array<{ file: JSZipObject; normalizedPath: string }> = [];
 
   for (const relativePath in zip.files) {
     const file = zip.files[relativePath];
-    const mimeType = resolveZipResourceMimeType(relativePath);
 
-    if (!file.dir && mimeType != null && !relativePath.includes('_MACOSX')) {
-      resourceEntries.push({ file, mimeType });
+    if (file.dir || isIgnoredArchiveMetadataPath(relativePath)) {
+      continue;
     }
+    const normalizedPath = normalizeArchivePath(relativePath);
 
-    if (!file.dir && /\.json$/i.test(relativePath) && !relativePath.includes('_MACOSX')) {
-      jsonEntry = file;
+    if (normalizedPath === '') {
+      continue;
+    }
+    const mimeType = resolveZipResourceMimeType(normalizedPath);
+
+    if (mimeType != null) {
+      resourceEntries.push({ file, normalizedPath, mimeType });
+    }
+    if (/\.json$/i.test(normalizedPath)) {
+      jsonCandidates.push({ file, normalizedPath });
     }
   }
+
+  const nonManifestCandidates = jsonCandidates.filter(
+    entry => entry.normalizedPath.split('/').pop()?.toLowerCase() !== 'manifest.json',
+  );
+  const jsonEntry = nonManifestCandidates[0] ?? jsonCandidates[0];
 
   if (jsonEntry == null) {
     throw new LottieConverterError(
@@ -43,22 +56,15 @@ export async function extractLottieFromZip(zipData: ArrayBuffer): Promise<Lottie
     );
   }
 
-  const json = await jsonEntry.async('string');
-  const dirPath = jsonEntry.name.split('/').slice(0, -1).join('/');
+  const json = await jsonEntry.file.async('string');
+  const dirPath = jsonEntry.normalizedPath.split('/').slice(0, -1).join('/');
   const resources: Record<string, string> = {};
 
   await Promise.all(
-    resourceEntries.map(async ({ file, mimeType }) => {
-      const buffer = await file.async('arraybuffer');
-      const uint8Array = new Uint8Array(buffer);
-      let binary = '';
+    resourceEntries.map(async ({ file, normalizedPath, mimeType }) => {
+      const base64 = await file.async('base64');
 
-      for (let i = 0; i < uint8Array.length; i++) {
-        binary += String.fromCharCode(uint8Array[i]);
-      }
-      const base64 = btoa(binary);
-
-      resources[file.name] = `data:${mimeType};base64,${base64}`;
+      resources[normalizedPath] = `data:${mimeType};base64,${base64}`;
     }),
   );
 
@@ -76,6 +82,10 @@ function resolveZipResourceMimeType(path: string): string | undefined {
       return 'image/png';
     case 'gif':
       return 'image/gif';
+    case 'webp':
+      return 'image/webp';
+    case 'svg':
+      return 'image/svg+xml';
     case 'woff':
       return 'font/woff';
     case 'woff2':

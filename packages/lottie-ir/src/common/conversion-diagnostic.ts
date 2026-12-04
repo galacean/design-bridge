@@ -2,10 +2,11 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 
 type LottieDiagnosticCode =
   | 'unsupported-layer-type' | 'unsupported-shape-type' | 'unsupported-shape-feature'
-  | 'unsupported-mask' | 'unsupported-track-matte' | 'missing-font' | 'missing-image-asset'
-  | 'missing-text-data' | 'invalid-stretch-ratio' | 'separated-position-fallback'
-  | 'animated-anchor-fallback' | 'animated-gradient-fallback'
-  | 'duplicate-layer-index' | 'unsupported-text-glyphs';
+  | 'unsupported-mask' | 'unsupported-track-matte' | 'unsupported-time-remap'
+  | 'missing-font' | 'missing-image-asset' | 'missing-text-data' | 'invalid-solid-layer'
+  | 'invalid-stretch-ratio' | 'separated-position-fallback' | 'animated-anchor-fallback'
+  | 'animated-gradient-fallback' | 'duplicate-layer-index' | 'unsupported-text-glyphs'
+  | 'cyclic-parent-broken' | 'cyclic-precomp-broken';
 
 interface CreateLottieDiagnosticOptions {
   code: LottieDiagnosticCode;
@@ -22,9 +23,13 @@ function resolveDiagnosticAction(code: LottieDiagnosticCode): ConversionDiagnost
     case 'animated-gradient-fallback':
     case 'duplicate-layer-index':
     case 'unsupported-text-glyphs':
+    case 'unsupported-time-remap':
     case 'missing-font':
       return 'approximated';
     case 'missing-image-asset':
+    case 'invalid-solid-layer':
+    case 'cyclic-parent-broken':
+    case 'cyclic-precomp-broken':
     case 'unsupported-mask':
     case 'unsupported-track-matte':
     case 'unsupported-shape-feature':
@@ -55,13 +60,17 @@ export type IRToLottieDiagnosticCode =
   | 'unsupported-paint'
   | 'unsupported-mask'
   | 'unsupported-matte'
+  | 'unsupported-text-feature'
   | 'precomp-clip-forced'
   | 'end-behavior-approximated'
   | 'solid-alpha-normalized'
   | 'discontinuous-keyframe-approximated'
   | 'nonlinear-animation-approximated'
   | 'elliptical-gradient-approximated'
-  | 'gradient-stop-count-approximated';
+  | 'gradient-stop-count-approximated'
+  | 'text-alpha-approximated'
+  | 'text-layout-approximated'
+  | 'text-style-range-approximated';
 
 interface CreateIRToLottieDiagnosticOptions {
   code: IRToLottieDiagnosticCode;
@@ -81,17 +90,21 @@ function resolveExportDiagnosticMeta(code: IRToLottieDiagnosticCode): {
     case 'precomp-clip-forced':
     case 'end-behavior-approximated':
     case 'discontinuous-keyframe-approximated':
+    case 'text-alpha-approximated':
+    case 'text-layout-approximated':
       return { severity: 'info', action: 'approximated' };
     case 'unsupported-layer-as-parent-null':
     case 'nonlinear-animation-approximated':
     case 'elliptical-gradient-approximated':
     case 'gradient-stop-count-approximated':
+    case 'text-style-range-approximated':
       return { severity: 'warning', action: 'approximated' };
     case 'unsupported-paint':
     case 'unsupported-mask':
     case 'unsupported-matte':
       return { severity: 'warning', action: 'dropped' };
     case 'unsupported-layer-type':
+    case 'unsupported-text-feature':
       return { severity: 'warning', action: 'unsupported' };
   }
 }

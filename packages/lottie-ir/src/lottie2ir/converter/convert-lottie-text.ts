@@ -1,11 +1,11 @@
 import {
-  type IRColor, type IRFontAsset, type IRLocalBounds, type IRTextContent,
+  type IRColor, type IRFontAsset, type IRLocalBounds, type IRTextContent, type IRTextStroke,
 } from '@galacean/animation-ir';
 import { createIRResourceSource, resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import type { LottieFont, LottieLayer } from '../../conversion';
 import { createId } from '../../common/id';
 import { toFiniteNumber } from '../parser/parse-lottie-property';
-import { parseLottieTextDocument } from '../parser/parse-lottie-text-document';
+import { parseAllLottieTextDocuments, parseLottieTextDocument } from '../parser/parse-lottie-text-document';
 
 const textWeightType: Readonly<Record<string, number>> = {
   thin: 100,
@@ -26,7 +26,7 @@ const textWeightType: Readonly<Record<string, number>> = {
 };
 const textWeightEntries = Object.entries(textWeightType).sort(([left], [right]) => right.length - left.length);
 
-const textAlignMap = ['left', 'right', 'center', 'left', 'left', 'left', 'left'] as const;
+const textAlignMap = ['left', 'right', 'center', 'justify', 'justify', 'justify', 'justify'] as const;
 
 interface LottieTextConversion {
   content: IRTextContent;
@@ -48,30 +48,33 @@ export function buildLottieFontAssetRegistry(
   const assetIdByFontName = new Map<string, string>();
 
   for (const layer of layers) {
-    const textDocument = parseLottieTextDocument(layer);
+    for (const textDocument of parseAllLottieTextDocuments(layer)) {
+      if (typeof textDocument['t'] !== 'string') {
+        continue;
+      }
+      const rawFontName = typeof textDocument['f'] === 'string' ? textDocument['f'] : '';
+      const fontInfo = fonts.find(font => font.fName === rawFontName);
+      const fontName = rawFontName !== ''
+        ? rawFontName
+        : (typeof fontInfo?.fName === 'string' && fontInfo.fName !== '' ? fontInfo.fName : 'sans-serif');
 
-    if (textDocument == null || typeof textDocument['t'] !== 'string') {
-      continue;
+      if (assetIdByFontName.has(fontName)) {
+        continue;
+      }
+      const family = typeof fontInfo?.fFamily === 'string' && fontInfo.fFamily !== ''
+        ? fontInfo.fFamily
+        : rawFontName !== '' ? rawFontName : 'sans-serif';
+      const style = normalizeFontAssetStyle(fontInfo?.fStyle);
+      const weight = normalizeFontAssetWeight(fontInfo);
+      const rawPath = fontInfo?.fPath;
+      const source = typeof rawPath === 'string' && rawPath !== ''
+        ? createIRResourceSource(resolveResourceUrl(rawPath))
+        : { kind: 'system' as const };
+      const assetId = createId();
+
+      assetIdByFontName.set(fontName, assetId);
+      assets.push({ id: assetId, type: 'font', family, style, weight, source });
     }
-    const fontName = typeof textDocument['f'] === 'string' ? textDocument['f'] : '';
-
-    if (assetIdByFontName.has(fontName)) {
-      continue;
-    }
-    const fontInfo = fonts.find(font => font.fName === fontName);
-    const family = typeof fontInfo?.fFamily === 'string'
-      ? fontInfo.fFamily
-      : fontName !== '' ? fontName : 'sans-serif';
-    const style = normalizeFontAssetStyle(fontInfo?.fStyle);
-    const weight = normalizeFontAssetWeight(fontInfo);
-    const rawPath = fontInfo?.fPath;
-    const source = typeof rawPath === 'string' && rawPath !== ''
-      ? createIRResourceSource(resolveResourceUrl(rawPath))
-      : { kind: 'system' as const };
-    const assetId = createId();
-
-    assetIdByFontName.set(fontName, assetId);
-    assets.push({ id: assetId, type: 'font', family, style, weight, source });
   }
 
   return { assets, assetIdByFontName };
@@ -93,8 +96,9 @@ export function convertLottieText(
     return undefined;
   }
 
-  const fontName = tInfo['f'] as string | undefined;
-  const fontAssetId = fontAssetIdByName.get(fontName ?? '');
+  const rawFontName = typeof tInfo['f'] === 'string' ? tInfo['f'] : '';
+  const fontAssetId = fontAssetIdByName.get(rawFontName !== '' ? rawFontName : 'sans-serif') ??
+    fontAssetIdByName.get(rawFontName);
 
   if (fontAssetId == null) {
     return undefined;
@@ -104,9 +108,15 @@ export function convertLottieText(
   const fontSize = typeof rawFontSize === 'number' && Number.isFinite(rawFontSize) && rawFontSize > 0
     ? rawFontSize
     : 16;
-  const textContent = tInfo['t'].replace(/\r/g, '\n');
-  const fc = tInfo['fc'] as number[] | undefined;
-  const color: IRColor = fc != null ? [fc[0] ?? 0, fc[1] ?? 0, fc[2] ?? 0, 1] : [0, 0, 0, 1];
+  const textContent = tInfo['t'].replace(/\r\n/g, '\n').replaceAll('\r', '\n').replaceAll('\u0003', '\n');
+  const fc = Array.isArray(tInfo['fc']) ? tInfo['fc'] : undefined;
+  const hasFillColor = fc != null &&
+    typeof fc[0] === 'number' && Number.isFinite(fc[0]) &&
+    typeof fc[1] === 'number' && Number.isFinite(fc[1]) &&
+    typeof fc[2] === 'number' && Number.isFinite(fc[2]);
+  const color: IRColor = hasFillColor
+    ? [clampUnitChannel(fc[0]), clampUnitChannel(fc[1]), clampUnitChannel(fc[2]), 1]
+    : [0, 0, 0, 0];
   const justify = typeof tInfo['j'] === 'number' ? tInfo['j'] : 0;
   const sz = Array.isArray(tInfo['sz']) ? tInfo['sz'] : undefined;
   const boxPosition = Array.isArray(tInfo['ps']) ? tInfo['ps'] : undefined;
@@ -130,6 +140,13 @@ export function convertLottieText(
   const lineHeight = typeof rawLineHeight === 'number' && Number.isFinite(rawLineHeight) && rawLineHeight > 0
     ? rawLineHeight
     : fontSize;
+  const pointBaselineOffsetY = fontSize + (lineHeight - fontSize) / 3;
+  const rawBaselineShift = tInfo['ls'];
+  const baselineShift = typeof rawBaselineShift === 'number' && Number.isFinite(rawBaselineShift) &&
+    Math.abs(rawBaselineShift) > 1e-6
+    ? rawBaselineShift
+    : undefined;
+  const stroke = parseLottieTextStroke(tInfo);
 
   return {
     content: {
@@ -140,13 +157,16 @@ export function convertLottieText(
       letterSpacing,
       lineHeight,
       textAlign: justify >= 0 && justify < 7 ? textAlignMap[justify] : 'left',
+      ...(baselineShift != null && { baselineShift }),
+      ...(stroke != null && { stroke }),
+      ...(hasTextBox && { sizeMode: 'fixed', wrap: true }),
     },
     localBounds: {
-      // Paragraph text uses its box; point text is baseline-relative.
+      // Paragraph text uses its box; point text aligns its first baseline with the layout origin.
       x: hasTextBox
         ? toFiniteNumber(boxPosition?.[0], 0)
         : getPointTextBoundsX(justify, boundsWidth),
-      y: hasTextBox ? toFiniteNumber(boxPosition?.[1], 0) : -boundsHeight,
+      y: hasTextBox ? toFiniteNumber(boxPosition?.[1], 0) : -pointBaselineOffsetY,
       width: boundsWidth,
       height: boundsHeight,
     },
@@ -162,6 +182,28 @@ function getPointTextBoundsX(justify: number, width: number): number {
   }
 
   return 0;
+}
+
+function parseLottieTextStroke(tInfo: Record<string, unknown>): IRTextStroke | undefined {
+  const sw = readPositiveNumber(tInfo['sw']);
+  const sc = Array.isArray(tInfo['sc']) ? tInfo['sc'] : undefined;
+
+  if (sw == null || sc == null) {
+    return undefined;
+  }
+  const r = typeof sc[0] === 'number' && Number.isFinite(sc[0]) ? Math.min(1, Math.max(0, sc[0])) : 0;
+  const g = typeof sc[1] === 'number' && Number.isFinite(sc[1]) ? Math.min(1, Math.max(0, sc[1])) : 0;
+  const b = typeof sc[2] === 'number' && Number.isFinite(sc[2]) ? Math.min(1, Math.max(0, sc[2])) : 0;
+
+  return {
+    color: [r, g, b, 1],
+    width: sw,
+    ...(tInfo['of'] === true && { paintOrder: 'fill-first' }),
+  };
+}
+
+function clampUnitChannel(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 }
 
 function readPositiveNumber(value: unknown): number | undefined {

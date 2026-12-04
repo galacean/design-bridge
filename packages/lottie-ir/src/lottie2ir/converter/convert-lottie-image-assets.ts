@@ -3,9 +3,17 @@ import { createIRResourceSource, resolveIRResourceUrl } from '@galacean/animatio
 import { isIRId } from '@galacean/animation-ir/validator';
 import type { LottieImageAsset } from '../../conversion';
 
+function isStandaloneResourceUrl(path: string): boolean {
+  return /^(?:data:|blob:|https?:\/\/|\/)/i.test(path);
+}
+
 function resolveLottieAssetPath(asset: LottieImageAsset): string {
-  const basePath = asset.u ?? '';
   const filePath = asset.p ?? '';
+
+  if (asset.e === 1 || isStandaloneResourceUrl(filePath)) {
+    return filePath;
+  }
+  const basePath = asset.u ?? '';
 
   return basePath !== '' && filePath.startsWith(basePath) ? filePath : `${basePath}${filePath}`;
 }

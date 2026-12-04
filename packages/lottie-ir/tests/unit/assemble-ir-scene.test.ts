@@ -656,19 +656,73 @@ describe('assembleLottieIRScene', () => {
     });
   });
 
-  it('does not invent Solid bounds when Lottie sw/sh are missing', async () => {
+  it('degrades Solid layers missing dimensions with LOTTIE_INVALID_SOLID_LAYER and preserves parent transform via a helper Null', () => {
     const lottie = buildMinimalSolidLottie();
-    const sourceLayer = lottie.layers[0] as unknown as Record<string, unknown>;
+    const missingBoundsSolid = lottie.layers[0] as unknown as Record<string, unknown>;
 
-    delete sourceLayer['sw'];
-    delete sourceLayer['sh'];
+    missingBoundsSolid['ind'] = 10;
+    missingBoundsSolid['ks'] = {
+      ...baseTransform(),
+      p: { a: 0, k: [45, 65, 0] },
+    };
+    delete missingBoundsSolid['sw'];
+    delete missingBoundsSolid['sh'];
 
-    const result = assembleTestLottie(lottie);
-    const irLayer = getAssembledComposition(result).layers[0];
+    (lottie.layers as unknown as Array<Record<string, unknown>>).unshift({
+      ty: 1,
+      nm: 'child-solid',
+      ind: 11,
+      parent: 10,
+      ip: 0,
+      op: 48,
+      st: 0,
+      sw: 20,
+      sh: 20,
+      sc: '#00ff00',
+      ks: baseTransform(),
+    });
 
-    expect(irLayer.type).toBe('solid');
-    expect(irLayer.localBounds).toBeUndefined();
-    expect(() => assertIRScene(result.scene)).toThrow(/IR_LAYER_LOCAL_BOUNDS_INVALID/);
+    const converted = convertLottieToIR(lottie);
+    const layers = getIRSceneEntryComposition(converted.scene).layers;
+    const childSolid = layers.find(l => l.name === 'child-solid')!;
+    const helperParent = layers.find(l => l.id === childSolid.parentId)!;
+
+    expect(converted.diagnostics.some(d => d.code === 'LOTTIE_INVALID_SOLID_LAYER')).toBe(true);
+    expect(helperParent.type).toBe('null');
+    expect(helperParent.transform?.position).toEqual({ type: 'static', value: [45, 65, 0] });
+  });
+
+  it('parses shorthand hex Solid colors and degrades non-hex Solid colors with LOTTIE_INVALID_SOLID_LAYER', () => {
+    const lottie = buildMinimalSolidLottie();
+    const firstLayer = lottie.layers[0] as unknown as Record<string, unknown>;
+
+    firstLayer['nm'] = 'short-hex';
+    firstLayer['sc'] = '#f08';
+    (lottie.layers as unknown as Array<Record<string, unknown>>).push({
+      ty: 1,
+      nm: 'invalid-color-solid',
+      ind: 2,
+      ip: 0,
+      op: 48,
+      st: 0,
+      sw: 20,
+      sh: 20,
+      sc: 'not-a-hex-color',
+      ks: baseTransform(),
+    });
+
+    const converted = convertLottieToIR(lottie);
+    const layers = getIRSceneEntryComposition(converted.scene).layers;
+    const shortHexSolid = layers.find(l => l.name === 'short-hex')!;
+
+    expect(shortHexSolid.type === 'solid' ? shortHexSolid.content.color : undefined).toEqual([
+      1,
+      0,
+      expect.closeTo(0x88 / 255, 5),
+      1,
+    ]);
+    expect(layers.some(l => l.name === 'invalid-color-solid')).toBe(false);
+    expect(converted.diagnostics.some(d => d.code === 'LOTTIE_INVALID_SOLID_LAYER')).toBe(true);
   });
 
   it('stores converted Lottie text in IR Layer content', () => {
@@ -1079,5 +1133,202 @@ describe('assembleLottieIRScene', () => {
         code: 'LOTTIE_UNSUPPORTED_LAYER_TYPE', sourceId: '21', feature: 'missing-precomp-asset',
       }),
     ]));
+  });
+
+  it('preserves ancestor transform via a helper Null when a child layer parents to an unsupported layer type', () => {
+    const lottie = buildMinimalSolidLottie();
+    const layers = lottie.layers as unknown as Array<Record<string, unknown>>;
+
+    layers[0]['nm'] = 'child-solid';
+    layers[0]['ind'] = 2;
+    layers[0]['parent'] = 1;
+    layers.push({
+      ty: 13,
+      nm: 'camera-parent',
+      ind: 1,
+      ip: 0,
+      op: 48,
+      st: 0,
+      ks: {
+        ...baseTransform(),
+        p: { a: 0, k: [75, 110, 0] },
+        r: { a: 0, k: 30 },
+      },
+    });
+
+    const converted = convertLottieToIR(lottie);
+    const irLayers = getIRSceneEntryComposition(converted.scene).layers;
+    const child = irLayers.find(layer => layer.name === 'child-solid')!;
+    const helperParent = irLayers.find(layer => layer.id === child.parentId)!;
+
+    expect(converted.diagnostics.some(d => d.code === 'LOTTIE_UNSUPPORTED_LAYER_TYPE')).toBe(true);
+    expect(helperParent.type).toBe('null');
+    expect(helperParent.transform?.position).toEqual({ type: 'static', value: [75, 110, 0] });
+    expect(helperParent.transform?.rotation?.z).toEqual({ type: 'static', value: 30 });
+  });
+
+  it('breaks only the cycle-closing parent edge while keeping downstream children attached to valid ancestors', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 3, ty: 1, nm: 'leaf-child', sw: 20, sh: 20, sc: '#ff0000', parent: 1, ks: baseTransform(), ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 1, ty: 3, nm: 'node-a', parent: 2, ks: { ...baseTransform(), p: { a: 0, k: [25, 0, 0] } }, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 3, nm: 'node-b', parent: 1, ks: { ...baseTransform(), p: { a: 0, k: [0, 40, 0] } }, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+    const irLayers = getIRSceneEntryComposition(converted.scene).layers;
+    const leaf = irLayers.find(layer => layer.name === 'leaf-child')!;
+    const nodeA = irLayers.find(layer => layer.name === 'node-a')!;
+    const nodeB = irLayers.find(layer => layer.name === 'node-b')!;
+
+    expect(converted.diagnostics.filter(d => d.code === 'LOTTIE_CYCLIC_PARENT_BROKEN')).toHaveLength(1);
+    expect(leaf.parentId).toBe(nodeA.id);
+    expect(Boolean(nodeA.parentId === nodeB.id) !== Boolean(nodeB.parentId === nodeA.id)).toBe(true);
+  });
+
+  it('preserves active-axis Bezier tangents when stationary transform axes carry default linear handles', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 200,
+      h: 200,
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 3,
+          nm: 'vertical-mover',
+          ks: {
+            ...baseTransform(),
+            p: {
+              a: 1,
+              k: [
+                {
+                  t: 0,
+                  s: [50, 0, 0],
+                  o: { x: [0, 0.25, 0], y: [0, 0.9, 0] },
+                  i: { x: [1, 0.75, 1], y: [1, 1, 1] },
+                },
+                { t: 20, s: [50, 160, 0] },
+              ],
+            },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+    const mover = getIRSceneEntryComposition(converted.scene).layers[0];
+
+    expect(mover.transform?.position).toEqual({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: [50, 0, 0], outTangent: { x: 0.25, y: 0.9 } },
+        { frame: 20, value: [50, 160, 0], inTangent: { x: 0.75, y: 1 } },
+      ],
+    });
+  });
+
+  it('samples per-dimension Bezier curves independently when transform axes use divergent easing', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 200,
+      h: 200,
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 3,
+          nm: 'divergent-scale',
+          ks: {
+            ...baseTransform(),
+            s: {
+              a: 1,
+              k: [
+                {
+                  t: 0,
+                  s: [100, 100, 100],
+                  // X eases in slowly (`ox=0.8, oy=0, ix=1, iy=0.2`); Y eases out rapidly (`ox=0, oy=0.8, ix=0.2, iy=1`).
+                  o: { x: [0.8, 0, 0], y: [0, 0.8, 0] },
+                  i: { x: [1, 0.2, 1], y: [0.2, 1, 1] },
+                },
+                { t: 10, s: [200, 200, 100] },
+              ],
+            },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+    const scaleProp = getIRSceneEntryComposition(converted.scene).layers[0].transform?.scale;
+
+    expect(scaleProp?.type).toBe('keyframed');
+    if (scaleProp?.type === 'keyframed') {
+      const midKf = scaleProp.keyframes.find(kf => Math.abs(kf.frame - 5) <= 1e-6);
+
+      expect(midKf).toBeDefined();
+      expect(midKf!.value[0]).toBeLessThan(1.2);
+      expect(midKf!.value[1]).toBeGreaterThan(1.8);
+    }
+  });
+
+  it('creates distinct IRComposition canvas variants when precomp instances clip to different dimensions', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 300,
+      h: 300,
+      assets: [
+        {
+          id: 'shared_comp',
+          layers: [
+            { ddd: 0, ind: 1, ty: 1, nm: 'wide-bar', sw: 240, sh: 120, sc: '#ff0000', ks: baseTransform(), ip: 0, op: 30, st: 0 },
+          ],
+        },
+      ],
+      layers: [
+        { ddd: 0, ind: 1, ty: 0, nm: 'small-clip', refId: 'shared_comp', w: 100, h: 80, ks: baseTransform(), ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 0, nm: 'large-clip', refId: 'shared_comp', w: 240, h: 120, ks: baseTransform(), ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+    const entryLayers = getIRSceneEntryComposition(converted.scene).layers;
+    const smallInst = entryLayers.find(l => l.name === 'small-clip' && l.type === 'precomp');
+    const largeInst = entryLayers.find(l => l.name === 'large-clip' && l.type === 'precomp');
+
+    expect(smallInst?.type === 'precomp' && smallInst.content.compositionId).not.toBe(
+      largeInst?.type === 'precomp' && largeInst.content.compositionId,
+    );
+    const smallComp = converted.scene.compositions.find(
+      c => smallInst?.type === 'precomp' && c.id === smallInst.content.compositionId,
+    );
+    const largeComp = converted.scene.compositions.find(
+      c => largeInst?.type === 'precomp' && c.id === largeInst.content.compositionId,
+    );
+
+    expect(smallComp).toMatchObject({ width: 100, height: 80 });
+    expect(largeComp).toMatchObject({ width: 240, height: 120 });
   });
 });

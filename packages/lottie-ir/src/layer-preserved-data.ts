@@ -10,6 +10,7 @@ export type LottieLayerPreservedDataInvalidationTarget =
   | 'opacity'
   | 'anchor'
   | 'time'
+  | 'precompTiming'
   | 'blendMode'
   | 'mask'
   | 'matte'
@@ -21,8 +22,8 @@ const TRANSFORM_KEYS_BY_TARGET: Partial<Record<
   readonly (keyof LottieTransformPreservedData)[]
 >> = {
   position: ['position'],
-  rotation: ['rotation', 'rotationX', 'rotationY', 'rotationZ'],
-  scale: ['scale'],
+  rotation: ['rotation', 'rotationX', 'rotationY', 'rotationZ', 'skew', 'skewAxis'],
+  scale: ['scale', 'skew', 'skewAxis'],
   opacity: ['opacity'],
   anchor: ['anchor'],
 };
@@ -37,6 +38,7 @@ const LAYER_KEYS_BY_TARGET: Record<
   opacity: ['syntheticParentForLayerId'],
   anchor: ['syntheticParentForLayerId'],
   time: ['rawIp', 'rawOp', 'sr', 'st', 'timeRemap', 'syntheticParentForLayerId'],
+  precompTiming: ['sr', 'st', 'timeRemap'],
   blendMode: ['blendMode'],
   mask: ['masksProperties'],
   matte: ['matte'],
@@ -73,10 +75,19 @@ export function invalidateLottieLayerPreservedData(
     }
   }
 
+  const wasSyntheticHelper = layerData.syntheticParentForLayerId != null;
+
   for (const key of LAYER_KEYS_BY_TARGET[target]) {
     if (key in layerData) {
       delete layerData[key];
       removed.push(key);
+    }
+  }
+
+  if (wasSyntheticHelper && layerData.syntheticParentForLayerId == null && 'sourceParentInd' in layerData) {
+    delete layerData.sourceParentInd;
+    if (!removed.includes('sourceParentInd')) {
+      removed.push('sourceParentInd');
     }
   }
 
