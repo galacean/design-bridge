@@ -1,0 +1,20 @@
+web-packages/src/pages/lottie2ir/convert-lottie-round-trip.ts
+  h_46fe096e0c556c 452-481,490-505,507-508,510-531,533,535,537-539,541,545-563
+web-packages/tests/lottie-runtime-regression.test.ts
+  h_46fe096e0c556c 1-626
+web-packages/tests/lottie-to-ir-page.test.ts
+  h_46fe096e0c556c 8,61-63,111-140,142-143,147-148,151-155
+web-packages/vitest.config.js
+  h_46fe096e0c556c 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9564af8803a1628b9fcf523fd5959770678168af",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
