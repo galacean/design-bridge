@@ -1,0 +1,74 @@
+packages/lottie-ir/src/common/archive-path.ts
+  h_46fe096e0c556c 1-27
+packages/lottie-ir/src/common/bezier-math.ts
+  h_46fe096e0c556c 1-78
+packages/lottie-ir/src/common/color.ts
+  h_46fe096e0c556c 3,5,9-31,35,39-43
+packages/lottie-ir/src/common/conversion-diagnostic.ts
+  h_46fe096e0c556c 5-9,26,30-32,63,70-73,93-94,100,107
+packages/lottie-ir/src/common/lottie-glyph-outlines.ts
+  h_46fe096e0c556c 1-499
+packages/lottie-ir/src/common/lottie-text-clusters.ts
+  h_46fe096e0c556c 1-193
+packages/lottie-ir/src/extract-lottie-from-zip.ts
+  h_46fe096e0c556c 3,9,23-24,29-30,32,34-43,47-51,59-60,64-65,67,85-88
+packages/lottie-ir/src/layer-preserved-data.ts
+  h_46fe096e0c556c 13,25-26,41,78-79,87-93
+packages/lottie-ir/src/lottie2ir/assemble.ts
+  h_46fe096e0c556c 11,80-108,115-145,154-155,160-161,163,172,179,181-189,220-225,241-242,252,269-274,279-297,301,308-337,345-355,358,380-386,388-394,397-398,400-406,409-417,420
+packages/lottie-ir/src/lottie2ir/convert.ts
+  h_46fe096e0c556c 5,22-26
+packages/lottie-ir/src/lottie2ir/converter/compose-lottie-shape-transform.ts
+  h_46fe096e0c556c 1-1460
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-image-assets.ts
+  h_46fe096e0c556c 6-9,13-17
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-layer.ts
+  h_46fe096e0c556c 2-3,13,24-25,33-37,84-92,146,174-180,194,199-202,207-214
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-shapes.ts
+  h_46fe096e0c556c 1-4,6-29,40-44,47,49,52-57,61,66-67,69-70,73-74,77-78,80,118-121,124,126-128,130-142,145-150,152-203,205,208-214,216-219,221-226,231-233,238-239,241-266,269-284,289-290,292,294-295,297-305,308-310,312-313,316,318-320,322,324-325,328-329,331,333-347,349-351,354-355,359-392,395-404,407-415,417-418,420,422-423,425-426,429-437,439-452,454-460,463-468,470-471,473-474,476-496,498-499,501-509,511-527,529-532,535-543,545-551,553-558
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-text-glyphs.ts
+  h_46fe096e0c556c 1-13,19,23
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-text.ts
+  h_46fe096e0c556c 2,8,29,51-76,99-101,111-119,143-149,160-162,165,169,187-208
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-transform.ts
+  h_46fe096e0c556c 6-9,90-91,93-111,114,180-182,210-243,254-255
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-input.ts
+  h_46fe096e0c556c 12-17,19,25,50-51,63-64,68,79
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-layer-stack.ts
+  h_46fe096e0c556c 1,7-8,11,13,24-28,42,80-103,106,110-115,124,126-130,137-142,146,171,175,185,226-235,254-274,276,295-317,341-389,391-398,400-401,403-404,407-409,418-451,453-457,459-461,464,466-468,474,480-486,489,491,493-496,500
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-multi-axis-keyframes.ts
+  h_46fe096e0c556c 1-452
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-property.ts
+  h_46fe096e0c556c 37-45,47,103-146,163,165-171,174,216-217,240-241
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-shape-property.ts
+  h_46fe096e0c556c 1-631
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-text-document.ts
+  h_46fe096e0c556c 4-5,7,13-32
+packages/lottie-ir/src/lottie2ir/preserve-scene.ts
+  h_46fe096e0c556c 15,88-93,96-98,137-138,185-194,276-279,282-284
+packages/lottie-ir/src/preserved-data.ts
+  h_46fe096e0c556c 112-115,124-126,130,149-167,187-202,244-251,348-350
+packages/lottie-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 2,39-43,47-49,56,63,67-68,75,80-92,96,99-104,107,109,111-118,215-218,226-228,232-316,350-363,384-385,400-423,626-935,937-943
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  h_46fe096e0c556c 659,661,663-683,685-688,690-725,1137-1333
+packages/lottie-ir/tests/unit/converter/convert-lottie-shapes-style-and-edge.test.ts
+  h_46fe096e0c556c 141,157,167,173,178-189,194-197,220
+packages/lottie-ir/tests/unit/converter/convert-lottie-shapes.test.ts
+  h_46fe096e0c556c 2-5,7,150-157,587-1058
+packages/lottie-ir/tests/unit/core/extract-lottie-from-zip.test.ts
+  h_46fe096e0c556c 3,38-68
+packages/lottie-ir/tests/unit/text-glyphs-and-parenting.test.ts
+  h_46fe096e0c556c 110-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfa12a296ee6aaee81b6f1888cedb3f927b2c644",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
