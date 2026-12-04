@@ -14,6 +14,7 @@ export default defineConfig({
       '@galacean/dsl-ir': path.resolve(__dirname, '../packages/dsl-ir/src'),
       '@galacean/svg2ir': path.resolve(__dirname, '../packages/svg2ir/src/index.ts'),
       '@galacean/ge-ir': path.resolve(__dirname, '../packages/ge-ir/src'),
+      '@galacean/lottie-ir': path.resolve(__dirname, '../packages/lottie-ir/src/index.ts'),
       '@galacean/html2figma': path.resolve(__dirname, '../packages/html2figma/src'),
       '@galacean/figma2ge': path.resolve(__dirname, '../packages/figma2ge/src'),
     },

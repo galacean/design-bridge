@@ -5,7 +5,7 @@ import {
 } from '../src/pages/lottie2ir/convert-lottie-round-trip';
 
 describe('Lottie ↔ IR workbench comparison', () => {
-  it('restores full structure in preserved-data mode and exports normalized shapes cleanly', () => {
+  it('restores full structure in preserved-data mode and exports normalized shapes and text cleanly', () => {
     const demoJson = createDemoLottieJson();
 
     const preserved = runLottieRoundTripComparison(demoJson, 'preserved-data');
@@ -58,14 +58,9 @@ describe('Lottie ↔ IR workbench comparison', () => {
 
     const normalizedWithText = runLottieRoundTripComparison(JSON.stringify(withTextLayer), 'normalized');
 
-    expect(normalizedWithText.roundTripData?.layers).toHaveLength(2);
-    expect(normalizedWithText.shallowDiffs).toContain('layers: 数量不同 (3 → 2)');
-    expect(normalizedWithText.diagnostics).toContainEqual(
-      expect.objectContaining({
-        stage: 'IR → Lottie',
-        code: 'IR_TO_LOTTIE_UNSUPPORTED_LAYER_TYPE',
-      }),
-    );
+    expect(normalizedWithText.roundTripData?.layers).toHaveLength(3);
+    expect(normalizedWithText.roundTripData?.fonts?.list).toHaveLength(1);
+    expect(normalizedWithText.shallowDiffs).toEqual(['markers: 数量不同 (1 → 0)']);
   });
 
   it('resolves relative asset URLs and zipResources on preview copies without mutating roundTripData', () => {
@@ -113,15 +108,50 @@ describe('Lottie ↔ IR workbench comparison', () => {
     expect(rawAssets[0]?.['u']).toBe('images/');
     expect(rawAssets[0]?.['p']).toBe('hero.png');
 
-    const zipResult = runLottieRoundTripComparison(imageLottie, 'normalized', {
+    const relativeZipLottie = JSON.stringify({
+      v: '5.7.6',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 200,
+      h: 200,
+      nm: 'zip-test',
+      assets: [{ id: 'img_0', w: 64, h: 64, u: '../images/', p: './hero.webp', e: 0 }],
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 2,
+          nm: 'hero',
+          refId: 'img_0',
+          ks: {
+            o: { a: 0, k: 100 },
+            r: { a: 0, k: 0 },
+            p: { a: 0, k: [50, 50, 0] },
+            a: { a: 0, k: [0, 0, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+        },
+      ],
+    });
+    const zipResult = runLottieRoundTripComparison(relativeZipLottie, 'preserved-data', {
       zipResources: {
-        resources: { 'images/hero.png': 'data:image/png;base64,iVBORw0KGgo=' },
-        dirPath: '',
+        resources: { 'images/hero.webp': 'data:image/webp;base64,UklGRg==' },
+        dirPath: 'animations',
       },
     });
     const origZipAssets = (zipResult.previewOriginalData.assets ?? []) as unknown as Array<Record<string, unknown>>;
+    const roundTripPreviewZipAssets = (zipResult.previewRoundTripData?.assets ?? []) as unknown as Array<Record<string, unknown>>;
+    const rawRoundTripZipAssets = (zipResult.roundTripData?.assets ?? []) as unknown as Array<Record<string, unknown>>;
 
     expect(origZipAssets[0]?.['e']).toBe(1);
-    expect(String(origZipAssets[0]?.['p'])).toMatch(/^data:image\/png;base64,/);
+    expect(origZipAssets[0]?.['p']).toBe('data:image/webp;base64,UklGRg==');
+    expect(roundTripPreviewZipAssets[0]?.['e']).toBe(1);
+    expect(roundTripPreviewZipAssets[0]?.['p']).toBe('data:image/webp;base64,UklGRg==');
+    expect(rawRoundTripZipAssets[0]?.['u']).toBe('../images/');
+    expect(rawRoundTripZipAssets[0]?.['p']).toBe('./hero.webp');
   });
 });

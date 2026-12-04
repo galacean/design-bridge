@@ -449,6 +449,36 @@ function buildLottiePreservationReport(
   };
 }
 
+function normalizePreviewArchivePath(rawPath: string): string {
+  const segments = rawPath.replace(/[\\/]+/g, '/').split('/');
+  const stack: string[] = [];
+
+  for (const segment of segments) {
+    if (segment === '' || segment === '.') {
+      continue;
+    }
+    if (segment === '..') {
+      stack.pop();
+    } else {
+      stack.push(segment);
+    }
+  }
+
+  return stack.join('/');
+}
+
+function lookupZipResourceDataUrl(rawUrl: string, zipResources: LottieZipResources): string | undefined {
+  const joined = rawUrl.startsWith('/')
+    ? rawUrl.slice(1)
+    : [zipResources.dirPath, rawUrl].filter(Boolean).join('/');
+  const normalizedJoined = normalizePreviewArchivePath(joined);
+  const normalizedRaw = normalizePreviewArchivePath(rawUrl);
+
+  return zipResources.resources[normalizedJoined]
+    ?? zipResources.resources[normalizedRaw]
+    ?? zipResources.resources[rawUrl];
+}
+
 function resolveLottiePreviewAssetUrls(
   lottieData: LottieJSON,
   resourceBaseUrl?: string,
@@ -457,43 +487,80 @@ function resolveLottiePreviewAssetUrls(
   const cloned = structuredClone(lottieData);
   const assets = (cloned as unknown as { assets?: Array<Record<string, unknown>> }).assets;
 
-  if (!Array.isArray(assets)) {
-    return cloned;
-  }
+  if (Array.isArray(assets)) {
+    for (const asset of assets) {
+      const p = asset['p'];
 
-  for (const asset of assets) {
-    const p = asset['p'];
-
-    if (typeof p !== 'string' || p === '' || asset['e'] === 1 || Array.isArray(asset['layers'])) {
-      continue;
-    }
-
-    const u = typeof asset['u'] === 'string' ? asset['u'] : '';
-    const relPath = `${u}${p}`.replace(/^\.?\//, '');
-
-    if (zipResources != null) {
-      const prefixed = zipResources.dirPath !== '' ? `${zipResources.dirPath}/${relPath}` : relPath;
-      const matched = zipResources.resources[prefixed]
-        ?? zipResources.resources[relPath]
-        ?? zipResources.resources[p];
-
-      if (matched !== undefined) {
+      if (typeof p !== 'string' || p === '' || asset['e'] === 1 || Array.isArray(asset['layers'])) {
+        continue;
+      }
+      if (/^(?:data:|blob:)/i.test(p)) {
         asset['u'] = '';
-        asset['p'] = matched;
         asset['e'] = 1;
         continue;
       }
-    }
+      if (/^https?:\/\//i.test(p)) {
+        asset['u'] = '';
+        continue;
+      }
 
-    if (
-      resourceBaseUrl !== undefined &&
-      resourceBaseUrl !== '' &&
-      URL.canParse(resourceBaseUrl) &&
-      !/^[a-z][a-z0-9+.-]*:/i.test(`${u}${p}`) &&
-      URL.canParse(`${u}${p}`, resourceBaseUrl)
-    ) {
-      asset['u'] = '';
-      asset['p'] = new URL(`${u}${p}`, resourceBaseUrl).href;
+      const u = typeof asset['u'] === 'string' ? asset['u'] : '';
+      const rawUrl = `${u}${p}`;
+
+      if (zipResources != null) {
+        const matched = lookupZipResourceDataUrl(rawUrl, zipResources)
+          ?? lookupZipResourceDataUrl(p, zipResources);
+
+        if (matched !== undefined) {
+          asset['u'] = '';
+          asset['p'] = matched;
+          asset['e'] = 1;
+          continue;
+        }
+      }
+
+      if (
+        resourceBaseUrl !== undefined &&
+        resourceBaseUrl !== '' &&
+        URL.canParse(resourceBaseUrl) &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(rawUrl) &&
+        URL.canParse(rawUrl, resourceBaseUrl)
+      ) {
+        asset['u'] = '';
+        asset['p'] = new URL(rawUrl, resourceBaseUrl).href;
+      }
+    }
+  }
+
+  const fontList = (cloned as unknown as { fonts?: { list?: Array<Record<string, unknown>> } }).fonts?.list;
+
+  if (Array.isArray(fontList)) {
+    for (const font of fontList) {
+      const fPath = font['fPath'];
+
+      if (typeof fPath !== 'string' || fPath === '' || /^(?:data:|blob:)/i.test(fPath)) {
+        continue;
+      }
+
+      if (zipResources != null && !/^https?:\/\//i.test(fPath)) {
+        const matched = lookupZipResourceDataUrl(fPath, zipResources);
+
+        if (matched !== undefined) {
+          font['fPath'] = matched;
+          font['origin'] = 3;
+          continue;
+        }
+      }
+
+      if (
+        resourceBaseUrl !== undefined &&
+        resourceBaseUrl !== '' &&
+        URL.canParse(resourceBaseUrl) &&
+        !/^[a-z][a-z0-9+.-]*:/i.test(fPath) &&
+        URL.canParse(fPath, resourceBaseUrl)
+      ) {
+        font['fPath'] = new URL(fPath, resourceBaseUrl).href;
+      }
     }
   }
 
