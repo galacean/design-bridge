@@ -22,8 +22,8 @@ catalogs:
       specifier: 2.11.0-alpha.1
       version: 2.11.0-alpha.1
     '@galacean/effects-plugin-rich-text':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0-alpha.3
+      version: 2.11.0-alpha.3
     '@galacean/effects-plugin-spine':
       specifier: 2.11.0-alpha.1
       version: 2.11.0-alpha.1
@@ -355,7 +355,7 @@ importers:
         version: 2.11.0-alpha.1
       '@galacean/effects-plugin-rich-text':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0-alpha.3
       '@galacean/effects-plugin-spine':
         specifier: 'catalog:'
         version: 2.11.0-alpha.1
@@ -788,8 +788,8 @@ packages:
   '@galacean/effects-plugin-multimedia@2.11.0-alpha.1':
     resolution: {integrity: sha512-R+26HKIYHk9usg9OPcVXLUbH6VJML8PWX1778vUAZ+SC1JfPTbSy4wtajsNOTrWl9c47hCf967zGVbRIvWTz1A==}
 
-  '@galacean/effects-plugin-rich-text@2.11.0-alpha.1':
-    resolution: {integrity: sha512-CgWB4vdl46tjDopsT5yx2kIqklDROOKXzaRVfjFcbaPLeWVmcuj8gcWdLzae/Uemck04UN31SqMbNPrDDXb62Q==}
+  '@galacean/effects-plugin-rich-text@2.11.0-alpha.3':
+    resolution: {integrity: sha512-WoMPi2qDCD2IK6FWNbTnLY6cAMFDyJvKJYyF96bQXaPV9X2My69lI/8EjQ5phPGWCL0TNlZQq2TLxurLYbV0xg==}
 
   '@galacean/effects-plugin-spine@2.11.0-alpha.1':
     resolution: {integrity: sha512-Zblgl7PVnY6gwSA/0nlMzwDSGBUWvdDJvrefQmGg1xj6DZAuU3X5rRkwBS2bF9wZQHWz9pyeVhDZ4BWmG86uXg==}
@@ -4009,7 +4009,7 @@ snapshots:
 
   '@galacean/effects-plugin-multimedia@2.11.0-alpha.1': {}
 
-  '@galacean/effects-plugin-rich-text@2.11.0-alpha.1': {}
+  '@galacean/effects-plugin-rich-text@2.11.0-alpha.3': {}
 
   '@galacean/effects-plugin-spine@2.11.0-alpha.1':
     dependencies:
