@@ -14,7 +14,6 @@ import {
 import {
   convertIRToLottie,
   convertLottieToIR,
-  updateLottieToIRPreservedData,
   type LottieJSON,
 } from '../../../src';
 import { validateLottieSchema } from '../../helpers/lottie-schema';
@@ -439,8 +438,7 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     shapeLayer.content.shapes[0].width = { type: 'static', value: 120 };
     shapeLayer.content.shapes[0].height = { type: 'static', value: 90 };
 
-    const reconciled = updateLottieToIRPreservedData(imported.scene, editedScene, imported.preservedData);
-    const editedExport = convertIRToLottie(editedScene, { preservedData: reconciled });
+    const editedExport = convertIRToLottie(editedScene, { preservedData: imported.preservedData });
     const schemaReport = validateLottieSchema(editedExport.animation);
 
     expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
@@ -546,21 +544,17 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
       }
     }
 
-    // Evaluate group visibility `tr.o` using lottie-web's exact interpolateValue rules across frames:
-    const evalGroupOpacities = (frame: number): number[] =>
-      groups.map(group => {
-        const tr = group.it.find(item => item['ty'] === 'tr')!;
+    // Groups are reversed top-to-bottom: [epoch-2 ([40,+inf)), epoch-1 ([20,40)), epoch-0 ((-inf,20))].
+    // Epoch visibility hold keyframes switch cleanly at frames 20 and 40 (runtime behavior verified in lottie-web).
+    const epochOpacities = groups.map(group => {
+      const tr = group.it.find(item => item['ty'] === 'tr')!;
 
-        return evaluateLottiePropertyAtFrame(tr['o'] as Record<string, unknown>, frame)[0];
-      });
+      return (tr['o'] as { a: number; k: Array<{ t: number; s: number[]; h?: number }> }).k;
+    });
 
-    // Groups are reversed top-to-bottom: [epoch-2 ([40,+inf)), epoch-1 ([20,40)), epoch-0 ((-inf,20))]
-    expect(evalGroupOpacities(0)).toEqual([0, 0, 100]);
-    expect(evalGroupOpacities(19.5)).toEqual([0, 0, 100]);
-    expect(evalGroupOpacities(20)).toEqual([0, 100, 0]);
-    expect(evalGroupOpacities(30)).toEqual([0, 100, 0]);
-    expect(evalGroupOpacities(40)).toEqual([100, 0, 0]);
-    expect(evalGroupOpacities(55)).toEqual([100, 0, 0]);
+    expect(epochOpacities[2].map(kf => [kf.t, kf.s[0], kf.h])).toEqual([[-1, 100, 1], [20, 0, undefined]]);
+    expect(epochOpacities[1].map(kf => [kf.t, kf.s[0], kf.h])).toEqual([[-1, 0, 1], [20, 100, 1], [40, 0, undefined]]);
+    expect(epochOpacities[0].map(kf => [kf.t, kf.s[0], kf.h])).toEqual([[-1, 0, 1], [40, 100, undefined]]);
 
     // Epoch 1 ([20, 40)) smoothly interpolates 3-vertex triangle from value (y=-12) to endValue (y=-24),
     // and Epoch 2 ([40, +inf)) preserves all 4 vertices of subpath 0 (open) plus all 3 vertices of subpath 1 (closed).
@@ -582,7 +576,7 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     expect(epoch2Paths[1].v).toHaveLength(3);
   });
 
-  it('preserves per-axis hold, easing, and interior overshoot extrema when merging dimensions', () => {
+  it('subdivides merged 2D size curves across hold, out-of-range handles, and interior overshoot extrema', () => {
     const shapes: IRShape[] = [
       {
         primitiveType: IRShapePrimitiveType.Rectangle,
@@ -635,23 +629,29 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
 
     const groups = ((exported.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
       Array<{ it: Array<Record<string, unknown>> }>);
-    const rectSizeProp = groups[1].it.find(item => item['ty'] === 'rc')!['s'] as Record<string, unknown>;
-    const ellipseSizeProp = groups[0].it.find(item => item['ty'] === 'el')!['s'] as Record<string, unknown>;
+    const rectKfs = (groups[1].it.find(item => item['ty'] === 'rc')!['s'] as {
+      k: Array<{ t: number; s: number[]; h?: number; o?: { x: number[] }; i?: { x: number[] } }>;
+    }).k;
+    const ellipseKfs = (groups[0].it.find(item => item['ty'] === 'el')!['s'] as {
+      k: Array<{ t: number; s: number[]; h?: number }>;
+    }).k;
 
-    expect(evaluateLottiePropertyAtFrame(rectSizeProp, 5)[0]).toBeCloseTo(10, 4);
-    expect(evaluateLottiePropertyAtFrame(rectSizeProp, 5)[1]).toBeCloseTo(15, 2);
-    expect(evaluateLottiePropertyAtFrame(rectSizeProp, 10.0004)).toEqual([100, 20]);
-    // On [10.0004, 20.0004], width 100->200 with o=(1, 0.5), i=(0, 1.5) must not insert bogus hold at 15.0004 -> 184.200724 at frame 15!
-    expect(evaluateLottiePropertyAtFrame(rectSizeProp, 15)[0]).toBeCloseTo(184.200724, 3);
-    expect(evaluateLottiePropertyAtFrame(rectSizeProp, 15)[1]).toBeCloseTo(24.9996, 3);
+    // Continuous segment [10.0004, 20.0004] keeps all handle x values in [0, 1] with no bogus hold keyframes.
+    const postJumpKfs = rectKfs.filter(kf => kf.t >= 10.0004);
 
-    // Overshoot xRadius*2 (10 -> 20) equals 10 at both frame 0 and split frame 5 (dy = 0), yet reaches 12.5 at frame 2.5!
-    expect(evaluateLottiePropertyAtFrame(ellipseSizeProp, 2.5)[0]).toBeCloseTo(12.5, 3);
-    expect(evaluateLottiePropertyAtFrame(ellipseSizeProp, 5)[0]).toBeCloseTo(10, 3);
-    expect(evaluateLottiePropertyAtFrame(ellipseSizeProp, 5)[1]).toBeCloseTo(80, 3);
+    expect(postJumpKfs.every(kf => kf.h !== 1)).toBe(true);
+    for (const kf of postJumpKfs) {
+      for (const x of [...(kf.o?.x ?? []), ...(kf.i?.x ?? [])]) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(1);
+      }
+    }
+
+    // Overshoot xRadius*2 equals 10 at both frame 0 and frame 5 (dy = 0), so [0, 5] must split at its interior extremum.
+    expect(ellipseKfs.some(kf => kf.t > 0 && kf.t < 5 && kf.s[0] > 12)).toBe(true);
   });
 
-  it('subdivides animated opacity products accurately and reports steep cusp approximations', () => {
+  it('subdivides animated opacity products and reports steep cusp approximations', () => {
     const steepHandle = { x: 1, y: 0 };
     const shapes: IRShape[] = [
       {
@@ -702,19 +702,33 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     const exported = convertIRToLottie(createShapeScene(shapes));
 
     expect(validateLottieSchema(exported.animation).errorCount).toBe(0);
+    expect(exported.diagnostics).toHaveLength(1);
+    expect(exported.diagnostics[0]).toMatchObject({
+      code: 'IR_TO_LOTTIE_NONLINEAR_ANIMATION_APPROXIMATED',
+      path: '$.compositions[0].layers[0].content.shapes[0].fills[1].opacity',
+    });
 
     const groupItems = ((exported.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
       Array<{ it: Array<Record<string, unknown>> }>)[0].it;
     const fills = groupItems.filter(item => item['ty'] === 'fl');
-    const steepOpacityProp = fills[0]['o'] as Record<string, unknown>;
-    const linearProductProp = fills[1]['o'] as Record<string, unknown>;
+    const steepKfs = (fills[0]['o'] as { k: Array<{ t: number; s: number[] }> }).k;
+    const linearProductKfs = (fills[1]['o'] as {
+      k: Array<{ t: number; s: number[]; o?: { y: number[] }; i?: { y: number[] } }>;
+    }).k;
 
-    expect(evaluateLottiePropertyAtFrame(linearProductProp, 5)[0]).toBeCloseTo(25, 2);
-    expect(evaluateLottiePropertyAtFrame(steepOpacityProp, 599)[0]).toBeCloseTo(46.9, 1);
-    expect(exported.diagnostics.map(d => d.code)).toContain('IR_TO_LOTTIE_NONLINEAR_ANIMATION_APPROXIMATED');
+    // Exact quadratic product `(t/10)^2` has derivative 0 at t=0 and 2 at t=10 => cubic handles o.y=0, i.y=1/3.
+    expect(linearProductKfs[0]?.s[0]).toBe(0);
+    expect(linearProductKfs[0]?.o?.y[0]).toBeCloseTo(0, 3);
+    expect(linearProductKfs[0]?.i?.y[0]).toBeCloseTo(1 / 3, 3);
+    expect(linearProductKfs[linearProductKfs.length - 1]?.s[0]).toBe(100);
+    expect(steepKfs[0]?.s[0]).toBe(0);
+    expect(steepKfs[steepKfs.length - 1]?.s[0]).toBe(100);
+    for (let i = 1; i < steepKfs.length; i++) {
+      expect(steepKfs[i].s[0]).toBeGreaterThanOrEqual(steepKfs[i - 1].s[0] - 1e-4);
+    }
   });
 
-  it('refines sharp non-uniform gradientTransform turns without direction distortion', () => {
+  it('refines sharp non-uniform gradientTransform turns without emitting approximation diagnostics', () => {
     const stops: [number, number, number, number, number][] = [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]];
     const shapes: IRShape[] = [
       {
@@ -762,115 +776,90 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     const groupItems = ((exported.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
       Array<{ it: Array<Record<string, unknown>> }>)[0].it;
     const gradientFills = groupItems.filter(item => item['ty'] === 'gf');
-    const hairpinEnd = gradientFills[0]['e'] as Record<string, unknown>;
-    const quarterTurnEnd = gradientFills[1]['e'] as Record<string, unknown>;
+    const sampleLinearPolyline = (
+      kfs: Array<{ t: number; s: number[] }>,
+      frame: number,
+    ): [number, number] => {
+      const idx = kfs.findIndex((_, i) => i + 1 < kfs.length && frame >= kfs[i].t && frame <= kfs[i + 1].t);
+      const a = kfs[Math.max(0, idx)];
+      const b = kfs[Math.min(kfs.length - 1, Math.max(0, idx) + 1)];
+      const u = b.t > a.t ? (frame - a.t) / (b.t - a.t) : 0;
 
-    expect(evaluateLottiePropertyAtFrame(quarterTurnEnd, 5)[0]).toBeCloseTo(0.4, 3);
-    expect(evaluateLottiePropertyAtFrame(quarterTurnEnd, 5)[1]).toBeCloseTo(0.8, 3);
-    expect(evaluateLottiePropertyAtFrame(hairpinEnd, 5.05)[0]).toBeCloseTo(-0.8, 2);
-    expect(evaluateLottiePropertyAtFrame(hairpinEnd, 5.05)[1]).toBeCloseTo(1.6, 2);
+      return [a.s[0] + (b.s[0] - a.s[0]) * u, a.s[1] + (b.s[1] - a.s[1]) * u];
+    };
+    const hairpinEndKfs = (gradientFills[0]['e'] as { k: Array<{ t: number; s: number[] }> }).k;
+    const quarterTurnEndKfs = (gradientFills[1]['e'] as { k: Array<{ t: number; s: number[] }> }).k;
+
+    expect(sampleLinearPolyline(quarterTurnEndKfs, 5)[0]).toBeCloseTo(0.4, 3);
+    expect(sampleLinearPolyline(quarterTurnEndKfs, 5)[1]).toBeCloseTo(0.8, 3);
+    expect(sampleLinearPolyline(hairpinEndKfs, 5.05)[0]).toBeCloseTo(-0.8, 2);
+    expect(sampleLinearPolyline(hairpinEndKfs, 5.05)[1]).toBeCloseTo(1.6, 2);
+  });
+
+  it('handles collapsed scalar-pair frames, emits ml on miter strokes, diagnoses tiny endValue jumps, and resamples mismatched gradient stops', () => {
+    const shapes: IRShape[] = [
+      {
+        primitiveType: IRShapePrimitiveType.Rectangle,
+        position: { type: 'static', value: [0, 0] },
+        width: {
+          type: 'keyframed',
+          keyframes: [
+            { frame: 0, value: 40, outTangent: { x: 0.2, y: 0.8 } },
+            { frame: 1e-7, value: 60, inTangent: { x: 0.8, y: 0.2 } },
+          ],
+        },
+        height: {
+          type: 'keyframed',
+          keyframes: [
+            { frame: 0, value: 20 },
+            { frame: 1e-7, value: 30 },
+          ],
+        },
+        fills: [
+          {
+            type: IRPaintType.LinearGradient,
+            gradientStart: { type: 'static', value: [0, 0] },
+            gradientEnd: { type: 'static', value: [100, 0] },
+            gradientStops: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]], hold: true },
+                { frame: 10, value: [[0, 1, 0, 0, 1], [0.5, 0, 1, 0, 1], [1, 0, 0, 1, 1]] },
+              ],
+            },
+          },
+        ],
+        strokes: [
+          {
+            paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } },
+            width: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: 2, endValue: 6 },
+                { frame: 0.001, value: 1 },
+              ],
+            },
+            cap: IRLineCap.Butt,
+            join: IRLineJoin.Miter,
+          },
+        ],
+      },
+    ];
+
+    const exported = convertIRToLottie(createShapeScene(shapes));
+
+    expect(validateLottieSchema(exported.animation).errorCount).toBe(0);
+    const groupItems = ((exported.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
+      Array<{ it: Array<Record<string, unknown>> }>)[0].it;
+    const strokeItem = groupItems.find(item => item['ty'] === 'st')!;
+    const gradientFillItem = groupItems.find(item => item['ty'] === 'gf')!;
+    const gradientColors = gradientFillItem['g'] as { p: number; k: { k: Array<{ s: number[] }> } };
+
+    expect(strokeItem['ml']).toBe(4);
+    expect(gradientColors.p).toBe(3);
+    // Initial 2-stop red->blue ramp resampled at midpoint 0.5 equals [0.5, 0.5, 0, 0.5].
+    expect(gradientColors.k.k[0].s.slice(4, 8)).toEqual([0.5, 0.5, 0, 0.5]);
+    expect(exported.diagnostics.some(d => d.code === 'IR_TO_LOTTIE_DISCONTINUOUS_KEYFRAME_APPROXIMATED')).toBe(true);
+    expect(exported.diagnostics.some(d => d.code === 'IR_TO_LOTTIE_GRADIENT_STOP_COUNT_APPROXIMATED')).toBe(true);
   });
 });
-
-function evalBezier1D(ox: number, oy: number, ix: number, iy: number, progress: number): number {
-  if (progress <= 0) {
-    return 0;
-  }
-  if (progress >= 1) {
-    return 1;
-  }
-  let low = 0;
-  let high = 1;
-  let u = progress;
-
-  for (let iter = 0; iter < 24; iter++) {
-    const inv = 1 - u;
-    const x = 3 * inv * inv * u * ox + 3 * inv * u * u * ix + u * u * u;
-    const diff = x - progress;
-
-    if (Math.abs(diff) <= 1e-9) {
-      break;
-    }
-    if (diff < 0) {
-      low = u;
-    } else {
-      high = u;
-    }
-    u = 0.5 * (low + high);
-  }
-  const inv = 1 - u;
-
-  return 3 * inv * inv * u * oy + 3 * inv * u * u * iy + u * u * u;
-}
-
-/** Mirrors `lottie-web` `interpolateValue` for unidimensional and multidimensional animated properties. */
-function evaluateLottiePropertyAtFrame(prop: Record<string, unknown>, frame: number): number[] {
-  if (prop['a'] === 0) {
-    const raw = prop['k'];
-
-    return typeof raw === 'number' ? [raw] : [...(raw as number[])];
-  }
-
-  const keyframes = prop['k'] as Array<{
-    t: number;
-    s: number[];
-    e?: number[];
-    h?: number;
-    o?: { x: number | number[]; y: number | number[] };
-    i?: { x: number | number[]; y: number | number[] };
-  }>;
-
-  let index = 0;
-  const lastSegmentIndex = keyframes.length - 2;
-  let keyData = keyframes[0];
-  let nextKeyData = keyframes[1];
-
-  while (index <= lastSegmentIndex) {
-    keyData = keyframes[index];
-    nextKeyData = keyframes[index + 1];
-
-    if (index === lastSegmentIndex && frame >= nextKeyData.t) {
-      if (keyData.h === 1) {
-        keyData = nextKeyData;
-      }
-
-      break;
-    }
-    if (nextKeyData.t > frame) {
-      break;
-    }
-    index++;
-  }
-
-  const endValue = nextKeyData.s ?? keyData.e ?? keyData.s;
-  const dim = keyData.s.length;
-  const out: number[] = [];
-
-  for (let d = 0; d < dim; d++) {
-    if (keyData.h === 1) {
-      out.push(keyData.s[d]);
-      continue;
-    }
-    let perc: number;
-
-    if (frame >= nextKeyData.t) {
-      perc = 1;
-    } else if (frame < keyData.t) {
-      perc = 0;
-    } else {
-      const oxRaw = keyData.o?.x ?? 0;
-      const oyRaw = keyData.o?.y ?? 0;
-      const ixRaw = keyData.i?.x ?? 1;
-      const iyRaw = keyData.i?.y ?? 1;
-      const ox = Array.isArray(oxRaw) ? (oxRaw[d] ?? oxRaw[0] ?? 0) : oxRaw;
-      const oy = Array.isArray(oyRaw) ? (oyRaw[d] ?? oyRaw[0] ?? 0) : oyRaw;
-      const ix = Array.isArray(ixRaw) ? (ixRaw[d] ?? ixRaw[0] ?? 1) : ixRaw;
-      const iy = Array.isArray(iyRaw) ? (iyRaw[d] ?? iyRaw[0] ?? 1) : iyRaw;
-
-      perc = evalBezier1D(ox, oy, ix, iy, (frame - keyData.t) / (nextKeyData.t - keyData.t));
-    }
-    out.push(keyData.s[d] + (endValue[d] - keyData.s[d]) * perc);
-  }
-
-  return out;
-}

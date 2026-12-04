@@ -6,7 +6,6 @@ describe('entry exports', () => {
     expect(Object.keys(api).sort()).toEqual([
       'LOTTIE_CONVERTER_ERROR_CODES', 'LottieConverterError',
       'convertIRToLottie', 'convertLottieToIR', 'extractLottieFromZip',
-      'updateLottieToIRPreservedData',
     ]);
   });
 });

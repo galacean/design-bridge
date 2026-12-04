@@ -1,16 +1,15 @@
-import type { IRAsset, IRComposition, IRLayer } from '@galacean/animation-ir';
-import type { Asset, Layer, Text } from '@lottie-animation-community/lottie-types';
+import type { IRComposition, IRLayer } from '@galacean/animation-ir';
+import type { Asset, Layer } from '@lottie-animation-community/lottie-types';
 import { normalizeJSONValue } from '../../common/json-normalization';
 import type {
   LottieCompositionSourceBinding,
-  LottieFontAssetPreservedData,
   LottieToIRPreservedData,
 } from '../../preserved-data';
 
 /** Returns whether an IR Layer produces a Lottie Layer (either natively, via preserved data, or as a parent carrier). */
 export function willExportIRLayer(
   layer: IRLayer,
-  binding: LottieCompositionSourceBinding | undefined,
+  _binding: LottieCompositionSourceBinding | undefined,
   parentReferencedLayerIds: ReadonlySet<string>,
 ): boolean {
   if (
@@ -18,13 +17,9 @@ export function willExportIRLayer(
     layer.type === 'solid' ||
     layer.type === 'image' ||
     layer.type === 'precomp' ||
-    layer.type === 'shape'
+    layer.type === 'shape' ||
+    layer.type === 'text'
   ) {
-    return true;
-  }
-  const preservedLayerData = binding?.layerDataById[layer.id];
-
-  if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
     return true;
   }
 
@@ -43,13 +38,13 @@ export function collectElidedSyntheticHelperIds(
     return elidedIds;
   }
 
-  const availableSourceInds = new Set<number>();
+  const sourceIndCounts = new Map<number, number>();
 
   for (const entry of binding.unmappedLayers ?? []) {
     const rawInd = entry.rawLayer['ind'];
 
     if (typeof rawInd === 'number' && Number.isSafeInteger(rawInd) && rawInd > 0) {
-      availableSourceInds.add(rawInd);
+      sourceIndCounts.set(rawInd, (sourceIndCounts.get(rawInd) ?? 0) + 1);
     }
   }
   for (const layer of composition.layers) {
@@ -62,7 +57,15 @@ export function collectElidedSyntheticHelperIds(
       data.sourceInd > 0 &&
       willExportIRLayer(layer, binding, parentReferencedLayerIds)
     ) {
-      availableSourceInds.add(data.sourceInd);
+      sourceIndCounts.set(data.sourceInd, (sourceIndCounts.get(data.sourceInd) ?? 0) + 1);
+    }
+  }
+
+  const availableSourceInds = new Set<number>();
+
+  for (const [ind, count] of sourceIndCounts) {
+    if (count === 1) {
+      availableSourceInds.add(ind);
     }
   }
 
@@ -221,12 +224,118 @@ export function assembleOrderedCompositionLayers(
   return result;
 }
 
-/** Restores root Lottie document metadata, preserved font descriptors, and unmapped assets. */
+/** Synchronizes `td`, `tt`, and `tp` across the ordered layer stack so track mattes stay bound by layer identity. */
+export function synchronizeExportedTrackMattes(
+  composition: IRComposition,
+  orderedLayers: readonly Layer.Value[],
+  builtLayerByIRId: ReadonlyMap<string, Layer.Value>,
+  layerIndByIRId: ReadonlyMap<string, number>,
+  binding: LottieCompositionSourceBinding | undefined,
+): void {
+  if (binding == null) {
+    return;
+  }
+
+  const irIdByBuiltLayer = new Map<Layer.Value, string>();
+  const irIdByAssignedInd = new Map<number, string>();
+
+  for (const [irId, builtLayer] of builtLayerByIRId) {
+    irIdByBuiltLayer.set(builtLayer, irId);
+    const assignedInd = layerIndByIRId.get(irId);
+
+    if (assignedInd != null) {
+      irIdByAssignedInd.set(assignedInd, irId);
+    }
+  }
+
+  const unmappedInds = new Set<number>();
+
+  for (let index = 0; index < orderedLayers.length; index++) {
+    const entry = orderedLayers[index];
+
+    if (irIdByBuiltLayer.has(entry)) {
+      continue;
+    }
+    const rawRecord = entry as unknown as Record<string, unknown>;
+    const rawInd = rawRecord['ind'];
+
+    if (typeof rawInd === 'number' && Number.isSafeInteger(rawInd) && rawInd > 0) {
+      unmappedInds.add(rawInd);
+    }
+    const rawTt = rawRecord['tt'];
+    const rawTp = rawRecord['tp'];
+
+    if (typeof rawTt !== 'number' || rawTt === 0) {
+      continue;
+    }
+    if (typeof rawTp === 'number') {
+      const sourceIRId = irIdByAssignedInd.get(rawTp);
+      const sourceBuilt = sourceIRId != null ? builtLayerByIRId.get(sourceIRId) : undefined;
+      const preservedTd = sourceIRId != null ? binding.layerDataById[sourceIRId]?.td : undefined;
+
+      if (sourceBuilt != null && preservedTd != null) {
+        (sourceBuilt as unknown as Record<string, unknown>)['td'] = preservedTd;
+      }
+    } else if (index > 0) {
+      const prevBuilt = orderedLayers[index - 1];
+      const prevIRId = irIdByBuiltLayer.get(prevBuilt);
+      const preservedTd = prevIRId != null ? binding.layerDataById[prevIRId]?.td : undefined;
+
+      if (prevIRId != null && preservedTd != null) {
+        (prevBuilt as unknown as Record<string, unknown>)['td'] = preservedTd;
+      }
+    }
+  }
+
+  for (const layer of composition.layers) {
+    const preservedTarget = binding.layerDataById[layer.id];
+    const builtTarget = builtLayerByIRId.get(layer.id);
+
+    if (preservedTarget?.matte == null || builtTarget == null) {
+      continue;
+    }
+    const targetRecord = builtTarget as unknown as Record<string, unknown>;
+    const targetIndex = orderedLayers.indexOf(builtTarget);
+
+    if (layer.matte == null) {
+      // Unmapped matte source retained via `preservedTarget.matte`: restore `tt`/`tp` when the unmapped source exists.
+      if (preservedTarget.matte.tp != null) {
+        if (unmappedInds.has(preservedTarget.matte.tp)) {
+          targetRecord['tt'] = preservedTarget.matte.tt;
+          targetRecord['tp'] = preservedTarget.matte.tp;
+        }
+      } else if (targetIndex > 0 && !irIdByBuiltLayer.has(orderedLayers[targetIndex - 1])) {
+        targetRecord['tt'] = preservedTarget.matte.tt;
+      }
+      continue;
+    }
+
+    const builtSource = builtLayerByIRId.get(layer.matte.sourceLayerId);
+    const sourceInd = layerIndByIRId.get(layer.matte.sourceLayerId);
+
+    if (builtSource == null || sourceInd == null) {
+      continue;
+    }
+    const sourceRecord = builtSource as unknown as Record<string, unknown>;
+    const preservedSource = binding.layerDataById[layer.matte.sourceLayerId];
+
+    targetRecord['tt'] = preservedTarget.matte.tt;
+    // Preserve the source layer's authored visibility: only emit `td` when the source originally carried `td`.
+    if (preservedSource?.td != null) {
+      sourceRecord['td'] = preservedSource.td;
+    }
+
+    if (targetIndex <= 0 || orderedLayers[targetIndex - 1] !== builtSource || preservedTarget.matte.tp != null) {
+      targetRecord['tp'] = sourceInd;
+    }
+  }
+}
+
+/** Restores root Lottie document metadata and unmapped assets. */
 export function applyPreservedDocumentFields(
   animationRecord: Record<string, unknown>,
   assetsList: Asset.Value[],
-  sceneAssets: readonly IRAsset[],
-  hasExportedTextLayers: boolean,
+  allowPreservedChars: boolean,
   preservedData: LottieToIRPreservedData | undefined,
 ): void {
   if (preservedData == null) {
@@ -256,7 +365,7 @@ export function applyPreservedDocumentFields(
   if (doc?.slots != null) {
     animationRecord['slots'] = normalizeJSONValue(doc.slots);
   }
-  if (doc?.chars != null && hasExportedTextLayers) {
+  if (doc?.chars != null && allowPreservedChars) {
     animationRecord['chars'] = normalizeJSONValue(doc.chars);
   }
   if (doc?.comps != null) {
@@ -267,62 +376,6 @@ export function applyPreservedDocumentFields(
       assetsList.push(normalizeJSONValue(unmappedAsset) as unknown as Asset.Value);
     }
   }
-
-  if (hasExportedTextLayers) {
-    const fontList = collectPreservedFontList(sceneAssets, preservedData);
-
-    if (fontList.length > 0) {
-      animationRecord['fonts'] = { list: fontList } satisfies Text.FontList;
-    }
-  }
-}
-
-function collectPreservedFontList(
-  sceneAssets: readonly IRAsset[],
-  preservedData: LottieToIRPreservedData,
-): Text.Font[] {
-  const fonts: Text.Font[] = [];
-  const seenNames = new Set<string>();
-
-  for (const asset of sceneAssets) {
-    if (asset.type !== 'font') {
-      continue;
-    }
-    const binding = preservedData.assetBindings[asset.id];
-
-    if (binding?.assetType !== 'font' || seenNames.has(binding.fName)) {
-      continue;
-    }
-    seenNames.add(binding.fName);
-    fonts.push(buildPreservedFontEntry(binding));
-  }
-
-  return fonts;
-}
-
-function buildPreservedFontEntry(binding: LottieFontAssetPreservedData): Text.Font {
-  const font: Text.Font = {
-    ...(binding.extraFields != null ? normalizeJSONValue(binding.extraFields) : {}),
-    fName: binding.fName,
-    fFamily: binding.fFamily,
-    fStyle: binding.fStyle,
-    origin: (binding.origin ?? 0) as Text.Font['origin'],
-  };
-
-  if (binding.fWeight != null) {
-    font.fWeight = binding.fWeight;
-  }
-  if (binding.fPath != null) {
-    font.fPath = binding.fPath;
-  }
-  if (binding.fClass != null) {
-    font.fClass = binding.fClass;
-  }
-  if (binding.ascent != null) {
-    font.ascent = binding.ascent;
-  }
-
-  return font;
 }
 
 /** Collects IDs of IR Layers referenced by any `parentId` within the Composition. */

@@ -8,6 +8,7 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { AnimatedProperty, FillRule, LineCap, LineJoin, Shape } from '@lottie-animation-community/lottie-types';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import {
+  appendPreBoundaryHoldStep,
   buildMappedKeyframeSequence,
   clampUnit,
   collectSortedKeyframeFrames,
@@ -265,23 +266,15 @@ function buildCombinedOpacityProductProperty(
       );
 
       if (Math.abs(endLeft - nextStart) > 1e-5) {
-        const span = t1 - t0;
-        const epsilon = Math.min(1e-3, span * 1e-4);
-        const stepFrame = roundLottieNumber(t1 - epsilon, 6);
-
-        if (stepFrame > (keyframes[keyframes.length - 1]?.t ?? t0) && stepFrame < t1) {
-          keyframes.push({ t: stepFrame, s: [endLeft], h: 1 });
-          if ((jumpAlpha.explicitEndJump || jumpOpacity.explicitEndJump) && !reportedDiscontinuity) {
-            reportedDiscontinuity = true;
-            meta.diagnostics.push(createIRToLottieDiagnostic({
-              code: 'discontinuous-keyframe-approximated',
-              path: meta.path,
-              sourceId: meta.sourceId,
-              feature: 'keyframe-endValue',
-              message: 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.',
-            }));
-          }
-        }
+        reportedDiscontinuity = appendPreBoundaryHoldStep({
+          keyframes,
+          startFrame: t0,
+          endFrame: t1,
+          buildHoldKeyframe: stepFrame => ({ t: stepFrame, s: [endLeft], h: 1 as const }),
+          shouldReportDiagnostic: jumpAlpha.explicitEndJump || jumpOpacity.explicitEndJump,
+          alreadyReported: reportedDiscontinuity,
+          meta,
+        });
       }
     }
   }
@@ -300,6 +293,36 @@ function buildCombinedOpacityProductProperty(
 
 function mapRGBColor(color: IRColor): [number, number, number] {
   return [clampUnit(color[0]), clampUnit(color[1]), clampUnit(color[2])];
+}
+
+function convertClampedOpacityProperty(
+  property: IRAnimatedProperty<number> | undefined,
+  baseMultiplier: number,
+  meta: KeyframeConversionMeta,
+): AnimatedProperty.Value {
+  const clampedMultiplier = clampUnit(baseMultiplier);
+
+  if (property == null) {
+    return { a: 0, k: roundLottieNumber(clampedMultiplier * 100) };
+  }
+  if (property.type === 'static') {
+    return { a: 0, k: roundLottieNumber(clampUnit(property.value * clampedMultiplier) * 100) };
+  }
+  if (property.keyframes.length <= 1) {
+    const single = property.keyframes[0]?.value ?? 1;
+
+    return { a: 0, k: roundLottieNumber(clampUnit(single * clampedMultiplier) * 100) };
+  }
+
+  return {
+    a: 1,
+    k: buildMappedKeyframeSequence(
+      property.keyframes,
+      value => [roundLottieNumber(clampUnit(value * clampedMultiplier) * 100)],
+      meta,
+      { scalarHandles: false, allowSpatial: false },
+    ),
+  };
 }
 
 function convertSolidColorAndOpacity(
@@ -365,7 +388,7 @@ function convertSolidColorAndOpacity(
 
     return {
       color,
-      opacity: convertIRScalarProperty(opacityProp, 1, 100 * baseAlpha, opacityMeta),
+      opacity: convertClampedOpacityProperty(opacityProp, baseAlpha, opacityMeta),
     };
   }
 
@@ -572,27 +595,19 @@ function buildAdaptiveGradientEndProperty(
       );
 
       if (Math.hypot(endLeft[0] - nextStart[0], endLeft[1] - nextStart[1]) > 1e-5) {
-        const span = t1 - t0;
-        const epsilon = Math.min(1e-3, span * 1e-4);
-        const stepFrame = roundLottieNumber(t1 - epsilon, 6);
-
-        if (stepFrame > (keyframes[keyframes.length - 1]?.t ?? t0) && stepFrame < t1) {
-          keyframes.push({
+        reportedDiscontinuity = appendPreBoundaryHoldStep({
+          keyframes,
+          startFrame: t0,
+          endFrame: t1,
+          buildHoldKeyframe: stepFrame => ({
             t: stepFrame,
             s: [roundLottieNumber(endLeft[0]), roundLottieNumber(endLeft[1])],
-            h: 1,
-          });
-          if ((jumpStart.explicitEndJump || jumpEnd.explicitEndJump) && !reportedDiscontinuity) {
-            reportedDiscontinuity = true;
-            meta.diagnostics.push(createIRToLottieDiagnostic({
-              code: 'discontinuous-keyframe-approximated',
-              path: meta.path,
-              sourceId: meta.sourceId,
-              feature: 'keyframe-endValue',
-              message: 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.',
-            }));
-          }
-        }
+            h: 1 as const,
+          }),
+          shouldReportDiagnostic: jumpStart.explicitEndJump || jumpEnd.explicitEndJump,
+          alreadyReported: reportedDiscontinuity,
+          meta,
+        });
       }
     }
   }
@@ -729,42 +744,109 @@ function convertGradientEndpoints(
   };
 }
 
-function normalizeStopCount(
-  stops: readonly IRGradientColorStop[],
-  targetCount: number,
-): IRGradientColorStop[] {
-  if (stops.length === targetCount) {
-    return [...stops];
+const MAX_RESAMPLED_GRADIENT_STOPS = 32;
+
+function sampleStopColorAtPosition(
+  sortedStops: readonly IRGradientColorStop[],
+  position: number,
+): [number, number, number, number] {
+  if (sortedStops.length === 0) {
+    return [0, 0, 0, 1];
   }
-  if (stops.length === 0) {
-    return Array.from({ length: targetCount }, (_, i) => [
-      targetCount > 1 ? i / (targetCount - 1) : 0,
-      0, 0, 0, 1,
-    ]);
+  if (sortedStops.length === 1 || position <= sortedStops[0][0]) {
+    const first = sortedStops[0];
+
+    return [first[1], first[2], first[3], first[4]];
   }
-  if (stops.length > targetCount) {
-    return stops.slice(0, targetCount);
+  const last = sortedStops[sortedStops.length - 1];
+
+  if (position >= last[0]) {
+    return [last[1], last[2], last[3], last[4]];
   }
 
-  const padded = [...stops];
-  const last = stops[stops.length - 1];
+  for (let index = 0; index < sortedStops.length - 1; index++) {
+    const left = sortedStops[index];
+    const right = sortedStops[index + 1];
 
-  while (padded.length < targetCount) {
-    padded.push([...last]);
+    if (position >= left[0] && position <= right[0]) {
+      const span = right[0] - left[0];
+      const t = span > 1e-9 ? (position - left[0]) / span : 0;
+
+      return [
+        left[1] + (right[1] - left[1]) * t,
+        left[2] + (right[2] - left[2]) * t,
+        left[3] + (right[3] - left[3]) * t,
+        left[4] + (right[4] - left[4]) * t,
+      ];
+    }
   }
 
-  return padded;
+  return [last[1], last[2], last[3], last[4]];
 }
 
-function serializeGradientStopsFlat(
+function collectUnifiedStopPositions(
+  keyframes: Extract<IRAnimatedProperty<IRGradientColorStop[]>, { type: 'keyframed' }>['keyframes'],
+): number[] {
+  const rawPositions: number[] = [];
+
+  for (const kf of keyframes) {
+    for (const stop of kf.value) {
+      rawPositions.push(clampUnit(stop[0]));
+    }
+    if (kf.endValue != null) {
+      for (const stop of kf.endValue) {
+        rawPositions.push(clampUnit(stop[0]));
+      }
+    }
+  }
+  rawPositions.sort((a, b) => a - b);
+
+  const unique: number[] = [];
+
+  for (const pos of rawPositions) {
+    if (unique.length === 0 || pos - unique[unique.length - 1] > 1e-4) {
+      unique.push(pos);
+    }
+  }
+  if (unique.length === 0) {
+    return [0, 1];
+  }
+  if (unique.length === 1) {
+    return [unique[0]];
+  }
+  if (unique.length <= MAX_RESAMPLED_GRADIENT_STOPS) {
+    return unique;
+  }
+
+  return Array.from(
+    { length: MAX_RESAMPLED_GRADIENT_STOPS },
+    (_, i) => roundLottieNumber(i / (MAX_RESAMPLED_GRADIENT_STOPS - 1)),
+  );
+}
+
+function resampleStopsAtPositions(
   stops: readonly IRGradientColorStop[],
-  targetCount: number,
+  targetPositions: readonly number[],
+): IRGradientColorStop[] {
+  const sortedStops = [...stops].sort((a, b) => a[0] - b[0]);
+
+  return targetPositions.map(pos => {
+    const [r, g, b, a] = sampleStopColorAtPosition(sortedStops, pos);
+
+    return [pos, r, g, b, a];
+  });
+}
+
+function mapGradientStopsFlat(
+  stops: readonly IRGradientColorStop[],
   includeAlpha: boolean,
 ): number[] {
-  const normalized = normalizeStopCount(stops, targetCount);
+  const effectiveStops: readonly IRGradientColorStop[] = stops.length > 0
+    ? stops
+    : [[0, 0, 0, 0, 1]];
   const flat: number[] = [];
 
-  for (const stop of normalized) {
+  for (const stop of effectiveStops) {
     flat.push(
       clampUnit(stop[0]),
       clampUnit(stop[1]),
@@ -774,7 +856,7 @@ function serializeGradientStopsFlat(
   }
 
   if (includeAlpha) {
-    for (const stop of normalized) {
+    for (const stop of effectiveStops) {
       flat.push(clampUnit(stop[0]), clampUnit(stop[4]));
     }
   }
@@ -809,16 +891,19 @@ function convertGradientColorsProperty(
       p: stopCount,
       k: {
         a: 0,
-        k: serializeGradientStopsFlat(rawStops, stopCount, includeAlpha),
+        k: mapGradientStopsFlat(rawStops, includeAlpha),
       },
     };
   }
 
   const keyframes = stopsProperty.keyframes;
-  const stopCount = Math.max(1, keyframes[0]?.value.length ?? 1);
+  const initialCount = Math.max(1, keyframes[0]?.value.length ?? 1);
   const hasMismatchedStopCount = keyframes.some(kf =>
-    kf.value.length !== stopCount || (kf.endValue != null && kf.endValue.length !== stopCount),
+    Math.max(1, kf.value.length) !== initialCount ||
+    (kf.endValue != null && Math.max(1, kf.endValue.length) !== initialCount),
   );
+  const unifiedPositions = hasMismatchedStopCount ? collectUnifiedStopPositions(keyframes) : undefined;
+  const stopCount = unifiedPositions != null ? unifiedPositions.length : initialCount;
 
   if (hasMismatchedStopCount) {
     diagnostics.push(createIRToLottieDiagnostic({
@@ -826,7 +911,7 @@ function convertGradientColorsProperty(
       path: `${paintPath}.gradientStops`,
       sourceId: layerId,
       feature: 'gradientStops',
-      message: 'Animated gradient keyframes with differing stop counts were normalized to the initial stop count.',
+      message: 'Animated gradient keyframes with differing stop counts were resampled onto unified stop positions.',
     }));
   }
 
@@ -840,7 +925,10 @@ function convertGradientColorsProperty(
       a: 1,
       k: buildMappedKeyframeSequence(
         keyframes,
-        stops => serializeGradientStopsFlat(stops, stopCount, includeAlpha),
+        stops => mapGradientStopsFlat(
+          unifiedPositions != null ? resampleStopsAtPositions(stops, unifiedPositions) : stops,
+          includeAlpha,
+        ),
         meta,
         { scalarHandles: false, allowSpatial: false },
       ),
@@ -871,7 +959,7 @@ function convertSingleFill(
   if (paint.type === IRPaintType.LinearGradient || paint.type === IRPaintType.RadialGradient) {
     const { start, end } = convertGradientEndpoints(paint, paintPath, layerId, diagnostics);
     const colors = convertGradientColorsProperty(paint.gradientStops, paintPath, layerId, diagnostics);
-    const opacity = convertIRScalarProperty(paint.opacity, 1, 100, {
+    const opacity = convertClampedOpacityProperty(paint.opacity, 1, {
       path: `${paintPath}.opacity`,
       sourceId: layerId,
       diagnostics,
@@ -925,13 +1013,14 @@ function convertSingleStroke(
       w: width,
       lc,
       lj,
+      ...(stroke.join === IRLineJoin.Miter && { ml: 4 }),
     };
   }
 
   if (paint.type === IRPaintType.LinearGradient || paint.type === IRPaintType.RadialGradient) {
     const { start, end } = convertGradientEndpoints(paint, paintPath, layerId, diagnostics);
     const colors = convertGradientColorsProperty(paint.gradientStops, paintPath, layerId, diagnostics);
-    const opacity = convertIRScalarProperty(paint.opacity, 1, 100, {
+    const opacity = convertClampedOpacityProperty(paint.opacity, 1, {
       path: `${paintPath}.opacity`,
       sourceId: layerId,
       diagnostics,
@@ -944,6 +1033,7 @@ function convertSingleStroke(
       w: width,
       lc,
       lj,
+      ...(stroke.join === IRLineJoin.Miter && { ml: 4 }),
       s: start,
       e: end,
       g: colors,

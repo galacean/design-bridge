@@ -1,19 +1,25 @@
 import type {
-  IRImageLayer, IRLayer, IRNullLayer, IRPrecompLayer, IRShapeLayer,
-  IRSolidLayer, IRTransform,
+  IRImageLayer, IRLayer, IRNullLayer, IRParticleLayer, IRPrecompLayer,
+  IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform,
 } from '@galacean/animation-ir';
-import type { BlendMode, Helpers, Layer } from '@lottie-animation-community/lottie-types';
+import type { BlendMode, Helpers, Layer, Text } from '@lottie-animation-community/lottie-types';
 import { mapIRBlendModeToLottie } from '../../common/blend-mode';
 import { formatIRColorToHex } from '../../common/color';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import { normalizeJSONValue } from '../../common/json-normalization';
-import type { LottieLayerPreservedData } from '../../preserved-data';
+import {
+  bakeLottieTextDataGlyphShapes,
+  hasUnbakedLottieTextModifiers,
+} from '../../common/lottie-glyph-outlines';
+import type { LottieFontAssetPreservedData, LottieLayerPreservedData } from '../../preserved-data';
 import { roundLottieNumber } from '../converter/convert-ir-keyframe';
 import { convertIRShapesToLottie } from '../converter/convert-ir-shapes';
 import { buildSpriteSheetPrecompAsset } from '../converter/convert-ir-sprite-sheet';
+import { convertIRTextLayerContent } from '../converter/convert-ir-text';
 import { convertIRLayerTiming } from '../converter/convert-ir-timing';
 import { convertIRTransform } from '../converter/convert-ir-transform';
 import { acquireLottieImageAssetRef } from './build-lottie-assets';
+import { markPreservedTextDataFonts } from './build-lottie-fonts';
 import type { CompositionExportContext } from '../types';
 
 /** Lowers one IR Layer into a Lottie Layer, or returns `undefined` when an unsupported leaf layer is dropped. */
@@ -70,8 +76,11 @@ export function buildLottieLayer(
 
       break;
     case 'text':
+      builtLayer = buildTextLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+
+      break;
     case 'particle':
-      builtLayer = buildDeferredOrPreservedLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtLayer = buildParticleFallbackLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
 
       break;
   }
@@ -101,7 +110,10 @@ function buildCommonVisualFields(options: {
     ctx.has3DLayers = true;
   }
 
-  const blendMode: BlendMode.Value = preservedLayerData?.blendMode != null
+  const blendMode: BlendMode.Value = (
+    typeof preservedLayerData?.blendMode === 'number' &&
+    Number.isFinite(preservedLayerData.blendMode)
+  )
     ? preservedLayerData.blendMode as BlendMode.Value
     : mapIRBlendModeToLottie(layer.blendMode);
 
@@ -134,7 +146,11 @@ function resolveParentLayerInd(
   let candidateInd: number | undefined;
 
   if (layer.parentId == null) {
-    candidateInd = preservedLayerData?.sourceParentInd;
+    const sourceParentInd = preservedLayerData?.sourceParentInd;
+    const isUnmappedParent = sourceParentInd != null &&
+      (ctx.compositionBinding?.unmappedLayers ?? []).some(entry => entry.rawLayer['ind'] === sourceParentInd);
+
+    candidateInd = isUnmappedParent ? sourceParentInd : undefined;
   } else if (ctx.elidedHelperIds.has(layer.parentId)) {
     candidateInd = preservedLayerData?.sourceParentInd;
   } else {
@@ -517,7 +533,17 @@ function buildShapeLottieLayer(
   }
 
   // Embedded-glyph Lottie text layers import as IR shape layers while retaining sourceLayerType 5.
-  if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
+  // When global `chars` must be omitted for live-font text layers, keep the baked `ty: 4` glyph outlines instead.
+  const dependsOnDocumentChars = ctx.preservedData?.sourceDocument?.chars != null;
+
+  if (
+    preservedLayerData?.sourceLayerType === 5 &&
+    preservedLayerData.textData != null &&
+    (!dependsOnDocumentChars || ctx.allowPreservedChars)
+  ) {
+    ctx.hasPreservedTextLayers = true;
+    markPreservedTextDataFonts(preservedLayerData.textData, ctx.fontPool);
+
     return {
       ...buildCommonVisualFields({
         layer,
@@ -531,6 +557,22 @@ function buildShapeLottieLayer(
       }),
       t: normalizeJSONValue(preservedLayerData.textData),
     };
+  }
+
+  if (
+    preservedLayerData?.sourceLayerType === 5 &&
+    preservedLayerData.textData != null &&
+    hasUnbakedLottieTextModifiers(preservedLayerData.textData)
+  ) {
+    ctx.diagnostics.push(createIRToLottieDiagnostic({
+      code: 'unsupported-text-feature',
+      path: layerPath,
+      sourceId: layer.id,
+      feature: 'embedded-glyph-text-animation',
+      message:
+        `Embedded-glyph text layer '${layer.name ?? layer.id}' had Lottie text animators, path bindings, or ` +
+        'expressions flattened to glyph shapes because global `chars` was omitted for live-font text layers.',
+    }));
   }
 
   const shapes = convertIRShapesToLottie({
@@ -555,22 +597,24 @@ function buildShapeLottieLayer(
   };
 }
 
-function buildDeferredOrPreservedLayer(
-  layer: Extract<IRLayer, { type: 'text' | 'particle' }>,
+function buildTextLottieLayer(
+  layer: IRTextLayer,
   assignedInd: number,
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> | undefined {
-  // Same-source round-trip restores unedited Text payloads from LottieToIRPreservedData.
+): Record<string, unknown> {
+  const timing = convertIRLayerTiming({
+    layer,
+    parentComposition: ctx.composition,
+    preservedLayerData,
+    layerPath,
+    diagnostics: ctx.diagnostics,
+  });
+
   if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
-    const timing = convertIRLayerTiming({
-      layer,
-      parentComposition: ctx.composition,
-      preservedLayerData,
-      layerPath,
-      diagnostics: ctx.diagnostics,
-    });
+    const rawChars = ctx.preservedData?.sourceDocument?.chars;
+    const dependsOnDocumentChars = rawChars != null;
     const { ks, is3D } = convertIRTransform({
       transform: layer.transform,
       preservedLayerData,
@@ -578,6 +622,79 @@ function buildDeferredOrPreservedLayer(
       layerId: layer.id,
       diagnostics: ctx.diagnostics,
     });
+
+    if (!dependsOnDocumentChars || ctx.allowPreservedChars) {
+      ctx.hasPreservedTextLayers = true;
+      markPreservedTextDataFonts(preservedLayerData.textData, ctx.fontPool);
+
+      return {
+        ...buildCommonVisualFields({
+          layer,
+          assignedInd,
+          ty: 5,
+          ks,
+          is3D,
+          timing,
+          preservedLayerData,
+          ctx,
+        }),
+        t: normalizeJSONValue(preservedLayerData.textData),
+      };
+    }
+
+    const preservedFonts = Object.values(ctx.preservedData?.assetBindings ?? {})
+      .filter((entry): entry is LottieFontAssetPreservedData => entry.assetType === 'font');
+    const bakedGlyphShapes = bakeLottieTextDataGlyphShapes(
+      preservedLayerData.textData,
+      preservedFonts,
+      rawChars as unknown as Text.CharacterData[],
+    );
+
+    if (bakedGlyphShapes != null) {
+      if (hasUnbakedLottieTextModifiers(preservedLayerData.textData)) {
+        ctx.diagnostics.push(createIRToLottieDiagnostic({
+          code: 'unsupported-text-feature',
+          path: layerPath,
+          sourceId: layer.id,
+          feature: 'embedded-glyph-text-animation',
+          message:
+            `Embedded-glyph text layer '${layer.name ?? layer.id}' had Lottie text animators, path bindings, or ` +
+            'expressions flattened to glyph shapes because global `chars` was omitted for live-font text layers.',
+        }));
+      }
+      const shapes = convertIRShapesToLottie({
+        shapes: bakedGlyphShapes,
+        layerPath,
+        layerId: layer.id,
+        diagnostics: ctx.diagnostics,
+      });
+
+      return {
+        ...buildCommonVisualFields({
+          layer,
+          assignedInd,
+          ty: 4,
+          ks,
+          is3D,
+          timing,
+          preservedLayerData,
+          ctx,
+        }),
+        shapes,
+      };
+    }
+
+    ctx.diagnostics.push(createIRToLottieDiagnostic({
+      code: 'unsupported-text-feature',
+      path: layerPath,
+      sourceId: layer.id,
+      feature: 'embedded-glyph-chars-omitted',
+      message:
+        `Text layer '${layer.name ?? layer.id}' originated from a document with embedded \`chars\` that could ` +
+        'not be baked to shapes and had to be omitted alongside live-font text layers.',
+    }));
+    ctx.hasPreservedTextLayers = true;
+    markPreservedTextDataFonts(preservedLayerData.textData, ctx.fontPool);
 
     return {
       ...buildCommonVisualFields({
@@ -594,6 +711,45 @@ function buildDeferredOrPreservedLayer(
     };
   }
 
+  ctx.hasNormalizedTextLayers = true;
+  const convertedText = convertIRTextLayerContent({
+    layer,
+    fontPool: ctx.fontPool,
+    layerPath,
+    diagnostics: ctx.diagnostics,
+  });
+  const { ks, is3D } = convertIRTransform({
+    transform: layer.transform,
+    boundsOriginOffset: convertedText.boundsOriginOffset,
+    opacityMultiplier: convertedText.opacityMultiplier,
+    preservedLayerData,
+    layerPath,
+    layerId: layer.id,
+    diagnostics: ctx.diagnostics,
+  });
+
+  return {
+    ...buildCommonVisualFields({
+      layer,
+      assignedInd,
+      ty: 5,
+      ks,
+      is3D,
+      timing,
+      preservedLayerData,
+      ctx,
+    }),
+    t: convertedText.textData,
+  };
+}
+
+function buildParticleFallbackLayer(
+  layer: IRParticleLayer,
+  assignedInd: number,
+  layerPath: string,
+  preservedLayerData: LottieLayerPreservedData | undefined,
+  ctx: CompositionExportContext,
+): Record<string, unknown> | undefined {
   // If another layer inherits this unsupported layer's transform, keep a Null transform carrier.
   if (ctx.parentReferencedLayerIds.has(layer.id)) {
     ctx.diagnostics.push(createIRToLottieDiagnostic({
@@ -651,15 +807,6 @@ function applyPreservedLayerDecorations(
 ): void {
   if (preservedLayerData == null) {
     return;
-  }
-  if (preservedLayerData.td != null) {
-    builtLayer['td'] = preservedLayerData.td;
-  }
-  if (preservedLayerData.matte != null) {
-    builtLayer['tt'] = preservedLayerData.matte.tt;
-    if (preservedLayerData.matte.tp != null) {
-      builtLayer['tp'] = preservedLayerData.matte.tp;
-    }
   }
   if (preservedLayerData.timeRemap != null) {
     builtLayer['tm'] = normalizeJSONValue(preservedLayerData.timeRemap);

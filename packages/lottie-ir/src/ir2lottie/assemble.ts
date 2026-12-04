@@ -1,11 +1,13 @@
-import type { IRComposition, IRImageAsset, IRScene } from '@galacean/animation-ir';
+import type { IRComposition, IRFontAsset, IRImageAsset, IRScene } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
-import type { Asset, Layer } from '@lottie-animation-community/lottie-types';
+import type { Asset, Layer, Text } from '@lottie-animation-community/lottie-types';
 import { formatIRColorToHex } from '../common/color';
+import { isJSONValueEqual } from '../common/json-normalization';
 import type { IRToLottieResult, LottieJSON } from '../conversion';
 import type { LottieToIRPreservedData } from '../preserved-data';
 import { roundLottieNumber } from './converter/convert-ir-keyframe';
 import { allocateUniqueAssetId, createLottieAssetPool } from './generator/build-lottie-assets';
+import { collectExportedLottieFonts, createLottieFontPool } from './generator/build-lottie-fonts';
 import { buildLottieLayer } from './generator/build-lottie-layer';
 import {
   allocateCompositionLayerIndices,
@@ -13,6 +15,7 @@ import {
   assembleOrderedCompositionLayers,
   collectElidedSyntheticHelperIds,
   collectParentReferencedLayerIds,
+  synchronizeExportedTrackMattes,
 } from './post-process/restore-preserved-data';
 import type { CompositionExportContext, LottiePrecompAssetEntry } from './types';
 
@@ -39,26 +42,20 @@ export function assembleLottieAnimation(
   const reachableChildCompositionIds = collectExportedChildCompositions(scene, entryComposition, preservedData);
   const precompRefIdByCompositionId = new Map<string, string>();
 
-  for (const compId of reachableChildCompositionIds) {
-    const comp = compositionById.get(compId);
-
-    if (comp == null) {
-      continue;
-    }
-    const binding = preservedData?.compositionBindings[compId];
-    const preferredId = binding?.sourceKind === 'precomp' && binding.sourceAssetId != null
-      ? binding.sourceAssetId
-      : comp.name ?? comp.id;
-    const refId = allocateUniqueAssetId(preferredId, reservedAssetIds);
-
-    precompRefIdByCompositionId.set(compId, refId);
-  }
-
   const imageAssets = scene.assets.filter((asset): asset is IRImageAsset => asset.type === 'image');
+  const fontAssets = scene.assets.filter((asset): asset is IRFontAsset => asset.type === 'font');
   const assetPool = createLottieAssetPool(imageAssets, reservedAssetIds);
+  const fontPool = createLottieFontPool(fontAssets, preservedData);
+  const canRestoreDocumentChars = shouldAllowPreservedDocumentChars(
+    entryComposition,
+    reachableChildCompositionIds,
+    compositionById,
+    preservedData,
+  );
   const layerIndicesByIRId: Record<string, Record<string, number>> = {};
   let anyCompositionHas3D = false;
-  let anyExportedTextLayers = false;
+  let anyPreservedTextLayers = false;
+  let anyNormalizedTextLayers = false;
 
   const exportComposition = (composition: IRComposition, isEntry: boolean): {
     layers: Layer.Value[];
@@ -85,6 +82,8 @@ export function assembleLottieAnimation(
       compositionById,
       precompRefIdByCompositionId,
       assetPool,
+      fontPool,
+      allowPreservedChars: canRestoreDocumentChars,
       preservedData,
       compositionBinding: binding,
       parentReferencedLayerIds,
@@ -93,6 +92,8 @@ export function assembleLottieAnimation(
       layerIndByIRId,
       diagnostics,
       has3DLayers: false,
+      hasPreservedTextLayers: false,
+      hasNormalizedTextLayers: false,
     };
 
     const builtLayerByIRId = new Map<string, Layer.Value>();
@@ -110,9 +111,6 @@ export function assembleLottieAnimation(
       if (built != null) {
         builtLayerByIRId.set(layer.id, built);
         activeLayerIndRecord[layer.id] = assignedInd;
-        if (built.ty === 5) {
-          anyExportedTextLayers = true;
-        }
       }
     }
 
@@ -120,8 +118,16 @@ export function assembleLottieAnimation(
     if (ctx.has3DLayers) {
       anyCompositionHas3D = true;
     }
+    if (ctx.hasPreservedTextLayers) {
+      anyPreservedTextLayers = true;
+    }
+    if (ctx.hasNormalizedTextLayers) {
+      anyNormalizedTextLayers = true;
+    }
 
     const orderedLayers = assembleOrderedCompositionLayers(composition, builtLayerByIRId, binding);
+
+    synchronizeExportedTrackMattes(composition, orderedLayers, builtLayerByIRId, layerIndByIRId, binding);
     const compWidth = Math.max(1, Math.round(composition.width));
     const compHeight = Math.max(1, Math.round(composition.height));
 
@@ -136,32 +142,76 @@ export function assembleLottieAnimation(
     };
   };
 
-  const rootExport = exportComposition(entryComposition, true);
   const childPrecompAssets: LottiePrecompAssetEntry[] = [];
+  const exportedVariantsBySourceAssetId = new Map<string, Array<{
+    refId: string;
+    fr: number;
+    layers: Layer.Value[];
+  }>>();
 
+  // Export child precompositions in post-order (deepest leaves first) so parent compositions resolve final `refId`s.
   for (const childCompId of reachableChildCompositionIds) {
     const childComp = compositionById.get(childCompId);
-    const refId = precompRefIdByCompositionId.get(childCompId);
 
-    if (childComp == null || refId == null) {
+    if (childComp == null) {
       continue;
     }
     const childExport = exportComposition(childComp, false);
-    const preservedName = preservedData?.compositionBindings[childCompId]?.sourceName;
+    const binding = preservedData?.compositionBindings[childCompId];
+    const fr = roundLottieNumber(childComp.frameRate);
 
+    if (binding?.sourceKind === 'precomp' && binding.sourceAssetId != null) {
+      const existingGroup = exportedVariantsBySourceAssetId.get(binding.sourceAssetId) ?? [];
+      const reusable = existingGroup.find(
+        candidate => candidate.fr === fr && isJSONValueEqual(candidate.layers, childExport.layers),
+      );
+
+      if (reusable != null) {
+        precompRefIdByCompositionId.set(childCompId, reusable.refId);
+        continue;
+      }
+      const refId = allocateUniqueAssetId(binding.sourceAssetId, reservedAssetIds);
+
+      precompRefIdByCompositionId.set(childCompId, refId);
+      existingGroup.push({ refId, fr, layers: childExport.layers });
+      exportedVariantsBySourceAssetId.set(binding.sourceAssetId, existingGroup);
+
+      const assetWidth = binding.sourceWidth != null
+        ? Math.max(1, Math.round(binding.sourceWidth))
+        : childExport.width;
+      const assetHeight = binding.sourceHeight != null
+        ? Math.max(1, Math.round(binding.sourceHeight))
+        : childExport.height;
+
+      childPrecompAssets.push({
+        id: refId,
+        ...(binding.sourceName != null
+          ? { nm: binding.sourceName }
+          : childComp.name != null && childComp.name !== refId
+            ? { nm: childComp.name }
+            : {}),
+        w: assetWidth,
+        h: assetHeight,
+        fr,
+        layers: childExport.layers,
+      });
+      continue;
+    }
+
+    const refId = allocateUniqueAssetId(childComp.name ?? childComp.id, reservedAssetIds);
+
+    precompRefIdByCompositionId.set(childCompId, refId);
     childPrecompAssets.push({
       id: refId,
-      ...(preservedName != null
-        ? { nm: preservedName }
-        : childComp.name != null && childComp.name !== refId
-          ? { nm: childComp.name }
-          : {}),
+      ...(childComp.name != null && childComp.name !== refId && { nm: childComp.name }),
       w: childExport.width,
       h: childExport.height,
-      fr: roundLottieNumber(childComp.frameRate),
+      fr,
       layers: childExport.layers,
     });
   }
+
+  const rootExport = exportComposition(entryComposition, true);
 
   const assetsList: Asset.Value[] = [
     ...assetPool.imageAssets,
@@ -182,19 +232,71 @@ export function assembleLottieAnimation(
     layers: rootExport.layers,
   };
 
+  const hasExportedTextLayers = anyPreservedTextLayers || anyNormalizedTextLayers;
+  const allowPreservedChars = canRestoreDocumentChars && anyPreservedTextLayers && !anyNormalizedTextLayers;
+
   applyPreservedDocumentFields(
     animationRecord,
     assetsList,
-    scene.assets,
-    anyExportedTextLayers,
+    allowPreservedChars,
     preservedData,
   );
+
+  if (hasExportedTextLayers) {
+    const fontList = collectExportedLottieFonts(fontAssets, fontPool, anyPreservedTextLayers, preservedData);
+
+    if (fontList.length > 0) {
+      animationRecord['fonts'] = { list: fontList } satisfies Text.FontList;
+    }
+  }
 
   return {
     animation: animationRecord as unknown as LottieJSON,
     layerIndicesByIRId,
     diagnostics,
   };
+}
+
+function shouldAllowPreservedDocumentChars(
+  entryComposition: IRComposition,
+  reachableChildCompositionIds: readonly string[],
+  compositionById: ReadonlyMap<string, IRComposition>,
+  preservedData: LottieToIRPreservedData | undefined,
+): boolean {
+  if (preservedData?.sourceDocument?.chars == null) {
+    return false;
+  }
+
+  const exportedCompositions: IRComposition[] = [entryComposition];
+
+  for (const compId of reachableChildCompositionIds) {
+    const child = compositionById.get(compId);
+
+    if (child != null) {
+      exportedCompositions.push(child);
+    }
+  }
+
+  for (const comp of exportedCompositions) {
+    const binding = preservedData.compositionBindings[comp.id];
+    const parentReferencedIds = collectParentReferencedLayerIds(comp.layers);
+    const elidedHelperIds = collectElidedSyntheticHelperIds(comp, binding, parentReferencedIds);
+
+    for (const layer of comp.layers) {
+      if (elidedHelperIds.has(layer.id) || layer.type !== 'text') {
+        continue;
+      }
+      const preservedLayer = binding?.layerDataById[layer.id];
+      const hasPreservedText = preservedLayer?.sourceLayerType === 5 && preservedLayer.textData != null;
+
+      // Any normalized live-font text layer conflicts with `lottie-web`'s global `fontManager.chars` switch.
+      if (!hasPreservedText) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 function collectExportedChildCompositions(
@@ -216,19 +318,20 @@ function collectExportedChildCompositions(
 
       if (targetComp != null && !visited.has(targetId)) {
         visited.add(targetId);
-        orderedChildIds.push(targetId);
         visit(targetComp);
+        orderedChildIds.push(targetId);
       }
     }
   };
 
   visit(entryComposition);
 
-  // Retain unreferenced source Precompositions on same-source round-trips.
+  // Retain unreferenced source Precompositions on same-source round-trips in post-order.
   if (preservedData != null) {
     for (const comp of scene.compositions) {
       if (!visited.has(comp.id) && preservedData.compositionBindings[comp.id] != null) {
         visited.add(comp.id);
+        visit(comp);
         orderedChildIds.push(comp.id);
       }
     }

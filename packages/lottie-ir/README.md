@@ -77,12 +77,12 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Precomp timing | Partial | Start and stretch are mapped; invalid stretch uses `1` with a warning. |
 | Transform keyframes | Partial | Position, rotation, scale, and opacity; animated anchors use the first value. |
 | Separated position | Partial | Incompatible axis timelines are sampled at combined keyframe times, with a warning. |
-| Shape geometry and paint | Partial | Paths, rectangles, ellipses, stars, polygons, fills, and strokes. |
+| Shape geometry and paint | Partial | Nested groups, group transforms, static/keyframed paths, rectangles, ellipses, stars, polygons, fills, and strokes (group rotation/skew on axis-aligned primitives emit diagnostics). |
 | Animated gradients | Partial | Only the first keyframe is retained; a warning is returned. |
 | Shape modifiers | Unsupported | Trim, repeater, merge, and other unsupported operators are omitted with warnings. |
 | Authored masks | Partial | Ordered closed static paths, full opacity, add/subtract/intersect, and inversion. |
 | Track mattes | Partial | Alpha/luminance and inversion enter IR; GE export cannot lower luminance mattes. |
-| Text | Partial | First Text Document only. Static filled point-text glyphs become vector shapes; font-based text may use estimated bounds and fallback fonts. |
+| Text | Partial | Embedded-glyph point and wrapped box text (including discrete `t.d.k` keyframes) become vector shapes; live-font `IRTextLayer` converts the first Text Document while registering fonts across all keyframes. |
 | Resource loading | Partial | Resolves URLs or ZIP data; conversion does not fetch external images or fonts. |
 | Expressions, effects, 3D | Partial | Retained in `LottieToIRPreservedData` for same-source round-trips; not evaluated in IR. |
 
@@ -95,8 +95,9 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | 2D & 3D transform animation | Supported | Static and keyframed `position` (temporal and spatial Bézier tangents, `hold`, discontinuous `endValue`), `scale`, `opacity`, 2D `r`, and 3D `rx`/`ry`/`rz` (`ddd: 1`). |
 | Frame sequences & sprite sheets | Supported | Multi-layer image sequences export as timed image layers; `IRImageContent.sourceRect` and `spriteSheet` lower synchronously to viewport-clipped precompositions with stepped `Hold` position keyframes. |
 | Vector shapes (`ty: 4`) | Supported | Static and keyframed `rectangle`, `ellipse`, `polygon`, `star`, and compound `custom` Bézier paths; solid, linear-gradient, and radial-gradient fills/strokes with `fillRule`, `cap`/`join`, and `gradientTransform` mapping (`angular-gradient` and `texture` paints emit `IR_TO_LOTTIE_UNSUPPORTED_PAINT`). |
+| Text & fonts (`ty: 5`, `fonts`) | Supported | System, URL, and embedded Data URL `IRFontAsset` entries; point text and wrapped box text (`sz`/`ps`) with baseline/alignment anchor preservation, tracking (`tr`), line height (`lh`), baseline shift (`ls`), stroke (`sc`/`sw`/`of`), and character-range `styleRanges` animators (`decoration` and non-reflowing layout overrides emit diagnostics). |
 | Same-source preserved data | Supported | Unedited Lottie expressions, separated axes, shapes, text, masks, mattes, effects, and metadata are restored via `options.preservedData`. |
-| Pure-IR text, masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
+| Pure-IR masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
 
 ## API
 
@@ -110,12 +111,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 ### `convertIRToLottie(irScene, options?)`
 
 - `irScene`: validated `IRScene`.
-- `options.preservedData`: optional `LottieToIRPreservedData` reconciled with `updateLottieToIRPreservedData`.
+- `options.preservedData`: optional `LottieToIRPreservedData` paired with the imported scene; edited `IRScene` fields are reconciled automatically on export.
 - Returns `{ animation: LottieJSON; layerIndicesByIRId; diagnostics: ConversionDiagnostic[] }`.
-
-### `updateLottieToIRPreservedData(baselineScene, updatedScene, preservedData, options?)`
-
-Reconciles paired Lottie sidecar data against IR edits without mutating inputs, removing stale fields so IR edits take effect on export.
 
 ### `extractLottieFromZip(zipData)`
 

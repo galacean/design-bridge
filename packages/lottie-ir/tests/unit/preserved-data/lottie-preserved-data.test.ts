@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   convertIRToLottie,
   convertLottieToIR,
-  updateLottieToIRPreservedData,
   type LottieJSON,
-  type LottieToIRPreservedDataChange,
 } from '@galacean/lottie-ir';
+import {
+  updateLottieToIRPreservedData,
+  type LottieToIRPreservedDataChange,
+} from '../../../src/update-preserved-data';
 import { validateLottieSchema } from '../../helpers/lottie-schema';
 
 function makeRichSourceLottie(): LottieJSON {
@@ -511,8 +513,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
       content: { color: [1, 0, 0, 1] },
     });
 
-    const reconciled = updateLottieToIRPreservedData(imported.scene, edited, imported.preservedData);
-    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const exported = convertIRToLottie(edited, { preservedData: imported.preservedData });
 
     expect(exported.animation.layers.map(layer => layer.nm)).toEqual([
       'camera-unmapped',
@@ -530,8 +531,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
 
     rootComp.layers = rootComp.layers.filter(layer => layer.name !== 'short-lived-parent');
 
-    const reconciled = updateLottieToIRPreservedData(imported.scene, edited, imported.preservedData);
-    const exported = convertIRToLottie(edited, { preservedData: reconciled });
+    const exported = convertIRToLottie(edited, { preservedData: imported.preservedData });
     const trimmedShape = exported.animation.layers.find(layer => layer.nm === 'trimmed-shape');
     const helperLayer = exported.animation.layers.find(layer => layer.ind === trimmedShape?.parent);
 
@@ -542,5 +542,424 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
       op: 60,
     });
     expect(exported.animation.layers.some(layer => layer.nm === 'short-lived-parent')).toBe(false);
+  });
+
+  it('rebinds track mattes by layer identity when reordered and clears stale td when matte is removed', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [50, 50, 0] }, a: { a: 0, k: [50, 50, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const matteSource = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 1, ty: 1, nm: 'mask', sw: 100, sh: 100, sc: '#fff', td: 1, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 1, nm: 'target', sw: 100, sh: 100, sc: '#f00', tt: 1, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 3, ty: 1, nm: 'other', sw: 100, sh: 100, sc: '#0f0', ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(matteSource);
+    const reordered = structuredClone(imported.scene);
+    const byName = new Map(reordered.compositions[0].layers.map(l => [l.name, l] as const));
+
+    // IR layers are back-to-front: `[target, other, mask]` exports top-to-bottom as `[mask, other, target]`.
+    reordered.compositions[0].layers = [byName.get('target')!, byName.get('other')!, byName.get('mask')!];
+
+    const exported = convertIRToLottie(reordered, { preservedData: imported.preservedData });
+
+    expect(validateLottieSchema(exported.animation).errorCount).toBe(0);
+    expect(exported.animation.layers.map(l => l.nm)).toEqual(['mask', 'other', 'target']);
+
+    const maskOut = exported.animation.layers[0] as unknown as Record<string, unknown>;
+    const otherOut = exported.animation.layers[1] as unknown as Record<string, unknown>;
+    const targetOut = exported.animation.layers[2] as unknown as Record<string, unknown>;
+
+    expect(maskOut['td']).toBe(1);
+    expect(otherOut['td']).toBeUndefined();
+    expect(targetOut['tt']).toBe(1);
+    expect(targetOut['tp']).toBe(maskOut['ind']);
+
+    const reimported = convertLottieToIR(exported.animation);
+    const reimportedTarget = reimported.scene.compositions[0].layers.find(l => l.name === 'target')!;
+    const reimportedMask = reimported.scene.compositions[0].layers.find(l => l.name === 'mask')!;
+
+    expect(reimportedTarget.matte?.sourceLayerId).toBe(reimportedMask.id);
+
+    // Clearing target.matte removes stale `td` from mask so it renders normally again.
+    const unmasked = structuredClone(reordered);
+
+    delete unmasked.compositions[0].layers.find(l => l.name === 'target')!.matte;
+    const unmaskedExport = convertIRToLottie(unmasked, { preservedData: imported.preservedData });
+    const unmaskedMaskOut = unmaskedExport.animation.layers.find(l => l.nm === 'mask') as unknown as Record<string, unknown>;
+
+    expect(unmaskedMaskOut['td']).toBeUndefined();
+  });
+
+  it('invalidates preserved precomp st/sr when child composition frameRate changes', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [50, 50, 0] }, a: { a: 0, k: [50, 50, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const precompLottie = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      assets: [
+        {
+          id: 'child_comp',
+          w: 100,
+          h: 100,
+          layers: [
+            { ddd: 0, ind: 1, ty: 1, nm: 'inner', sw: 100, sh: 100, sc: '#00f', ks, ip: 0, op: 30, st: 0 },
+          ],
+        },
+      ],
+      layers: [
+        { ddd: 0, ind: 1, ty: 0, nm: 'child-ref', refId: 'child_comp', w: 100, h: 100, sr: 1, st: 0, ks, ip: 0, op: 30 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(precompLottie);
+    const edited = structuredClone(imported.scene);
+    const childComp = edited.compositions.find(comp => comp.id !== edited.entryCompositionId)!;
+
+    childComp.frameRate = 15;
+
+    const withPreserved = convertIRToLottie(edited, { preservedData: imported.preservedData });
+    const withoutPreserved = convertIRToLottie(edited);
+    const preservedLayer = withPreserved.animation.layers[0] as unknown as Record<string, unknown>;
+    const pureLayer = withoutPreserved.animation.layers[0] as unknown as Record<string, unknown>;
+
+    expect(preservedLayer['sr']).toBe(2);
+    expect(preservedLayer['sr']).toBe(pureLayer['sr']);
+  });
+
+  it('materializes edited synthetic parent helper without re-parenting onto original parent', () => {
+    const ksIdentity = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const source = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 60,
+      w: 200,
+      h: 200,
+      layers: [
+        { ddd: 0, ind: 1, ty: 1, nm: 'child', parent: 2, sw: 20, sh: 20, sc: '#f00', ks: ksIdentity, ip: 0, op: 60, st: 0 },
+        {
+          ddd: 0, ind: 2, ty: 3, nm: 'orig-parent',
+          ks: { ...ksIdentity, p: { a: 0, k: [10, 0, 0] } },
+          ip: 10, op: 30, st: 0,
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(source);
+    const edited = structuredClone(imported.scene);
+    const childIR = edited.compositions[0].layers.find(l => l.name === 'child')!;
+    const helperIR = edited.compositions[0].layers.find(l => l.id === childIR.parentId)!;
+
+    helperIR.transform = {
+      ...helperIR.transform,
+      position: { type: 'static', value: [20, 0, 0] },
+    };
+
+    const exported = convertIRToLottie(edited, { preservedData: imported.preservedData });
+    const childOut = exported.animation.layers.find(l => l.nm === 'child') as unknown as Record<string, unknown>;
+    const helperOut = exported.animation.layers.find(l => l.ind === childOut['parent']) as unknown as Record<string, unknown>;
+
+    expect(helperOut).toBeDefined();
+    expect(helperOut['parent']).toBeUndefined();
+    expect((helperOut['ks'] as Record<string, unknown>)['p']).toEqual({ a: 0, k: [20, 0, 0] });
+    expect((childOut['ks'] as Record<string, unknown>)['p']).toEqual({ a: 0, k: [0, 0, 0] });
+  });
+
+  it('preserves embedded data-URL image assets with u prefix and breaks cyclic parent references cleanly', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const cyclicAndDataUrl = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      assets: [{ id: 'img_0', w: 32, h: 32, u: 'images/', p: dataUrl, e: 1 }],
+      layers: [
+        { ddd: 0, ind: 1, ty: 2, nm: 'img-a', refId: 'img_0', parent: 2, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 3, nm: 'null-b', parent: 1, ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(cyclicAndDataUrl);
+    const imgAsset = imported.scene.assets.find(a => a.id === 'img_0');
+
+    expect(imgAsset?.type === 'image' && imgAsset.source).toEqual({
+      kind: 'embedded',
+      mimeType: 'image/png',
+      data: expect.any(String),
+    });
+    expect(imported.diagnostics.some(d => d.code === 'LOTTIE_CYCLIC_PARENT_BROKEN')).toBe(true);
+  });
+
+  it('preserves authored visibility of matte source layers that omit td when referenced via tp', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const visibleSourceDoc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 10, ty: 1, nm: 'visible-source', sw: 100, sh: 100, sc: '#ffffff', ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 20, ty: 1, nm: 'consumer', sw: 100, sh: 100, sc: '#ff0000', tt: 1, tp: 10, ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(visibleSourceDoc);
+    const exported = convertIRToLottie(imported.scene, { preservedData: imported.preservedData });
+    const visibleOut = exported.animation.layers.find(l => l.nm === 'visible-source') as unknown as Record<string, unknown>;
+    const consumerOut = exported.animation.layers.find(l => l.nm === 'consumer') as unknown as Record<string, unknown>;
+
+    expect(visibleOut['td']).toBeUndefined();
+    expect(consumerOut['tt']).toBe(1);
+    expect(consumerOut['tp']).toBe(visibleOut['ind']);
+  });
+
+  it('preserves matte consumer bindings to unmapped matte sources across round-trip and layer reordering', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const unmappedSourceDoc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 1, ty: 13, nm: 'unmapped-matte', td: 1, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 1, nm: 'masked-solid', sw: 100, sh: 100, sc: '#00ff00', tt: 1, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 3, ty: 1, nm: 'spacer', sw: 50, sh: 50, sc: '#0000ff', ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(unmappedSourceDoc);
+    const uneditedRoundTrip = convertIRToLottie(imported.scene, { preservedData: imported.preservedData });
+    const unmappedOut = uneditedRoundTrip.animation.layers.find(l => l.nm === 'unmapped-matte') as unknown as Record<string, unknown>;
+    const maskedOut = uneditedRoundTrip.animation.layers.find(l => l.nm === 'masked-solid') as unknown as Record<string, unknown>;
+
+    expect(unmappedOut['td']).toBe(1);
+    expect(maskedOut['tt']).toBe(1);
+
+    const reorderedScene = {
+      ...imported.scene,
+      compositions: imported.scene.compositions.map(comp => ({
+        ...comp,
+        layers: [...comp.layers].reverse(),
+      })),
+    };
+    const reorderedRoundTrip = convertIRToLottie(reorderedScene, { preservedData: imported.preservedData });
+    const unmappedReordered = reorderedRoundTrip.animation.layers.find(l => l.nm === 'unmapped-matte') as unknown as Record<string, unknown>;
+    const maskedReordered = reorderedRoundTrip.animation.layers.find(l => l.nm === 'masked-solid') as unknown as Record<string, unknown>;
+
+    expect(maskedReordered['tt']).toBe(1);
+    expect(maskedReordered['tp']).toBe(unmappedReordered['ind']);
+  });
+
+  it('breaks cyclic precomposition references and reports unsupported precomp time remapping', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      assets: [
+        {
+          id: 'comp_a',
+          layers: [{ ddd: 0, ind: 1, ty: 0, nm: 'to-b', refId: 'comp_b', w: 100, h: 100, ks, ip: 0, op: 30, st: 0 }],
+        },
+        {
+          id: 'comp_b',
+          layers: [{ ddd: 0, ind: 1, ty: 0, nm: 'to-a', refId: 'comp_a', w: 100, h: 100, ks, ip: 0, op: 30, st: 0 }],
+        },
+      ],
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 0,
+          nm: 'root-precomp',
+          refId: 'comp_a',
+          w: 100,
+          h: 100,
+          tm: { a: 0, k: 0.5 },
+          ks,
+          ip: 0,
+          op: 30,
+          st: 0,
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(doc);
+
+    expect(imported.diagnostics.some(d => d.code === 'LOTTIE_CYCLIC_PRECOMP_BROKEN')).toBe(true);
+    expect(imported.diagnostics.some(d => d.code === 'LOTTIE_UNSUPPORTED_TIME_REMAP')).toBe(true);
+  });
+
+  it('deduplicates coincident keyframe timestamps by keeping the effective outgoing segment', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 3,
+          nm: 'dup-kf-null',
+          ks: {
+            o: {
+              a: 1,
+              k: [
+                { t: 0, s: [20], o: { x: [0.2], y: [0.2] }, i: { x: [0.8], y: [0.8] } },
+                { t: 10, s: [50], o: { x: [0.2], y: [0.2] }, i: { x: [0.8], y: [0.8] } },
+                { t: 10, s: [80], o: { x: [0.2], y: [0.2] }, i: { x: [0.8], y: [0.8] } },
+                { t: 20, s: [100] },
+              ],
+            },
+            r: { a: 0, k: 0 },
+            p: { a: 0, k: [0, 0, 0] },
+            a: { a: 0, k: [0, 0, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(doc);
+    const rootComp = imported.scene.compositions.find(c => c.id === imported.scene.entryCompositionId);
+    const layer = rootComp?.layers[0];
+
+    expect(layer?.transform?.opacity?.type).toBe('keyframed');
+    if (layer?.transform?.opacity?.type === 'keyframed') {
+      expect(layer.transform.opacity.keyframes.map(kf => kf.frame)).toEqual([0, 10, 20]);
+      expect(layer.transform.opacity.keyframes[1]?.value).toBeCloseTo(0.8, 5);
+    }
+  });
+
+  it('deduplicates unedited multi-size precomp variants on round-trip and splits independently edited variants', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 300,
+      h: 300,
+      assets: [
+        {
+          id: 'shared_comp',
+          layers: [
+            { ddd: 0, ind: 1, ty: 1, nm: 'inner-solid', sw: 200, sh: 100, sc: '#00aa00', ks, ip: 0, op: 30, st: 0 },
+          ],
+        },
+      ],
+      layers: [
+        { ddd: 0, ind: 1, ty: 0, nm: 'inst-a', refId: 'shared_comp', w: 100, h: 80, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 0, nm: 'inst-b', refId: 'shared_comp', w: 200, h: 100, ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(doc);
+    const unedited = convertIRToLottie(imported.scene, { preservedData: imported.preservedData });
+    const uneditedPrecompAssets = (unedited.animation.assets ?? []).filter(a => 'layers' in a);
+    const instA = unedited.animation.layers.find(l => l.nm === 'inst-a') as unknown as Record<string, unknown>;
+    const instB = unedited.animation.layers.find(l => l.nm === 'inst-b') as unknown as Record<string, unknown>;
+
+    expect(uneditedPrecompAssets).toHaveLength(1);
+    expect(instA['refId']).toBe('shared_comp');
+    expect(instB['refId']).toBe('shared_comp');
+    expect(instA['w']).toBe(100);
+    expect(instA['h']).toBe(80);
+    expect(instB['w']).toBe(200);
+    expect(instB['h']).toBe(100);
+
+    // Edit only the second precomp variant's solid color -> exports two distinct precomp assets.
+    const edited = structuredClone(imported.scene);
+    const largeVariant = edited.compositions.find(c => c.id !== edited.entryCompositionId && c.width === 200)!;
+    const innerLayer = largeVariant.layers[0];
+
+    if (innerLayer.type === 'solid') {
+      innerLayer.content.color = [0, 0, 1, 1];
+    }
+    const splitExport = convertIRToLottie(edited, { preservedData: imported.preservedData });
+    const splitPrecompAssets = (splitExport.animation.assets ?? []).filter(a => 'layers' in a);
+
+    expect(splitPrecompAssets).toHaveLength(2);
+  });
+
+  it('automatically reconciles multi-field and layer-order edits when original preservedData is passed to convertIRToLottie', () => {
+    const imported = convertLottieToIR(makeRichSourceLottie());
+    const mutated = structuredClone(imported.scene);
+    const rootComp = mutated.compositions.find(c => c.id === mutated.entryCompositionId)!;
+    const headline = rootComp.layers.find(l => l.name === 'headline')!;
+    const trimmedShape = rootComp.layers.find(l => l.name === 'trimmed-shape')!;
+
+    headline.transform = {
+      ...headline.transform,
+      position: { type: 'static', value: [410, 260, 0] },
+    };
+    headline.time = { ...headline.time, inFrame: 5, outFrame: 45 };
+    if (trimmedShape.type === 'shape') {
+      trimmedShape.content.shapes = [];
+    }
+    rootComp.layers.reverse();
+
+    const exported = convertIRToLottie(mutated, { preservedData: imported.preservedData });
+    const headlineOut = exported.animation.layers.find(l => l.nm === 'headline') as unknown as Record<string, unknown>;
+    const ks = headlineOut['ks'] as Record<string, Record<string, unknown>>;
+    const visualNamesTopDown = exported.animation.layers
+      .map(l => l.nm)
+      .filter(nm => nm === 'headline' || nm === 'trimmed-shape' || nm === 'short-lived-parent');
+
+    expect(ks['p']).toEqual({ a: 0, k: [410, 260, 0] });
+    expect(ks['o']['x']).toBe('var $bm_rt = 90;');
+    expect(headlineOut['ip']).toBe(5);
+    expect(headlineOut['op']).toBe(45);
+    expect(visualNamesTopDown).toEqual(['short-lived-parent', 'trimmed-shape', 'headline']);
   });
 });

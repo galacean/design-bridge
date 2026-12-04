@@ -7,15 +7,17 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { AnimatedProperty, Shape } from '@lottie-animation-community/lottie-types';
 import { normalizeJSONValue } from '../../common/json-normalization';
 import {
-  buildEpochVisibilityOpacity,
   combineIRScalarPairProperty,
-  convertIRBezierSubpathProperty,
   convertIRScalarProperty,
   convertIRVec2Property,
-  splitCustomPathsIntoTopologyEpochs,
-  type CustomPathTopologyEpoch,
 } from './convert-ir-keyframe';
 import { convertIRShapeStylesToLottie } from './convert-ir-shape-paint';
+import {
+  buildEpochVisibilityOpacity,
+  convertIRBezierSubpathProperty,
+  splitCustomPathsIntoTopologyEpochs,
+  type CustomPathTopologyEpoch,
+} from './convert-ir-shape-path';
 
 export interface ConvertIRShapesOptions {
   shapes: readonly IRShape[];

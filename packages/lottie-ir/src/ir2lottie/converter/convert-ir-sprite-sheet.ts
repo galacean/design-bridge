@@ -1,8 +1,11 @@
 import type { IRImageLayer } from '@galacean/animation-ir';
 import type { AnimatedProperty, Layer } from '@lottie-animation-community/lottie-types';
+import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import { roundLottieNumber } from './convert-ir-keyframe';
 import { acquireLottieImageAssetRef, allocateUniqueAssetId } from '../generator/build-lottie-assets';
 import type { CompositionExportContext, LottiePrecompAssetEntry } from '../types';
+
+const MAX_SPRITE_SHEET_KEYFRAMES = 4096;
 
 export interface SpriteSheetPrecompLowering {
   precompRefId: string;
@@ -91,9 +94,22 @@ export function buildSpriteSheetPrecompAsset(
     : { a: 0, k: [0, 0, 0] };
   const rotationValue = rotated ? -90 : 0;
 
-  const positionProperty: AnimatedProperty.Position = !animate || totalFrames <= 1 || cycleFrames <= 0
-    ? { a: 0, k: computeCellPosition(0) }
+  const stepped = !animate || totalFrames <= 1 || cycleFrames <= 0
+    ? { property: { a: 0, k: computeCellPosition(0) } as AnimatedProperty.Position, capped: false }
     : buildSteppedSheetPositionProperty(localDuration, cycleFrames, totalFrames, loop, computeCellPosition);
+  const positionProperty = stepped.property;
+
+  if (stepped.capped) {
+    ctx.diagnostics.push(createIRToLottieDiagnostic({
+      code: 'nonlinear-animation-approximated',
+      path: `${ctx.compositionPath}.layers.spriteSheet`,
+      sourceId: layer.id,
+      feature: 'spriteSheet-keyframe-cap',
+      message:
+        `Sprite-sheet layer '${layer.name ?? layer.id}' exceeded ${MAX_SPRITE_SHEET_KEYFRAMES} stepped transitions ` +
+        'and was capped.',
+    }));
+  }
 
   const innerImageLayer: Layer.Image = {
     ddd: 0,
@@ -141,10 +157,12 @@ function buildSteppedSheetPositionProperty(
   totalFrames: number,
   loop: boolean,
   computeCellPosition: (frameIndex: number) => [number, number, number],
-): AnimatedProperty.Position {
+): { property: AnimatedProperty.Position; capped: boolean } {
   const transitions: Array<{ frame: number; frameIndex: number }> = [{ frame: 0, frameIndex: 0 }];
   const maxCycles = loop ? Math.max(1, Math.ceil(localDuration / cycleFrames)) : 1;
+  let capped = false;
 
+  outer:
   for (let cycleIndex = 0; cycleIndex < maxCycles; cycleIndex++) {
     const cycleStart = cycleIndex * cycleFrames;
 
@@ -152,6 +170,11 @@ function buildSteppedSheetPositionProperty(
       break;
     }
     if (cycleIndex > 0) {
+      if (transitions.length >= MAX_SPRITE_SHEET_KEYFRAMES) {
+        capped = true;
+
+        break;
+      }
       appendTransition(transitions, cycleStart, 0);
     }
 
@@ -161,12 +184,20 @@ function buildSteppedSheetPositionProperty(
       if (switchTime >= localDuration || switchTime >= cycleStart + cycleFrames) {
         break;
       }
+      if (transitions.length >= MAX_SPRITE_SHEET_KEYFRAMES) {
+        capped = true;
+
+        break outer;
+      }
       appendTransition(transitions, switchTime, k);
     }
   }
 
   if (transitions.length <= 1) {
-    return { a: 0, k: computeCellPosition(transitions[0]?.frameIndex ?? 0) };
+    return {
+      property: { a: 0, k: computeCellPosition(transitions[0]?.frameIndex ?? 0) },
+      capped,
+    };
   }
 
   const keyframes: AnimatedProperty.PositionKeyframe[] = transitions.map(entry => ({
@@ -183,8 +214,11 @@ function buildSteppedSheetPositionProperty(
   });
 
   return {
-    a: 1,
-    k: keyframes,
+    property: {
+      a: 1,
+      k: keyframes,
+    },
+    capped,
   };
 }
 

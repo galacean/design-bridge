@@ -71,16 +71,17 @@ export function convertIRTransform(options: ConvertIRTransformOptions): Converte
     (transform?.anchor != null && Math.abs(transform.anchor.value[2]) > 1e-6);
 
   const rawAnchor = transform?.anchor?.value ?? [0, 0, 0];
-  const anchor: AnimatedProperty.Position = preservedTransform?.anchor != null
-    ? normalizeJSONValue(preservedTransform.anchor) as unknown as AnimatedProperty.Position
-    : {
-        a: 0,
-        k: [
-          roundLottieNumber(rawAnchor[0] - offsetX),
-          roundLottieNumber(rawAnchor[1] - offsetY),
-          roundLottieNumber(rawAnchor[2]),
-        ],
-      };
+  const anchor: AnimatedProperty.Position =
+    preservedTransform?.anchor != null && Math.abs(offsetX) <= 1e-6 && Math.abs(offsetY) <= 1e-6
+      ? normalizeJSONValue(preservedTransform.anchor) as unknown as AnimatedProperty.Position
+      : {
+          a: 0,
+          k: [
+            roundLottieNumber(rawAnchor[0] - offsetX),
+            roundLottieNumber(rawAnchor[1] - offsetY),
+            roundLottieNumber(rawAnchor[2]),
+          ],
+        };
 
   const position: AnimatedProperty.Position = preservedTransform?.position != null
     ? normalizeJSONValue(preservedTransform.position) as unknown as AnimatedProperty.Position

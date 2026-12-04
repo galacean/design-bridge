@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BezierKeyframeType, DataType, EndBehavior, FillType, ItemType,
-  LineCap, LineJoin, RenderMode, ShapePrimitiveType, ValueType,
+  LineCap, LineJoin, RenderMode, ShapePrimitiveType, TextAlignment, ValueType,
 } from '@galacean/effects-specification';
 import { convertGEToIR } from '@galacean/ge-ir';
 import { convertIRToLottie, convertLottieToIR } from '@galacean/lottie-ir';
@@ -552,5 +552,105 @@ describe('GE -> IR -> Lottie integration', () => {
 
     expect(mainComp.layers).toHaveLength(5);
     expect(mainComp.layers.every(layer => layer.type === 'shape')).toBe(true);
+  });
+
+  it('converts GE TextComponent items and font descriptors into schema-valid Lottie text layers', () => {
+    const geTextScene: Record<string, unknown> = {
+      version: '3.6',
+      compositionId: 'comp-text',
+      requires: [],
+      compositions: [
+        {
+          id: 'comp-text',
+          name: 'ge-text',
+          duration: 1,
+          startTime: 0,
+          endBehavior: EndBehavior.destroy,
+          previewSize: [400, 200],
+          camera: { fov: 60, far: 20, near: 0.1, position: [0, 0, 8], clipMode: 1 },
+          components: [{ id: 'comp-text-component', dataType: DataType.CompositionComponent }],
+          children: [{ id: 'item-title' }],
+        },
+      ],
+      fonts: [
+        { id: 'font-brand', fontFamily: 'BrandSans', fontURL: 'https://cdn.example.com/fonts/brand-sans.ttf' },
+      ],
+      items: [
+        {
+          id: 'item-title',
+          name: 'hero-title',
+          type: ItemType.text,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-title' }],
+          transform: {
+            position: { x: 0, y: 0, z: 0 },
+            eulerHint: { x: 0, y: 0, z: 0 },
+            scale: { x: 4, y: 4, z: 1 },
+          },
+        },
+      ],
+      components: [
+        { id: 'comp-text-component', dataType: DataType.CompositionComponent },
+        {
+          id: 'comp-title',
+          dataType: DataType.TextComponent,
+          item: { id: 'item-title' },
+          options: {
+            text: 'Sale 50%',
+            fontFamily: 'BrandSans',
+            fontWeight: 'bold',
+            fontStyle: 'italic',
+            fontSize: 32,
+            lineHeight: 40,
+            letterSpace: 1.6,
+            textAlign: TextAlignment.middle,
+            textColor: [1, 0.9, 0.2, 1],
+            textWidth: 200,
+            textHeight: 60,
+          },
+          renderer: { renderMode: RenderMode.MESH, anchor: [0.5, 0.5] },
+        },
+      ],
+    };
+
+    const { scene: irScene } = convertGEToIR(geTextScene, { frameRate: 30 });
+    const exported = convertIRToLottie(irScene);
+    const schemaReport = validateLottieSchema(exported.animation);
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(exported.animation.fonts?.list).toEqual([
+      {
+        fName: 'BrandSans-BoldItalic',
+        fFamily: 'BrandSans',
+        fStyle: 'Bold Italic',
+        fWeight: '700',
+        fPath: 'https://cdn.example.com/fonts/brand-sans.ttf',
+        ascent: 75,
+        origin: 3,
+      },
+    ]);
+
+    const titleLayer = exported.animation.layers[0] as unknown as Record<string, unknown>;
+    const doc = (((titleLayer['t'] as Record<string, Record<string, unknown>>)['d']['k']) as
+      Array<Record<string, Record<string, unknown>>>)[0]['s'];
+
+    expect(titleLayer['ty']).toBe(5);
+    expect(doc).toMatchObject({
+      s: 32,
+      f: 'BrandSans-BoldItalic',
+      t: 'Sale 50%',
+      j: 2,
+      tr: 50,
+      lh: 40,
+      fc: [1, 0.9, 0.2],
+    });
+
+    const reimported = convertLottieToIR(exported.animation);
+    const reimportedLayer = reimported.scene.compositions[0].layers[0];
+
+    expect(reimportedLayer?.type).toBe('text');
   });
 });

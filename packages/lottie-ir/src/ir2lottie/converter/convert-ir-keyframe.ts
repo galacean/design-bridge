@@ -1,24 +1,22 @@
 import type {
-  IRAnimatedProperty, IRBezierHandle, IRBezierPath, IRKeyframe, IRPropertyValue,
+  IRAnimatedProperty, IRBezierHandle, IRKeyframe, IRPropertyValue,
   IRSpatialTangent, IRVec2,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
-import type { AnimatedProperty, Helpers } from '@lottie-animation-community/lottie-types';
+import type { AnimatedProperty } from '@lottie-animation-community/lottie-types';
+import {
+  clampUnit,
+  computeBezierXInflectionParameter,
+  roundLottieNumber,
+  solveCubicBezierParameterForX,
+  solveCubicBezierY,
+} from '../../common/bezier-math';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
+
+export { clampUnit, roundLottieNumber };
 
 const DEFAULT_OUT_TANGENT: IRBezierHandle = { x: 0, y: 0 };
 const DEFAULT_IN_TANGENT: IRBezierHandle = { x: 1, y: 1 };
-
-export function roundLottieNumber(value: number, precision = 6): number {
-  const factor = 10 ** precision;
-  const rounded = Math.round(value * factor) / factor;
-
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
-export function clampUnit(value: number): number {
-  return roundLottieNumber(Math.min(1, Math.max(0, value)));
-}
 
 function areArraysEqual(left: readonly number[], right: readonly number[]): boolean {
   return left.length === right.length && left.every((entry, index) => Math.abs(entry - right[index]) <= 1e-6);
@@ -50,6 +48,51 @@ export interface KeyframeConversionMeta {
   path: string;
   sourceId?: string;
   diagnostics: ConversionDiagnostic[];
+}
+
+/** Inserts a sub-frame hold step right before `endFrame` when possible, and records any `endValue` jump diagnostic. */
+export function appendPreBoundaryHoldStep<TKeyframe extends { t: number }>(options: {
+  keyframes: TKeyframe[];
+  startFrame: number;
+  endFrame: number;
+  buildHoldKeyframe: (stepFrame: number) => TKeyframe;
+  shouldReportDiagnostic: boolean;
+  alreadyReported: boolean;
+  meta: KeyframeConversionMeta;
+}): boolean {
+  const {
+    keyframes,
+    startFrame,
+    endFrame,
+    buildHoldKeyframe,
+    shouldReportDiagnostic,
+    alreadyReported,
+    meta,
+  } = options;
+  const span = endFrame - startFrame;
+  const epsilon = Math.min(1e-3, span * 1e-4);
+  const stepFrame = roundLottieNumber(endFrame - epsilon, 6);
+  const prevFrame = keyframes[keyframes.length - 1]?.t ?? startFrame;
+  const inserted = stepFrame > prevFrame && stepFrame < endFrame;
+
+  if (inserted) {
+    keyframes.push(buildHoldKeyframe(stepFrame));
+  }
+  if (shouldReportDiagnostic && !alreadyReported) {
+    meta.diagnostics.push(createIRToLottieDiagnostic({
+      code: 'discontinuous-keyframe-approximated',
+      path: meta.path,
+      sourceId: meta.sourceId,
+      feature: 'keyframe-endValue',
+      message: inserted
+        ? 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.'
+        : 'Discontinuous keyframe endValue occurred on a sub-frame interval too narrow for a pre-boundary hold step.',
+    }));
+
+    return true;
+  }
+
+  return alreadyReported;
 }
 
 export function buildMappedKeyframeSequence<T extends IRPropertyValue>(
@@ -115,23 +158,15 @@ export function buildMappedKeyframeSequence<T extends IRPropertyValue>(
     // lottie-web prioritizes `nextKeyData.s` over `keyData.e`, so represent a ramp-then-jump
     // segment with a sub-millisecond hold keyframe right before `nextFrame`.
     if (explicitEndVal != null && !areArraysEqual(explicitEndVal, nextStartVal)) {
-      const span = nextFrame - frame;
-      const epsilon = Math.min(1e-3, span * 1e-4);
-      const stepFrame = roundLottieNumber(nextFrame - epsilon, 6);
-
-      if (stepFrame > frame && stepFrame < nextFrame) {
-        result.push({ t: stepFrame, s: explicitEndVal, h: 1 });
-        if (!reportedDiscontinuity) {
-          reportedDiscontinuity = true;
-          meta.diagnostics.push(createIRToLottieDiagnostic({
-            code: 'discontinuous-keyframe-approximated',
-            path: meta.path,
-            sourceId: meta.sourceId,
-            feature: 'keyframe-endValue',
-            message: 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.',
-          }));
-        }
-      }
+      reportedDiscontinuity = appendPreBoundaryHoldStep({
+        keyframes: result,
+        startFrame: frame,
+        endFrame: nextFrame,
+        buildHoldKeyframe: stepFrame => ({ t: stepFrame, s: explicitEndVal, h: 1 as const }),
+        shouldReportDiagnostic: true,
+        alreadyReported: reportedDiscontinuity,
+        meta,
+      });
     }
   }
 
@@ -271,60 +306,6 @@ export function convertIRVec2Property(
       },
     ),
   };
-}
-
-function solveCubicBezierParameterForX(ox: number, ix: number, targetX: number): number {
-  if (targetX <= 0) {
-    return 0;
-  }
-  if (targetX >= 1) {
-    return 1;
-  }
-
-  let low = 0;
-  let high = 1;
-
-  for (let iter = 0; iter < 44; iter++) {
-    const mid = 0.5 * (low + high);
-    const inv = 1 - mid;
-    const x = 3 * inv * inv * mid * ox + 3 * inv * mid * mid * ix + mid * mid * mid;
-
-    if (x < targetX) {
-      low = mid;
-    } else {
-      high = mid;
-    }
-  }
-
-  return 0.5 * (low + high);
-}
-
-function computeBezierXInflectionParameter(ox: number, ix: number): number | undefined {
-  const denom = 3 * ox - 3 * ix + 1;
-
-  if (Math.abs(denom) <= 1e-12) {
-    return undefined;
-  }
-  const u = (2 * ox - ix) / denom;
-
-  return u > 1e-6 && u < 1 - 1e-6 ? u : undefined;
-}
-
-function solveCubicBezierY(ox: number, oy: number, ix: number, iy: number, progress: number): number {
-  if (progress <= 0) {
-    return 0;
-  }
-  if (progress >= 1) {
-    return 1;
-  }
-  if (Math.abs(ox - oy) <= 1e-6 && Math.abs(ix - iy) <= 1e-6) {
-    return progress;
-  }
-
-  const u = solveCubicBezierParameterForX(ox, ix, progress);
-  const inv = 1 - u;
-
-  return 3 * inv * inv * u * oy + 3 * inv * u * u * iy + u * u * u;
 }
 
 function lerp2D(a: [number, number], b: [number, number], t: number): [number, number] {
@@ -480,9 +461,7 @@ export function collectSortedKeyframeFrames(
 interface ScalarSubSegment {
   startValue: number;
   endValue: number;
-  isHold: boolean;
   isConstant: boolean;
-  hasExplicitEndJump: boolean;
   outTangent: IRBezierHandle;
   inTangent: IRBezierHandle;
 }
@@ -670,38 +649,36 @@ function extractScalarSubSegment(
   startFrame: number,
   endFrame: number,
 ): ScalarSubSegment {
-  const constantSegment = (rawVal: number, isHold = false): ScalarSubSegment => {
+  const constantSegment = (rawVal: number): ScalarSubSegment => {
     const scaled = rawVal * scaleFactor;
 
     return {
       startValue: scaled,
       endValue: scaled,
-      isHold,
       isConstant: true,
-      hasExplicitEndJump: false,
       outTangent: DEFAULT_OUT_TANGENT,
       inTangent: DEFAULT_IN_TANGENT,
     };
   };
 
   if (property == null) {
-    return constantSegment(defaultValue, true);
+    return constantSegment(defaultValue);
   }
   if (property.type === 'static') {
-    return constantSegment(property.value, true);
+    return constantSegment(property.value);
   }
   const keyframes = property.keyframes;
 
   if (keyframes.length === 0) {
-    return constantSegment(defaultValue, true);
+    return constantSegment(defaultValue);
   }
   if (keyframes.length === 1 || endFrame <= keyframes[0].frame + 1e-6) {
-    return constantSegment(keyframes[0].value, true);
+    return constantSegment(keyframes[0].value);
   }
   const last = keyframes[keyframes.length - 1];
 
   if (startFrame >= last.frame - 1e-6) {
-    return constantSegment(last.value, true);
+    return constantSegment(last.value);
   }
 
   const index = findEnclosingKeyframeIndex(keyframes, startFrame, endFrame);
@@ -709,23 +686,18 @@ function extractScalarSubSegment(
   const next = keyframes[index + 1];
 
   if (current.hold === true) {
-    return constantSegment(current.value, true);
+    return constantSegment(current.value);
   }
 
   const v0 = current.value * scaleFactor;
   const v1 = (current.endValue ?? next.value) * scaleFactor;
   const atSegmentEnd = Math.abs(endFrame - next.frame) <= 1e-6;
-  const hasExplicitEndJump = atSegmentEnd &&
-    current.endValue != null &&
-    Math.abs((current.endValue - next.value) * scaleFactor) > 1e-6;
 
   if (Math.abs(v1 - v0) <= 1e-9) {
     return {
       startValue: v0,
       endValue: v0,
-      isHold: false,
       isConstant: true,
-      hasExplicitEndJump,
       outTangent: DEFAULT_OUT_TANGENT,
       inTangent: DEFAULT_IN_TANGENT,
     };
@@ -740,9 +712,7 @@ function extractScalarSubSegment(
     return {
       startValue: v0,
       endValue: v1,
-      isHold: false,
       isConstant: false,
-      hasExplicitEndJump,
       outTangent: outHandle,
       inTangent: inHandle,
     };
@@ -800,9 +770,7 @@ function extractScalarSubSegment(
     return {
       startValue: subStart,
       endValue: subEnd,
-      isHold: false,
       isConstant: Math.abs(subEnd - subStart) <= 1e-9,
-      hasExplicitEndJump,
       outTangent: DEFAULT_OUT_TANGENT,
       inTangent: DEFAULT_IN_TANGENT,
     };
@@ -811,9 +779,7 @@ function extractScalarSubSegment(
   return {
     startValue: subStart,
     endValue: subEnd,
-    isHold: false,
     isConstant: false,
-    hasExplicitEndJump,
     outTangent: {
       x: clampUnit((e1[0] - f0[0]) / dx),
       y: roundLottieNumber((e1[1] - f0[1]) / dy),
@@ -987,6 +953,15 @@ export function combineIRScalarPairProperty(
 
   const sortedFrames = collectMonotonicScalarSplitFrames(first, second);
   const segCount = sortedFrames.length - 1;
+
+  if (segCount <= 0) {
+    const sampleFrame = sortedFrames[0] ?? 0;
+    const v1 = sampleIRScalarPropertyAtFrame(first, defaultFirst, sampleFrame) * scaleFirst;
+    const v2 = sampleIRScalarPropertyAtFrame(second, defaultSecond, sampleFrame) * scaleSecond;
+
+    return { a: 0, k: [roundLottieNumber(v1), roundLottieNumber(v2)] };
+  }
+
   const seg1List: ScalarSubSegment[] = [];
   const seg2List: ScalarSubSegment[] = [];
 
@@ -1073,282 +1048,19 @@ export function combineIRScalarPairProperty(
     });
 
     if ((jump1.jumped || jump2.jumped) && !areArraysEqual(endVec, nextStartVec)) {
-      const span = t1 - t0;
-      const epsilon = Math.min(1e-3, span * 1e-4);
-      const stepFrame = roundLottieNumber(t1 - epsilon, 6);
-
-      if (stepFrame > t0 && stepFrame < t1) {
-        result.push({ t: stepFrame, s: endVec, h: 1 });
-        if ((jump1.explicitEndJump || jump2.explicitEndJump) && !reportedDiscontinuity) {
-          reportedDiscontinuity = true;
-          meta.diagnostics.push(createIRToLottieDiagnostic({
-            code: 'discontinuous-keyframe-approximated',
-            path: meta.path,
-            sourceId: meta.sourceId,
-            feature: 'keyframe-endValue',
-            message: 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.',
-          }));
-        }
-      }
+      reportedDiscontinuity = appendPreBoundaryHoldStep({
+        keyframes: result,
+        startFrame: t0,
+        endFrame: t1,
+        buildHoldKeyframe: stepFrame => ({ t: stepFrame, s: endVec, h: 1 as const }),
+        shouldReportDiagnostic: jump1.explicitEndJump || jump2.explicitEndJump,
+        alreadyReported: reportedDiscontinuity,
+        meta,
+      });
     }
   }
 
   result.push({ t: lastFrame, s: finalVec });
-
-  return { a: 1, k: result };
-}
-
-export interface CustomPathTopologyEpoch {
-  customPaths: IRAnimatedProperty<IRBezierPath[]>;
-  subpathCount: number;
-  startFrame?: number;
-  endFrame?: number;
-}
-
-function getCustomPathsTopologySignature(paths: readonly IRBezierPath[]): string {
-  return paths.map(path => `${path.points.length}:${path.closed ? 1 : 0}`).join('|');
-}
-
-function stripEndValueFromKeyframe(keyframe: IRKeyframe<IRBezierPath[]>): IRKeyframe<IRBezierPath[]> {
-  const { endValue: _omitted, ...rest } = keyframe;
-
-  return rest;
-}
-
-/**
- * Splits `customPaths` at topology changes (`hold` or `endValue -> next.value` jumps where subpath count,
- * vertex count, or `closed` flag changes) into constant-topology epochs safe for `lottie-web` playback.
- */
-export function splitCustomPathsIntoTopologyEpochs(
-  property: IRAnimatedProperty<IRBezierPath[]>,
-): CustomPathTopologyEpoch[] {
-  if (property.type === 'static') {
-    return [{ customPaths: property, subpathCount: property.value.length }];
-  }
-  if (property.keyframes.length <= 1) {
-    const initial = property.keyframes[0]?.value ?? [];
-
-    return [{ customPaths: { type: 'static', value: initial }, subpathCount: initial.length }];
-  }
-
-  const keyframes = property.keyframes;
-  const epochs: CustomPathTopologyEpoch[] = [];
-  let epochKeyframes: IRKeyframe<IRBezierPath[]>[] = [];
-  let epochStartFrame: number | undefined;
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    const current = keyframes[index];
-    const next = keyframes[index + 1];
-    const preBoundaryPaths = current.hold === true ? current.value : (current.endValue ?? next.value);
-    const topologyChanged =
-      getCustomPathsTopologySignature(preBoundaryPaths) !== getCustomPathsTopologySignature(next.value);
-
-    if (!topologyChanged) {
-      epochKeyframes.push(current);
-      continue;
-    }
-
-    const splitFrame = roundLottieNumber(next.frame);
-
-    if (current.hold === true) {
-      epochKeyframes.push({
-        frame: current.frame,
-        value: current.value,
-        ...(current.inTangent != null && { inTangent: current.inTangent }),
-      });
-    } else {
-      epochKeyframes.push(stripEndValueFromKeyframe(current));
-      epochKeyframes.push({
-        frame: next.frame,
-        value: preBoundaryPaths,
-        ...(next.inTangent != null && { inTangent: next.inTangent }),
-      });
-    }
-
-    const subpathCount = epochKeyframes[0]?.value.length ?? 0;
-
-    epochs.push({
-      customPaths: epochKeyframes.length === 1
-        ? { type: 'static', value: epochKeyframes[0].value }
-        : { type: 'keyframed', keyframes: epochKeyframes },
-      subpathCount,
-      ...(epochStartFrame != null && { startFrame: epochStartFrame }),
-      endFrame: splitFrame,
-    });
-
-    epochKeyframes = [];
-    epochStartFrame = splitFrame;
-  }
-
-  const finalKeyframe = keyframes[keyframes.length - 1];
-
-  epochKeyframes.push(finalKeyframe);
-  const finalSubpathCount = epochKeyframes[0]?.value.length ?? 0;
-
-  epochs.push({
-    customPaths: epochKeyframes.length === 1
-      ? { type: 'static', value: epochKeyframes[0].value }
-      : { type: 'keyframed', keyframes: epochKeyframes },
-    subpathCount: finalSubpathCount,
-    ...(epochStartFrame != null && { startFrame: epochStartFrame }),
-  });
-
-  return epochs;
-}
-
-/** Builds a `0..100` hold-keyframed opacity property active exclusively inside `[startFrame, endFrame)`. */
-export function buildEpochVisibilityOpacity(
-  startFrame?: number,
-  endFrame?: number,
-): AnimatedProperty.Value {
-  if (startFrame == null && endFrame == null) {
-    return { a: 0, k: 100 };
-  }
-
-  if (startFrame == null && endFrame != null) {
-    const preFrame = roundLottieNumber(Math.min(0, endFrame) - 1);
-
-    return {
-      a: 1,
-      k: [
-        { t: preFrame, s: [100], h: 1 },
-        { t: endFrame, s: [0] },
-      ],
-    };
-  }
-
-  if (startFrame != null && endFrame != null) {
-    const preFrame = roundLottieNumber(Math.min(0, startFrame) - 1);
-
-    return {
-      a: 1,
-      k: [
-        { t: preFrame, s: [0], h: 1 },
-        { t: startFrame, s: [100], h: 1 },
-        { t: endFrame, s: [0] },
-      ],
-    };
-  }
-
-  const definedStart = startFrame as number;
-  const preFrame = roundLottieNumber(Math.min(0, definedStart) - 1);
-
-  return {
-    a: 1,
-    k: [
-      { t: preFrame, s: [0], h: 1 },
-      { t: definedStart, s: [100] },
-    ],
-  };
-}
-
-const DEGENERATE_BEZIER: Helpers.Bezier = {
-  c: false,
-  v: [[0, 0]],
-  i: [[0, 0]],
-  o: [[0, 0]],
-};
-
-export function mapIRBezierPathToLottie(path: IRBezierPath | undefined): Helpers.Bezier {
-  if (path == null || path.points.length === 0) {
-    return DEGENERATE_BEZIER;
-  }
-
-  return {
-    c: path.closed,
-    v: path.points.map(pt => [roundLottieNumber(pt.x), roundLottieNumber(pt.y)]),
-    i: path.inTangents.map(pt => [roundLottieNumber(pt.x), roundLottieNumber(pt.y)]),
-    o: path.outTangents.map(pt => [roundLottieNumber(pt.x), roundLottieNumber(pt.y)]),
-  };
-}
-
-function areLottieBeziersEqual(left: Helpers.Bezier, right: Helpers.Bezier): boolean {
-  if (left.c !== right.c || left.v.length !== right.v.length) {
-    return false;
-  }
-
-  for (let index = 0; index < left.v.length; index++) {
-    if (
-      !areArraysEqual(left.v[index], right.v[index]) ||
-      !areArraysEqual(left.i[index] ?? [0, 0], right.i[index] ?? [0, 0]) ||
-      !areArraysEqual(left.o[index] ?? [0, 0], right.o[index] ?? [0, 0])
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-/** Converts one subpath index across an `IRAnimatedProperty<IRBezierPath[]>` into a Lottie `AnimatedProperty.Shape`. */
-export function convertIRBezierSubpathProperty(
-  property: IRAnimatedProperty<IRBezierPath[]>,
-  subpathIndex: number,
-  meta: KeyframeConversionMeta,
-): AnimatedProperty.Shape {
-  if (property.type === 'static') {
-    return { a: 0, k: mapIRBezierPathToLottie(property.value[subpathIndex]) };
-  }
-  if (property.keyframes.length <= 1) {
-    return { a: 0, k: mapIRBezierPathToLottie(property.keyframes[0]?.value[subpathIndex]) };
-  }
-
-  const keyframes = property.keyframes;
-  const result: AnimatedProperty.ShapeKeyframe[] = [];
-  let reportedDiscontinuity = false;
-
-  for (let index = 0; index < keyframes.length; index++) {
-    const current = keyframes[index];
-    const next = keyframes[index + 1];
-    const startBezier = mapIRBezierPathToLottie(current.value[subpathIndex]);
-    const frame = roundLottieNumber(current.frame);
-
-    if (next == null) {
-      result.push({ t: frame, s: [startBezier] });
-      continue;
-    }
-    if (current.hold === true) {
-      result.push({ t: frame, s: [startBezier], h: 1 });
-      continue;
-    }
-
-    const outHandle = current.outTangent ?? DEFAULT_OUT_TANGENT;
-    const inHandle = next.inTangent ?? DEFAULT_IN_TANGENT;
-
-    // lottie-web's ShapePropertyFactory passes o.x, o.y, i.x, i.y directly to BezierFactory as numbers.
-    result.push({
-      t: frame,
-      s: [startBezier],
-      o: { x: clampUnit(outHandle.x), y: roundLottieNumber(outHandle.y) },
-      i: { x: clampUnit(inHandle.x), y: roundLottieNumber(inHandle.y) },
-    });
-
-    const nextFrame = roundLottieNumber(next.frame);
-    const nextStartBezier = mapIRBezierPathToLottie(next.value[subpathIndex]);
-    const explicitEndBezier = current.endValue != null
-      ? mapIRBezierPathToLottie(current.endValue[subpathIndex])
-      : undefined;
-
-    if (explicitEndBezier != null && !areLottieBeziersEqual(explicitEndBezier, nextStartBezier)) {
-      const span = nextFrame - frame;
-      const epsilon = Math.min(1e-3, span * 1e-4);
-      const stepFrame = roundLottieNumber(nextFrame - epsilon, 6);
-
-      if (stepFrame > frame && stepFrame < nextFrame) {
-        result.push({ t: stepFrame, s: [explicitEndBezier], h: 1 });
-        if (!reportedDiscontinuity) {
-          reportedDiscontinuity = true;
-          meta.diagnostics.push(createIRToLottieDiagnostic({
-            code: 'discontinuous-keyframe-approximated',
-            path: meta.path,
-            sourceId: meta.sourceId,
-            feature: 'keyframe-endValue',
-            message: 'Discontinuous keyframe endValue was exported using a pre-boundary hold step.',
-          }));
-        }
-      }
-    }
-  }
 
   return { a: 1, k: result };
 }
