@@ -52,12 +52,16 @@ export function createLottieDiagnostic(options: CreateLottieDiagnosticOptions): 
 export type IRToLottieDiagnosticCode =
   | 'unsupported-layer-type'
   | 'unsupported-layer-as-parent-null'
+  | 'unsupported-paint'
   | 'unsupported-mask'
   | 'unsupported-matte'
   | 'precomp-clip-forced'
   | 'end-behavior-approximated'
   | 'solid-alpha-normalized'
-  | 'discontinuous-keyframe-approximated';
+  | 'discontinuous-keyframe-approximated'
+  | 'nonlinear-animation-approximated'
+  | 'elliptical-gradient-approximated'
+  | 'gradient-stop-count-approximated';
 
 interface CreateIRToLottieDiagnosticOptions {
   code: IRToLottieDiagnosticCode;
@@ -79,7 +83,11 @@ function resolveExportDiagnosticMeta(code: IRToLottieDiagnosticCode): {
     case 'discontinuous-keyframe-approximated':
       return { severity: 'info', action: 'approximated' };
     case 'unsupported-layer-as-parent-null':
+    case 'nonlinear-animation-approximated':
+    case 'elliptical-gradient-approximated':
+    case 'gradient-stop-count-approximated':
       return { severity: 'warning', action: 'approximated' };
+    case 'unsupported-paint':
     case 'unsupported-mask':
     case 'unsupported-matte':
       return { severity: 'warning', action: 'dropped' };

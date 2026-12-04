@@ -5,7 +5,7 @@ import {
 } from '../src/pages/lottie2ir/convert-lottie-round-trip';
 
 describe('Lottie ↔ IR workbench comparison', () => {
-  it('restores full structure in preserved-data mode and reports unsupported-layer differences in normalized mode', () => {
+  it('restores full structure in preserved-data mode and exports normalized shapes cleanly', () => {
     const demoJson = createDemoLottieJson();
 
     const preserved = runLottieRoundTripComparison(demoJson, 'preserved-data');
@@ -15,16 +15,52 @@ describe('Lottie ↔ IR workbench comparison', () => {
     expect(preserved.roundTripData?.layers).toHaveLength(2);
     expect(preserved.preservationReport.hasSourceDocument).toBe(true);
     expect(preserved.preservationReport.restoredPools).toEqual({
-      layers: 1,
       markers: 1,
     });
 
     const normalized = runLottieRoundTripComparison(demoJson, 'normalized');
 
     expect(normalized.isError).toBe(false);
-    expect(normalized.roundTripData?.layers).toHaveLength(1);
-    expect(normalized.shallowDiffs).toContain('layers: 数量不同 (2 → 1)');
-    expect(normalized.diagnostics).toContainEqual(
+    expect(normalized.roundTripData?.layers).toHaveLength(2);
+    expect(normalized.shallowDiffs).toEqual(['markers: 数量不同 (1 → 0)']);
+
+    const withTextLayer = JSON.parse(demoJson) as {
+      layers: unknown[];
+      fonts?: unknown;
+    };
+
+    withTextLayer.fonts = { list: [{ fName: 'Roboto-Regular', fFamily: 'Roboto', fStyle: 'Regular' }] };
+    withTextLayer.layers.unshift({
+      ddd: 0,
+      ind: 99,
+      ty: 5,
+      nm: 'title-text',
+      sr: 1,
+      ks: {
+        o: { a: 0, k: 100 },
+        r: { a: 0, k: 0 },
+        p: { a: 0, k: [100, 80, 0] },
+        a: { a: 0, k: [0, 0, 0] },
+        s: { a: 0, k: [100, 100, 100] },
+      },
+      ao: 0,
+      t: {
+        d: { k: [{ t: 0, s: { s: 24, f: 'Roboto-Regular', t: 'Hello', j: 0, tr: 0, lh: 28, fc: [1, 1, 1] } }] },
+        p: {},
+        m: { g: 1, a: { a: 0, k: [0, 0] } },
+        a: [],
+      },
+      ip: 0,
+      op: 60,
+      st: 0,
+      bm: 0,
+    });
+
+    const normalizedWithText = runLottieRoundTripComparison(JSON.stringify(withTextLayer), 'normalized');
+
+    expect(normalizedWithText.roundTripData?.layers).toHaveLength(2);
+    expect(normalizedWithText.shallowDiffs).toContain('layers: 数量不同 (3 → 2)');
+    expect(normalizedWithText.diagnostics).toContainEqual(
       expect.objectContaining({
         stage: 'IR → Lottie',
         code: 'IR_TO_LOTTIE_UNSUPPORTED_LAYER_TYPE',

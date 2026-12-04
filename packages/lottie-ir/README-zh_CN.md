@@ -94,8 +94,9 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Null、纯色、图片图层 | 支持 | 支持父子层级（`ind`/`parent`）、混合模式（`0..16`）、可见性及 URL / 内嵌 Data URL 图片资产。 |
 | 2D 与 3D 基础变换动画 | 支持 | 支持静态与关键帧 `position`（时间与空间贝塞尔切线、`hold`、阶跃 `endValue`）、`scale`、`opacity`、2D `r` 及 3D `rx`/`ry`/`rz`（`ddd: 1`）。 |
 | 序列帧与雪碧图 | 支持 | 多图逐帧图层直接导出为分时图片层；`IRImageContent.sourceRect` 与 `spriteSheet` 纯同步导出为裁剪预合成与 `Hold` 阶梯位移动画。 |
+| 矢量图形层（`ty: 4`） | 支持 | 支持静态与关键帧 `rectangle`、`ellipse`、`polygon`、`star` 及复合 `custom` 贝塞尔路径；支持纯色、线性渐变、径向渐变填充与描边（含 `fillRule`、`cap`/`join` 与 `gradientTransform` 仿射映射，`angular-gradient` 与 `texture` 画笔输出 `IR_TO_LOTTIE_UNSUPPORTED_PAINT` 诊断）。 |
 | 同源保真恢复 | 支持 | 通过 `options.preservedData` 还原未编辑的 Lottie 表达式、分轴位置、形状、文字、蒙版、遮罩、滤镜及文档元数据。 |
-| 纯 IR 形状、文字、蒙版、遮罩、粒子 | 暂不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_*` 结构化诊断；若不支持图层被作为 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
+| 纯 IR 文字、蒙版、遮罩、粒子 | 暂不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_*` 结构化诊断；若不支持图层被作为 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
 
 ## API
 

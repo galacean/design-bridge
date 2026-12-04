@@ -13,14 +13,17 @@ export function willExportIRLayer(
   binding: LottieCompositionSourceBinding | undefined,
   parentReferencedLayerIds: ReadonlySet<string>,
 ): boolean {
-  if (layer.type === 'null' || layer.type === 'solid' || layer.type === 'image' || layer.type === 'precomp') {
+  if (
+    layer.type === 'null' ||
+    layer.type === 'solid' ||
+    layer.type === 'image' ||
+    layer.type === 'precomp' ||
+    layer.type === 'shape'
+  ) {
     return true;
   }
   const preservedLayerData = binding?.layerDataById[layer.id];
 
-  if (preservedLayerData?.sourceLayerType === 4 && preservedLayerData.shapes != null) {
-    return true;
-  }
   if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
     return true;
   }

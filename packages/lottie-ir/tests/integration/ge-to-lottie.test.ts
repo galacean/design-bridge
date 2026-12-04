@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BezierKeyframeType, DataType, EndBehavior, ItemType, RenderMode, ValueType } from '@galacean/effects-specification';
+import {
+  BezierKeyframeType, DataType, EndBehavior, FillType, ItemType,
+  LineCap, LineJoin, RenderMode, ShapePrimitiveType, ValueType,
+} from '@galacean/effects-specification';
 import { convertGEToIR } from '@galacean/ge-ir';
 import { convertIRToLottie, convertLottieToIR } from '@galacean/lottie-ir';
 import { validateLottieSchema } from '../helpers/lottie-schema';
@@ -305,5 +308,249 @@ describe('GE -> IR -> Lottie integration', () => {
     const reimported = convertLottieToIR(exported.animation);
 
     expect(reimported.scene.compositions.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('converts GE vector shape primitives, solid/gradient fills, strokes, and unsupported texture fills into schema-valid Lottie', () => {
+    const geShapeScene: Record<string, unknown> = {
+      version: '3.6',
+      compositionId: 'comp-shapes',
+      requires: [],
+      compositions: [
+        {
+          id: 'comp-shapes',
+          name: 'ge-shapes',
+          duration: 1,
+          startTime: 0,
+          endBehavior: EndBehavior.destroy,
+          previewSize: [400, 400],
+          camera: { fov: 60, far: 20, near: 0.1, position: [0, 0, 8], clipMode: 1 },
+          components: [{ id: 'comp-shapes-component', dataType: DataType.CompositionComponent }],
+          children: [
+            { id: 'shape-rect' },
+            { id: 'shape-ellipse' },
+            { id: 'shape-polygon' },
+            { id: 'shape-star' },
+            { id: 'shape-custom' },
+          ],
+        },
+      ],
+      images: [
+        { id: 'img-pattern', url: 'https://cdn.example.com/pattern.png' },
+      ],
+      textures: [
+        { id: 'tex-pattern', dataType: DataType.Texture, source: { id: 'img-pattern' } },
+      ],
+      items: [
+        {
+          id: 'shape-rect',
+          name: 'rect-item',
+          type: ItemType.sprite,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-rect' }],
+          transform: { position: { x: 0, y: 0, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'shape-ellipse',
+          name: 'ellipse-item',
+          type: ItemType.sprite,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-ellipse' }],
+          transform: { position: { x: 0.5, y: 0, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'shape-polygon',
+          name: 'polygon-item',
+          type: ItemType.sprite,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-polygon' }],
+          transform: { position: { x: -0.5, y: 0, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'shape-star',
+          name: 'star-item',
+          type: ItemType.sprite,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-star' }],
+          transform: { position: { x: 0, y: 0.5, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'shape-custom',
+          name: 'custom-item',
+          type: ItemType.sprite,
+          delay: 0,
+          duration: 1,
+          endBehavior: EndBehavior.destroy,
+          visible: true,
+          components: [{ id: 'comp-custom' }],
+          transform: { position: { x: 0, y: -0.5, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+      ],
+      components: [
+        { id: 'comp-shapes-component', dataType: DataType.CompositionComponent },
+        {
+          id: 'comp-rect',
+          dataType: DataType.ShapeComponent,
+          type: ShapePrimitiveType.Rectangle,
+          width: 2,
+          height: 1,
+          roundness: 40,
+          fills: [{ type: FillType.Solid, color: { r: 1, g: 0.25, b: 0.5, a: 0.8 } }],
+          strokes: [{ type: FillType.Solid, color: { r: 1, g: 1, b: 1, a: 1 } }],
+          strokeWidth: 0.1,
+          strokeCap: LineCap.Round,
+          strokeJoin: LineJoin.Round,
+        },
+        {
+          id: 'comp-ellipse',
+          dataType: DataType.ShapeComponent,
+          type: ShapePrimitiveType.Ellipse,
+          xRadius: 0.8,
+          yRadius: 0.5,
+          fills: [
+            {
+              type: FillType.GradientLinear,
+              startPoint: { x: -0.8, y: 0 },
+              endPoint: { x: 0.8, y: 0 },
+              gradientStops: [
+                ValueType.GRADIENT_COLOR,
+                [
+                  [0, 0.1, 0.5, 1, 1],
+                  [1, 0.9, 0.2, 0.8, 0.5],
+                ],
+              ],
+            },
+          ],
+        },
+        {
+          id: 'comp-polygon',
+          dataType: DataType.ShapeComponent,
+          type: ShapePrimitiveType.Polygon,
+          pointCount: 6,
+          radius: 0.6,
+          roundness: 12,
+          fills: [
+            {
+              type: FillType.GradientRadial,
+              startPoint: { x: 0, y: 0 },
+              endPoint: { x: 0.6, y: 0 },
+              gradientStops: [
+                ValueType.GRADIENT_COLOR,
+                [
+                  [0, 1, 0.9, 0.2, 1],
+                  [1, 1, 0.4, 0.1, 1],
+                ],
+              ],
+            },
+          ],
+        },
+        {
+          id: 'comp-star',
+          dataType: DataType.ShapeComponent,
+          type: ShapePrimitiveType.Star,
+          pointCount: 5,
+          innerRadius: 0.3,
+          outerRadius: 0.7,
+          innerRoundness: 5,
+          outerRoundness: 10,
+          fills: [
+            { type: FillType.Solid, color: { r: 1, g: 0.8, b: 0, a: 1 } },
+            { type: FillType.Texture, texture: { id: 'tex-pattern' } },
+          ],
+        },
+        {
+          id: 'comp-custom',
+          dataType: DataType.ShapeComponent,
+          type: ShapePrimitiveType.Custom,
+          points: [
+            { x: -0.5, y: 0.5 },
+            { x: 0.5, y: 0.5 },
+            { x: 0, y: -0.5 },
+          ],
+          easingIns: [
+            { x: 0, y: 0 },
+            { x: -0.1, y: 0 },
+            { x: 0.1, y: 0.1 },
+          ],
+          easingOuts: [
+            { x: 0.1, y: 0 },
+            { x: 0, y: -0.1 },
+            { x: -0.1, y: 0.1 },
+          ],
+          shapes: [
+            {
+              close: true,
+              indexes: [
+                { point: 0, easingIn: 0, easingOut: 0 },
+                { point: 1, easingIn: 1, easingOut: 1 },
+                { point: 2, easingIn: 2, easingOut: 2 },
+              ],
+            },
+          ],
+          strokes: [
+            {
+              type: FillType.GradientLinear,
+              startPoint: { x: -0.5, y: 0 },
+              endPoint: { x: 0.5, y: 0 },
+              gradientStops: [
+                ValueType.GRADIENT_COLOR,
+                [
+                  [0, 0.2, 1, 0.6, 1],
+                  [1, 0.2, 0.5, 1, 1],
+                ],
+              ],
+            },
+          ],
+          strokeWidth: 0.08,
+          strokeCap: LineCap.Square,
+          strokeJoin: LineJoin.Bevel,
+        },
+      ],
+    };
+
+    const { scene: irScene } = convertGEToIR(geShapeScene, { frameRate: 30 });
+    const exported = convertIRToLottie(irScene);
+    const schemaReport = validateLottieSchema(exported.animation);
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(exported.animation.layers).toHaveLength(5);
+    expect(exported.animation.layers.every(layer => layer.ty === 4)).toBe(true);
+    expect(exported.diagnostics.some(item => item.code === 'IR_TO_LOTTIE_UNSUPPORTED_PAINT')).toBe(true);
+
+    const rectLayer = exported.animation.layers.find(layer => layer.nm === 'rect-item') as unknown as Record<string, unknown>;
+    const ellipseLayer = exported.animation.layers.find(layer => layer.nm === 'ellipse-item') as unknown as Record<string, unknown>;
+    const starLayer = exported.animation.layers.find(layer => layer.nm === 'star-item') as unknown as Record<string, unknown>;
+    const customLayer = exported.animation.layers.find(layer => layer.nm === 'custom-item') as unknown as Record<string, unknown>;
+
+    const rectGroupItems = ((rectLayer['shapes'] as Array<Record<string, unknown>>)[0]['it']) as Array<Record<string, unknown>>;
+    const ellipseGroupItems = ((ellipseLayer['shapes'] as Array<Record<string, unknown>>)[0]['it']) as Array<Record<string, unknown>>;
+    const starGroupItems = ((starLayer['shapes'] as Array<Record<string, unknown>>)[0]['it']) as Array<Record<string, unknown>>;
+    const customGroupItems = ((customLayer['shapes'] as Array<Record<string, unknown>>)[0]['it']) as Array<Record<string, unknown>>;
+
+    expect(rectGroupItems.some(item => item['ty'] === 'rc')).toBe(true);
+    expect(rectGroupItems.some(item => item['ty'] === 'fl')).toBe(true);
+    expect(rectGroupItems.some(item => item['ty'] === 'st' && item['lc'] === 2 && item['lj'] === 2)).toBe(true);
+    expect(ellipseGroupItems.some(item => item['ty'] === 'el')).toBe(true);
+    expect(ellipseGroupItems.some(item => item['ty'] === 'gf' && item['t'] === 1)).toBe(true);
+    expect(starGroupItems.some(item => item['ty'] === 'sr' && item['sy'] === 1)).toBe(true);
+    expect(customGroupItems.some(item => item['ty'] === 'sh')).toBe(true);
+    expect(customGroupItems.some(item => item['ty'] === 'gs' && item['lc'] === 3 && item['lj'] === 3)).toBe(true);
+
+    const reimported = convertLottieToIR(exported.animation);
+    const mainComp = reimported.scene.compositions[0];
+
+    expect(mainComp.layers).toHaveLength(5);
+    expect(mainComp.layers.every(layer => layer.type === 'shape')).toBe(true);
   });
 });

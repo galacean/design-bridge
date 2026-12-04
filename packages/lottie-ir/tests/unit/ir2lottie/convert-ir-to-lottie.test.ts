@@ -231,12 +231,17 @@ describe('convertIRToLottie', () => {
           outPoint: 60,
           layers: [
             {
-              id: 'shape-parent',
-              name: 'shape-parent',
-              type: 'shape',
+              id: 'particle-parent',
+              name: 'particle-parent',
+              type: 'particle',
               visible: true,
               time: { inFrame: 0, outFrame: 60 },
-              content: { shapes: [] },
+              localBounds: { x: 0, y: 0, width: 50, height: 50 },
+              content: {
+                maxParticles: 10,
+                startLifetime: { type: 'constant', value: 15 },
+                emission: { rateOverTime: { type: 'constant', value: 5 } },
+              },
               transform: { position: { type: 'static', value: [100, 50, 0] } },
             },
             {
@@ -256,7 +261,7 @@ describe('convertIRToLottie', () => {
               id: 'child-precomp',
               name: 'child-precomp',
               type: 'precomp',
-              parentId: 'shape-parent',
+              parentId: 'particle-parent',
               visible: true,
               time: { inFrame: 15, outFrame: 45, sourceStartFrame: 4, stretch: 2 },
               content: { compositionId: 'sub', clipToBounds: false, endBehavior: IREndBehavior.Destroy },

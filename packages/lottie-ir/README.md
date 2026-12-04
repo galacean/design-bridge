@@ -94,8 +94,9 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Null, solid, image layers | Supported | Parenting (`ind`/`parent`), blend modes (`0..16`), visibility, and URL or embedded Data URL image assets. |
 | 2D & 3D transform animation | Supported | Static and keyframed `position` (temporal and spatial Bézier tangents, `hold`, discontinuous `endValue`), `scale`, `opacity`, 2D `r`, and 3D `rx`/`ry`/`rz` (`ddd: 1`). |
 | Frame sequences & sprite sheets | Supported | Multi-layer image sequences export as timed image layers; `IRImageContent.sourceRect` and `spriteSheet` lower synchronously to viewport-clipped precompositions with stepped `Hold` position keyframes. |
+| Vector shapes (`ty: 4`) | Supported | Static and keyframed `rectangle`, `ellipse`, `polygon`, `star`, and compound `custom` Bézier paths; solid, linear-gradient, and radial-gradient fills/strokes with `fillRule`, `cap`/`join`, and `gradientTransform` mapping (`angular-gradient` and `texture` paints emit `IR_TO_LOTTIE_UNSUPPORTED_PAINT`). |
 | Same-source preserved data | Supported | Unedited Lottie expressions, separated axes, shapes, text, masks, mattes, effects, and metadata are restored via `options.preservedData`. |
-| Pure-IR shapes, text, masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
+| Pure-IR text, masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
 
 ## API
 

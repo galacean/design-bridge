@@ -1,6 +1,6 @@
 import type {
-  IRImageLayer, IRLayer, IRNullLayer, IRPrecompLayer, IRSolidLayer,
-  IRTransform,
+  IRImageLayer, IRLayer, IRNullLayer, IRPrecompLayer, IRShapeLayer,
+  IRSolidLayer, IRTransform,
 } from '@galacean/animation-ir';
 import type { BlendMode, Helpers, Layer } from '@lottie-animation-community/lottie-types';
 import { mapIRBlendModeToLottie } from '../../common/blend-mode';
@@ -9,6 +9,7 @@ import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import { normalizeJSONValue } from '../../common/json-normalization';
 import type { LottieLayerPreservedData } from '../../preserved-data';
 import { roundLottieNumber } from '../converter/convert-ir-keyframe';
+import { convertIRShapesToLottie } from '../converter/convert-ir-shapes';
 import { buildSpriteSheetPrecompAsset } from '../converter/convert-ir-sprite-sheet';
 import { convertIRLayerTiming } from '../converter/convert-ir-timing';
 import { convertIRTransform } from '../converter/convert-ir-transform';
@@ -65,6 +66,9 @@ export function buildLottieLayer(
 
       break;
     case 'shape':
+      builtLayer = buildShapeLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+
+      break;
     case 'text':
     case 'particle':
       builtLayer = buildDeferredOrPreservedLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
@@ -474,30 +478,29 @@ function buildPrecompLottieLayer(
   };
 }
 
-function buildDeferredOrPreservedLayer(
-  layer: Extract<IRLayer, { type: 'shape' | 'text' | 'particle' }>,
+function buildShapeLottieLayer(
+  layer: IRShapeLayer,
   assignedInd: number,
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> | undefined {
-  // Same-source round-trip restores unedited Shape or Text payloads from LottieToIRPreservedData.
-  if (preservedLayerData?.sourceLayerType === 4 && preservedLayerData.shapes != null) {
-    const timing = convertIRLayerTiming({
-      layer,
-      parentComposition: ctx.composition,
-      preservedLayerData,
-      layerPath,
-      diagnostics: ctx.diagnostics,
-    });
-    const { ks, is3D } = convertIRTransform({
-      transform: layer.transform,
-      preservedLayerData,
-      layerPath,
-      layerId: layer.id,
-      diagnostics: ctx.diagnostics,
-    });
+): Record<string, unknown> {
+  const timing = convertIRLayerTiming({
+    layer,
+    parentComposition: ctx.composition,
+    preservedLayerData,
+    layerPath,
+    diagnostics: ctx.diagnostics,
+  });
+  const { ks, is3D } = convertIRTransform({
+    transform: layer.transform,
+    preservedLayerData,
+    layerPath,
+    layerId: layer.id,
+    diagnostics: ctx.diagnostics,
+  });
 
+  if (preservedLayerData?.sourceLayerType === 4 && preservedLayerData.shapes != null) {
     return {
       ...buildCommonVisualFields({
         layer,
@@ -513,6 +516,53 @@ function buildDeferredOrPreservedLayer(
     };
   }
 
+  // Embedded-glyph Lottie text layers import as IR shape layers while retaining sourceLayerType 5.
+  if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
+    return {
+      ...buildCommonVisualFields({
+        layer,
+        assignedInd,
+        ty: 5,
+        ks,
+        is3D,
+        timing,
+        preservedLayerData,
+        ctx,
+      }),
+      t: normalizeJSONValue(preservedLayerData.textData),
+    };
+  }
+
+  const shapes = convertIRShapesToLottie({
+    shapes: layer.content.shapes,
+    layerPath,
+    layerId: layer.id,
+    diagnostics: ctx.diagnostics,
+  });
+
+  return {
+    ...buildCommonVisualFields({
+      layer,
+      assignedInd,
+      ty: 4,
+      ks,
+      is3D,
+      timing,
+      preservedLayerData,
+      ctx,
+    }),
+    shapes,
+  };
+}
+
+function buildDeferredOrPreservedLayer(
+  layer: Extract<IRLayer, { type: 'text' | 'particle' }>,
+  assignedInd: number,
+  layerPath: string,
+  preservedLayerData: LottieLayerPreservedData | undefined,
+  ctx: CompositionExportContext,
+): Record<string, unknown> | undefined {
+  // Same-source round-trip restores unedited Text payloads from LottieToIRPreservedData.
   if (preservedLayerData?.sourceLayerType === 5 && preservedLayerData.textData != null) {
     const timing = convertIRLayerTiming({
       layer,
