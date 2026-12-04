@@ -1,78 +1,134 @@
 import type { ConvertOptions, SVG2IRWarning } from '../../common/types';
 
-/** 图片读取结果；data 为原始文件字节，不是 Base64 字符串。 */
+/**
+ * Image bytes and MIME type returned by a resource loader.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGImageResource {
+  /** Raw image file bytes. */
   data: Uint8Array;
+  /** Image MIME type, such as `image/png`. */
   mimeType: string;
 }
 
-/** 读取外链、本地文件或需要鉴权的图片资源。 */
+/** Loads an external, local, or authenticated image resource for static layer export. */
 export type SVGImageResourceLoader = (url: string) => Promise<SVGImageResource>;
 
+/** Options for exporting an SVG as static layers. */
 export interface SVGToLayersOptions extends ConvertOptions {
-  /** 外链图片读取回调，默认使用 fetch。 */
+  /** Image loader for non-data URLs. Defaults to `fetch` for HTTP(S) and blob URLs. */
   loadImage?: SVGImageResourceLoader;
-  /** 烘焙分辨率倍数，默认 2，不改变显示尺寸。 */
+  /** Rasterization scale for baked graphics. Must be finite and positive; defaults to 2 without changing display size. */
   rasterScale?: number;
 }
 
-/** 像素边界：[左、上、右、下]。 */
+/**
+ * Pixel bounds in `[left, top, right, bottom]` order.
+ *
+ * @hidden
+ * @inline
+ */
 export type SVGLayerBBox = [number, number, number, number];
 
+/**
+ * A static image layer, including an SVG image or a baked graphic.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGImageLayer {
+  /** Generated layer ID. */
   id: string;
   type: 'image';
-  /** 图层业务角色；原生 SVG 图片默认为 content，不根据图片内容推断。 */
+  /** Image role; native SVG images default to `content`. */
   role: 'background' | 'content' | 'text_pixels';
+  /** Axis-aligned bounds in canvas pixels. */
   bbox: SVGLayerBBox;
-  /** 缩放后的显示宽高（px），不包含旋转造成的包围盒扩张。 */
+  /** Display width and height in pixels, before rotation expands the bounding box. */
   size: [number, number];
-  /** XYZ 欧拉角（度）；二维 SVG 仅 Z 生效，正值在画布上顺时针旋转。 */
+  /** XYZ Euler angles in degrees; positive Z rotates clockwise on the canvas. */
   rotation: [number, number, number];
-  /** 内联图片资源，格式为 data:image/...;base64,...。 */
+  /** Inlined image as a Base64 data URL. */
   url: string;
-  /** 兼容字段：轴对齐 bbox 的宽高；还原图片显示尺寸应使用 size。 */
+  /** Axis-aligned bounding box width; use `size` for display dimensions. */
   width: number;
+  /** Axis-aligned bounding box height; use `size` for display dimensions. */
   height: number;
 }
 
+/**
+ * A styled run within an editable text layer.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGTextFragment {
+  /** Text in this run. */
   content: string;
-  /** 相对文字层左上角的坐标。 */
+  /** Pixel bounds relative to the text layer's top-left corner. */
   bbox: SVGLayerBBox;
-  /** 相对文字层的布局四边形，依次为变换前的左上、右上、右下、左下角；不是字形轮廓。 */
+  /** Layout quadrilateral relative to the layer, ordered from the original top-left corner clockwise; not glyph paths. */
   polygon: Array<[number, number]> | null;
-  /** 字体名，不含 CSS 外层引号。 */
+  /** Font family without enclosing CSS quotes. */
   font_family: string;
+  /** Font size in pixels. */
   font_size: number;
+  /** Text color as `#RRGGBB`. */
   color: string;
+  /** Spacing between characters in pixels. */
   letter_spacing: number;
+  /** Text layout direction. */
   direction: 'horizontal' | 'vertical';
+  /** Rotation in degrees. */
   rotation: number;
 }
 
+/**
+ * An image region associated with a text layer's erase operation.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGLayerEraseOperation {
+  /** ID of the image layer containing the region. */
   source_layer_id: string;
+  /** Pixel bounds of the region. */
   bbox: SVGLayerBBox;
 }
 
+/**
+ * A native SVG text layer that remains editable.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGTextLayer {
+  /** Generated layer ID. */
   id: string;
   type: 'text';
-  /** 原生文字已可编辑，不属于从图片识别出的待转换候选。 */
+  /** Native SVG text is already editable. */
   state: 'active';
+  /** Axis-aligned bounds in canvas pixels. */
   bbox: SVGLayerBBox;
+  /** Full text content. */
   content: string;
+  /** Styled text runs in reading order. */
   fragments: SVGTextFragment[];
-  /** 原生文字没有对应的图片擦除操作。 */
+  /** Native SVG text has no corresponding image erase operations. */
   erase_operations: SVGLayerEraseOperation[];
 }
 
+/** An image or editable text layer in static SVG output. */
 export type SVGStaticLayer = SVGImageLayer | SVGTextLayer;
 
+/** Canvas, ordered layers, and diagnostics produced by static SVG export. */
 export interface SVGToLayersResult {
-  /** 独立返回的画布宽高（px），不属于 data 中的图层 JSON。 */
+  /** Canvas width and height in pixels, returned separately from the layer array. */
   size: [number, number];
+  /** Layers in SVG painter order. */
   data: SVGStaticLayer[];
+  /** Diagnostics for baking, approximations, and unsupported content. */
   warnings: SVG2IRWarning[];
 }

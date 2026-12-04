@@ -5,9 +5,11 @@ import type { GEToIRPreservedData } from './preserved-data';
 
 /** Result of importing a GE JSONScene into normalized Animation IR. */
 export interface GEToIRResult {
+  /** Source-neutral scene containing the imported compositions. */
   scene: IRScene;
   /** Keep paired with scene to restore GE-only data during export. */
   preservedData: GEToIRPreservedData;
+  /** Normalization, approximation, and unsupported-content diagnostics. */
   diagnostics: ConversionDiagnostic[];
 }
 
@@ -15,7 +17,9 @@ export interface GEToIRResult {
 export interface IRToGEResult {
   /** Generated GE Item IDs mapped to their source IR Layer IDs. */
   itemLayerIds: Readonly<Record<string, string>>;
+  /** Generated GE JSONScene. */
   scene: JSONScene;
+  /** Normalization, approximation, and unsupported-content diagnostics. */
   diagnostics: ConversionDiagnostic[];
 }
 

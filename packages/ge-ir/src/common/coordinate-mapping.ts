@@ -10,7 +10,13 @@ export const DEFAULT_CLIP_MODE = CameraClipMode.portrait;
 /** GE 3.7 text layout converts glyph pixels to world units before applying item scale. */
 export const TEXT_WORLD_UNITS_PER_PIXEL = 0.0123;
 
-/** Return the pixel-to-world scale for the given canvas. */
+/**
+ * Calculate the pixel-to-world scale for a canvas using the default GE 2D camera.
+ *
+ * @param width - Canvas width in pixels.
+ * @param height - Canvas height in pixels.
+ * @returns GE world units per canvas pixel.
+ */
 export function get2dTo3dRatio(width: number, height: number): number {
   let ratio = (2 / height) * DEFAULT_CAMERA_Z * Math.tan((DEFAULT_CAMERA_FOV / 2) * (Math.PI / 180)) + 1e-6;
 

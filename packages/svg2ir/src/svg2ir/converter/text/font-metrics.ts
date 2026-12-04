@@ -49,8 +49,12 @@ function numericToGEWeight (n: number): GETextWeight {
   return 'bold';
 }
 
-/** 从字体族名中推断数值字重(100-950)。
- *  优先级:关键词 > Linotype 数字代码 > 裸 100-900 数字 > AlibabaPuHuiTi 单字母后缀。 */
+/**
+ * Infer a numeric font weight from the first family name in a CSS font-family string.
+ *
+ * Recognized names, numeric codes, and selected family-specific suffixes map to weights from 100 to 950.
+ * Returns null when the name does not indicate a weight.
+ */
 export function inferNumericWeightFromFamily (family: string): number | null {
   const f = normalizeFontFamily(family);
 
