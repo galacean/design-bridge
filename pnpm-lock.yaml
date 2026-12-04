@@ -61,8 +61,8 @@ catalogs:
       specifier: ^6.0.2
       version: 6.0.2
     uuid:
-      specifier: ^13.0.0
-      version: 13.0.0
+      specifier: ^14.0.3
+      version: 14.0.3
     vite:
       specifier: ^8.0.5
       version: 8.0.5
@@ -171,7 +171,7 @@ importers:
         version: link:../animation-ir
       uuid:
         specifier: 'catalog:'
-        version: 13.0.0
+        version: 14.0.3
     devDependencies:
       '@galacean/effects-specification':
         specifier: 'catalog:'
@@ -205,7 +205,7 @@ importers:
         version: 2.9.0
       uuid:
         specifier: 'catalog:'
-        version: 13.0.0
+        version: 14.0.3
 
   packages/html2figma:
     dependencies:
@@ -248,7 +248,7 @@ importers:
         version: 1.0.4
       uuid:
         specifier: 'catalog:'
-        version: 13.0.0
+        version: 14.0.3
     devDependencies:
       '@galacean/effects':
         specifier: 'catalog:'
@@ -273,7 +273,7 @@ importers:
         version: 2.9.0
       uuid:
         specifier: 'catalog:'
-        version: 13.0.0
+        version: 14.0.3
 
   packages/svg2ir:
     dependencies:
@@ -3455,8 +3455,8 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
-  uuid@13.0.0:
-    resolution: {integrity: sha512-XQegIaBTVUjSHliKqcnFqYypAd4S+WCYt5NIeRs6w/UAry7z8Y9j5ZwRRL4kzq9U3sD6v+85er9FvkEaBpji2w==}
+  uuid@14.0.3:
+    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
     hasBin: true
 
   uuid@9.0.1:
@@ -6901,7 +6901,7 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  uuid@13.0.0: {}
+  uuid@14.0.3: {}
 
   uuid@9.0.1: {}
 
