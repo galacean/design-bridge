@@ -1,21 +1,28 @@
 import type { IRScene } from '@galacean/animation-ir';
 
-/** SVG 字符串。convertSVGToIR 的输入。 */
+/**
+ * An SVG document supplied as a string.
+ *
+ * @hidden
+ * @inline
+ */
 export type SVGSource = string;
 
-/** SVG → Animation IR 转换选项。 */
+/** Options shared by the SVG conversion entry points. */
 export interface ConvertOptions {
-  /** 画布帧率，决定 IR 帧时间。默认 30。 */
+  /** Frame rate used for IR timing. Defaults to 30. */
   frameRate?: number;
-  /** 静态 SVG 的展示时长（秒）。动态 SVG 可由 SMIL active interval 覆盖。默认 5。 */
+  /**
+   * Duration in seconds. Static SVGs default to 5; animated SVGs use the longer of this value and the SMIL interval.
+   */
   durationSeconds?: number;
-  /** 输出 IR composition 的画布底色；未传时保持透明。支持 SVG 颜色字符串。 */
+  /** SVG color for the IR composition background; omitted or null leaves it transparent. */
   backgroundColor?: string | null;
-  /** true 时遇到无法表达的元素中断转换；false(默认)记录 warning 并继续。 */
+  /** Reject unsupported content instead of continuing with warnings. Defaults to false. */
   strict?: boolean;
-  /** warning 回调：每条 warning 会先进入 ConvertResult.warnings，再通知调用方。 */
+  /** Receives conversion warnings as they are reported. */
   onWarning?: (warning: SVG2IRWarning) => void;
-  /** 同步文本测量回调，用于计算文字边界；调用转换前需加载测量使用的字体。 */
+  /** Synchronous text measurement callback. Load the required fonts before conversion. */
   measureText?: (fontDesc: string, text: string) => {
     width: number;
     fontBoundingBoxAscent?: number;
@@ -23,28 +30,31 @@ export interface ConvertOptions {
     actualBoundingBoxAscent?: number;
     hangingBaseline?: number;
   };
-  /** SVG 来源的绝对 URL，用于把相对图片 href 解析为规范化 IR Asset URL。 */
+  /** Absolute source URL used to resolve relative image references. */
   resourceBaseUrl?: string;
-  /** 图片 intrinsic(自然)尺寸表,url→{width,height}。用于算 <image> 默认 preserveAspectRatio="xMidYMid meet"
-   *  的 fitted 几何框(svg2ir 不下载图、Node/svgdom 无 HTMLImageElement,自己拿不到自然尺寸)。浏览器调用方通常
-   *  走 inlineSvgImages 给 <image> 盖 data-natural-w/h(优先于此表);Node 调用方读 PNG/JPEG 文件头建此表
-   *  传入。两者都无时，meet 使用 full-fit 拉伸。key 用 <image> href 原值(xlink:href/href/dataURI)。 */
+  /**
+   * Intrinsic image sizes keyed by the original SVG image href, used for aspect-ratio fitting.
+   * `data-natural-*` attributes take precedence, followed by supported embedded images, then this map.
+   * Without a natural size, meet fitting falls back to stretching.
+   */
   imageNaturalSizes?: Map<string, { width: number; height: number }>;
 }
 
-/** SVG 转换产出。 */
+/** Animation IR and warnings produced from an SVG. */
 export interface ConvertResult {
-  /** SVG 解析后的完整 IRScene。 */
+  /** The converted Animation IR scene. */
   ir: IRScene;
-  /** 转换过程丢弃/降级的特性列表。 */
+  /** Diagnostics produced during SVG parsing and conversion. */
   warnings: SVG2IRWarning[];
 }
 
-/** 转换过程中产生的烘焙、降级或内容损失诊断。 */
+/** A diagnostic reported during SVG conversion. */
 export interface SVG2IRWarning {
+  /** Stable diagnostic code. */
   code: SVG2IRWarningCode;
+  /** Human-readable explanation of the diagnostic. */
   message: string;
-  /** 触发元素在 SVG 里的定位提示(id/tag/索引等)。 */
+  /** Optional hint identifying the source SVG element. */
   elementSelector?: string;
 }
 
@@ -93,4 +103,10 @@ export const SVG2IR_WARNING_CODES = {
   MASK_TYPE_DROPPED: 'svg2ir_mask_type_dropped',
 } as const;
 
+/**
+ * Diagnostic codes for SVG conversion and static layer export.
+ *
+ * @hidden
+ * @inline
+ */
 export type SVG2IRWarningCode = (typeof SVG2IR_WARNING_CODES)[keyof typeof SVG2IR_WARNING_CODES];

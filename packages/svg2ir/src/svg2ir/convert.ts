@@ -13,23 +13,55 @@ interface SVGPreservedDataCollectors {
 }
 
 /**
- * 把 SVG 转为 Animation IR。Effects lowering 由 `convertSVGToGE` 负责。
+ * Convert an SVG document to Animation IR and collect conversion warnings.
  *
- * 该函数是 SVG→IR 的底层入口，供 Effects 转换器和 IR 测试复用。
+ * Use {@link splitSVG} when SVG-specific data must be retained for later conversion.
+ *
+ * @param source - SVG document as a string.
+ * @param options - Parsing, timing, resource, and diagnostic options.
+ * @returns The converted IR scene and warnings.
  */
 export function convertSVGToIR (source: SVGSource, options?: ConvertOptions): ConvertResult {
   return parseSVGToIRWithPreservedData(source, options);
 }
 
+/**
+ * Options for parsing an SVG into IR and preserved data.
+ *
+ * @hidden
+ * @inline
+ */
 export type SplitSVGOptions = ConvertOptions;
 
+/** Parsed SVG data that can be reused for GE conversion without parsing again. */
 export interface SVGConversionContext extends ConvertResult {
+  /** SVG-specific data associated with the returned IR layer IDs. */
   preservedData: SVGPreservedData;
 }
 
+/**
+ * IR, warnings, and SVG-specific preserved data returned by {@link splitSVG}.
+ *
+ * @hidden
+ * @inline
+ */
 export type SplitSVGResult = SVGConversionContext;
 
-/** Convert SVG to IR and retain the GE-side data needed for source-specific lowering. */
+/**
+ * Convert an SVG to IR while retaining SVG-specific text and animation data.
+ *
+ * Pass the returned context to {@link convertSVGToGE} to reuse the parsed scene and its preserved data.
+ *
+ * @example
+ * ```ts
+ * const context = splitSVG(svgSource);
+ * const { data, warnings } = convertSVGToGE(context);
+ * ```
+ *
+ * @param source - SVG document as a string.
+ * @param options - Parsing, timing, resource, and diagnostic options.
+ * @returns The IR scene, warnings, and preserved data associated with its layer IDs.
+ */
 export function splitSVG (source: SVGSource, options?: SplitSVGOptions): SplitSVGResult {
   const textDataByLayerId = new Map<string, SVGPreservedTextData>();
   const paintAnimationsByLayerId = new Map<string, SVGPreservedPaintAnimation[]>();

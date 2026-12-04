@@ -2,12 +2,16 @@ import type { JSONScene } from '@galacean/effects-specification';
 import type { ConvertOptions, SVG2IRWarning } from '../../common/types';
 import type { SVGFontDefinition } from '../../svg-preserved-data';
 
+/** Options for SVG to Galacean Effects conversion. */
 export interface SVGToGEOptions extends ConvertOptions {
-  fonts?: readonly SVGFontDefinition[]; // IR → GE 后注入的 Runtime 字体定义。
+  /** Font definitions to include in the generated GE scene. */
+  fonts?: readonly SVGFontDefinition[];
 }
 
+/** Galacean Effects output and warnings produced from an SVG. */
 export interface SVGToGEResult {
-  /** 由 convertIRToGE 生成并可选经过 SVG 专属适配的 Effects JSONScene。 */
+  /** Generated GE JSONScene, with SVG-specific processing when preserved data is available. */
   data: JSONScene;
+  /** Diagnostics from parsing and GE export. */
   warnings: SVG2IRWarning[];
 }

@@ -12,8 +12,11 @@ import {
 
 /** A retained GE field invalidated by an IR edit; IDs refer to the baseline IR Composition and Layer. */
 export interface GEToIRPreservedDataChange {
+  /** IR composition containing the edited layer. */
   compositionId: string;
+  /** ID of the edited IR layer. */
   layerId: string;
+  /** Path of the invalidated preserved field. */
   field: string;
 }
 
@@ -30,6 +33,7 @@ export interface UpdateGEToIRPreservedDataOptions {
  * @param baselineScene - Original IR paired with preservedData.
  * @param updatedScene - Edited IR with retained identities for existing Compositions and Layers.
  * @param preservedData - Sidecar returned by the original convertGEToIR call.
+ * @param options - Optional callback for invalidated preserved fields.
  * @returns Reconciled sidecar to pass to convertIRToGE with updatedScene.
  */
 export function updateGEToIRPreservedData(
