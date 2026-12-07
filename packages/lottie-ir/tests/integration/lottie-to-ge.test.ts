@@ -74,14 +74,22 @@ describe('lottie2ir and ge-ir integration', () => {
     };
 
     const { scene } = await convertLottieToGE(JSON.stringify(lottie));
-    const maskItem = scene.items.find(item => item.name === 'button-precomp_mask');
+    const precompItem = scene.items.find(item => item.name === 'button-precomp');
     const maskComponent = (scene.components as unknown as Record<string, unknown>[]).find(
-      component => component['id'] === maskItem?.components?.[0]?.id,
+      component => component['dataType'] === 'MaskComponent' &&
+        (component['item'] as { id?: string } | undefined)?.id === precompItem?.id,
     );
+    const maskPoints = ((maskComponent?.['masks'] as Array<{
+      path?: { points?: Array<{ x: number; y: number }> };
+    }> | undefined)?.[0]?.path?.points ?? []);
+    const xs = maskPoints.map(point => point.x);
+    const ys = maskPoints.map(point => point.y);
+    const maskWidth = Math.max(...xs) - Math.min(...xs);
+    const maskHeight = Math.max(...ys) - Math.min(...ys);
     const imageItem = scene.items.find(item => item.name === 'button-background' && item.type === ItemType.sprite);
 
-    expect(maskComponent?.['width']).toBe(imageItem?.transform?.size?.x);
-    expect(maskComponent?.['height']).toBe(imageItem?.transform?.size?.y);
+    expect(maskWidth).toBeCloseTo(imageItem?.transform?.size?.x ?? 0, 3);
+    expect(maskHeight).toBeCloseTo(imageItem?.transform?.size?.y ?? 0, 3);
   });
 
   it('rejects input without Lottie Composition fields', async () => {

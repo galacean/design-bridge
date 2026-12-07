@@ -101,6 +101,17 @@ export function assertCommonSceneIntegrity(scene: AnyRecord, fileName: string): 
       if (textureId !== undefined) {
         expect(textureIds.has(textureId), `${fileName}: sprite texture resolves`).toBe(true);
       }
+
+      const spriteId = getPathId(component.sprite);
+
+      if (spriteId !== undefined) {
+        expect(miscIds.has(spriteId), `${fileName}: sprite asset resolves`).toBe(true);
+        const spriteAsset = miscList.find(m => m.id === spriteId);
+        const spriteTextureId = getPathId(spriteAsset?.texture);
+
+        expect(typeof spriteTextureId, `${fileName}: sprite.texture id`).toBe('string');
+        expect(textureIds.has(spriteTextureId as string), `${fileName}: sprite.texture resolves`).toBe(true);
+      }
     }
 
     if (component.dataType === 'ShapeComponent' && component.type === 0) {
@@ -190,13 +201,24 @@ export function assertCommonSceneIntegrity(scene: AnyRecord, fileName: string): 
 
         expect(clips.length, `${fileName}: child track has clips`).toBeGreaterThan(0);
         for (const clip of clips) {
-          expect(typeof clip.start, `${fileName}: clip.start type`).toBe('number');
-          expect(typeof clip.duration, `${fileName}: clip.duration type`).toBe('number');
-          expect((clip.duration as number) > 0, `${fileName}: clip.duration positive`).toBe(true);
-          const assetId = getPathId(clip.asset);
+          const clipRefId = getPathId(clip);
 
-          expect(typeof assetId, `${fileName}: clip.asset id`).toBe('string');
-          expect(miscIds.has(assetId as string), `${fileName}: clip.asset resolves`).toBe(true);
+          if (clipRefId !== undefined) {
+            expect(miscIds.has(clipRefId), `${fileName}: clip playable resolves`).toBe(true);
+            const playable = miscList.find(m => m.id === clipRefId);
+
+            expect(typeof playable?.start, `${fileName}: playable.start type`).toBe('number');
+            expect(typeof playable?.duration, `${fileName}: playable.duration type`).toBe('number');
+            expect((playable?.duration as number) > 0, `${fileName}: playable.duration positive`).toBe(true);
+          } else {
+            expect(typeof clip.start, `${fileName}: clip.start type`).toBe('number');
+            expect(typeof clip.duration, `${fileName}: clip.duration type`).toBe('number');
+            expect((clip.duration as number) > 0, `${fileName}: clip.duration positive`).toBe(true);
+            const assetId = getPathId(clip.asset);
+
+            expect(typeof assetId, `${fileName}: clip.asset id`).toBe('string');
+            expect(miscIds.has(assetId as string), `${fileName}: clip.asset resolves`).toBe(true);
+          }
         }
       }
     }

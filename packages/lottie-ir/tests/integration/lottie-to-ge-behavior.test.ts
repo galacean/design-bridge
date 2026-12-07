@@ -159,16 +159,21 @@ describe('lottie2ir and ge-ir composition behavior', () => {
     expect(layer).not.toHaveProperty('mask');
     const exported = convertIRToGE(imported.scene);
     const components = exported.scene.components as unknown as Array<Record<string, unknown>>;
-    const target = components.find(component => component['dataType'] === 'SpriteComponent' && component['mask'] != null);
-    const mask = target?.['mask'] as { references: Array<{ mask: { id: string }; inverted: boolean }> };
+    const precompItem = exported.scene.items.find(item => item.name === 'masked-precomp');
+    const maskComponent = components.find(
+      component => component['dataType'] === 'MaskComponent' &&
+        (component['item'] as { id?: string } | undefined)?.id === precompItem?.id,
+    );
+    const masks = (maskComponent?.['masks'] ?? []) as Array<{ operation: number; inverted?: boolean }>;
 
     expect(exported.diagnostics).toEqual([]);
-    expect(mask).not.toHaveProperty('reference');
-    expect(mask.references).toHaveLength(2);
-    expect(mask.references.map(reference => reference.inverted)).toEqual(expect.arrayContaining([false, true]));
-    for (const reference of mask.references) {
-      expect(components.find(component => component['id'] === reference.mask.id)?.['mask']).toMatchObject({ isMask: true });
-    }
+    expect(maskComponent).toBeDefined();
+    expect(masks).toHaveLength(3);
+    expect(masks.map(entry => ({ operation: entry.operation, inverted: entry.inverted === true }))).toEqual([
+      { operation: 0, inverted: false },
+      { operation: 1, inverted: false },
+      { operation: 2, inverted: false },
+    ]);
   });
 
   it('supports passing options as second argument', async () => {
@@ -368,7 +373,7 @@ describe('lottie2ir and ge-ir composition behavior', () => {
     expect(diagnostic?.message).toContain("Layer 'img'");
   });
 
-  it('reimports a lowered Lottie Mask as a Shape Layer matte without preserved mask data', async () => {
+  it('reimports a lowered Lottie Mask as a Layer path mask without preserved mask data', async () => {
     const lottie = createBasicLottie('images/pic.png');
     const layer = lottie.layers[0] as unknown as Record<string, unknown>;
 
@@ -393,27 +398,19 @@ describe('lottie2ir and ge-ir composition behavior', () => {
     const imported = convertGEToIR(result.scene as unknown as Record<string, unknown>, { frameRate: 24 });
     const composition = getIRSceneEntryComposition(imported.scene);
     const targetLayer = composition.layers.find(candidate => candidate.name === 'img');
-    const sourceLayer = composition.layers.find(candidate => candidate.id === targetLayer?.matte?.sourceLayerId);
     const targetLayerData = targetLayer == null
       ? undefined
       : imported.preservedData.compositionBindings[composition.id]?.layerDataById[targetLayer.id];
-    const sourceLayerData = sourceLayer == null
-      ? undefined
-      : imported.preservedData.compositionBindings[composition.id]?.layerDataById[sourceLayer.id];
 
-    expect(composition.layers).toHaveLength(2);
-    expect(sourceLayer?.type).toBe('shape');
-    expect(targetLayer?.masks).toBeUndefined();
-    expect(targetLayer?.matte).toEqual({
-      sourceLayerId: sourceLayer?.id,
-      mode: IRMatteMode.Geometry,
-      inverted: true,
-    });
+    expect(composition.layers).toHaveLength(1);
+    expect(targetLayer?.matte).toBeUndefined();
+    expect(targetLayer?.masks).toHaveLength(1);
+    expect(targetLayer?.masks?.[0]?.mode).toBe('subtract');
+    expect(targetLayer?.masks?.[0]?.path.closed).toBe(true);
     expect(targetLayerData?.mask).toBeUndefined();
-    expect(sourceLayerData?.mask).toBeUndefined();
   });
 
-  it('converts an inverted alpha track matte into a GE Sprite mask relationship', async () => {
+  it('converts an inverted alpha track matte into a GE Sprite trackMatte relationship', async () => {
     const lottie = createBasicLottie('images/pic.png');
     const consumer = lottie.layers[0] as unknown as Record<string, unknown>;
     const source = JSON.parse(JSON.stringify(consumer)) as Record<string, unknown>;
@@ -430,19 +427,22 @@ describe('lottie2ir and ge-ir composition behavior', () => {
     const result = await convertLottieToGE(lottie);
     const components = result.scene.components as unknown as Array<Record<string, unknown>>;
     const maskSource = components.find(component =>
-      (component['mask'] as Record<string, unknown> | undefined)?.['isMask'] === true,
+      (component['trackMatte'] as Record<string, unknown> | undefined)?.['isTrackMatte'] === true,
     );
     const maskTarget = components.find(component =>
-      (component['mask'] as Record<string, unknown> | undefined)?.['isMask'] === false,
+      Array.isArray((component['trackMatte'] as Record<string, unknown> | undefined)?.['references']),
     );
 
     expect(result.diagnostics).not.toContainEqual(
       expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_TRACK_MATTE' }),
     );
-    expect(maskSource?.['mask']).toEqual({ isMask: true, alphaMaskEnabled: true });
-    expect(maskTarget?.['mask']).toEqual({
-      isMask: false,
-      references: [{ mask: { id: maskSource?.['id'] }, inverted: true }],
+    expect(maskSource?.['trackMatte']).toEqual({
+      isTrackMatte: true,
+      sourceVisible: true,
+      alphaMaskEnabled: true,
+    });
+    expect(maskTarget?.['trackMatte']).toEqual({
+      references: [{ source: { id: maskSource?.['id'] }, inverted: true }],
     });
 
     const imported = convertGEToIR(result.scene as unknown as Record<string, unknown>, { frameRate: 24 });

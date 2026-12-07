@@ -97,7 +97,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | 矢量图形层（`ty: 4`） | 支持 | 支持静态与关键帧 `rectangle`、`ellipse`、`polygon`、`star` 及复合 `custom` 贝塞尔路径；支持纯色、线性渐变、径向渐变填充与描边（含 `fillRule`、`cap`/`join` 与 `gradientTransform` 仿射映射，`angular-gradient` 与 `texture` 画笔输出 `IR_TO_LOTTIE_UNSUPPORTED_PAINT` 诊断）。 |
 | 文本与字体导出（`ty: 5`、`fonts`） | 支持 | 支持系统、URL 与内嵌 Data URL `IRFontAsset` 导出至 `fonts.list`；支持点文本与自动换行固定文本框（`sz`/`ps`）、基线与对齐锚点保持、字距（`tr`）、行高（`lh`）、基线偏移（`ls`）、描边与绘制顺序（`sc`/`sw`/`of`）及 `styleRanges` 区间选择器映射（`decoration` 与无法重排的布局属性输出结构化诊断）。 |
 | 同源保真恢复 | 支持 | 通过 `options.preservedData` 还原未编辑的 Lottie 表达式、分轴位置、形状、文字、蒙版、遮罩、滤镜及文档元数据。 |
-| 纯 IR 蒙版、遮罩、粒子 | 暂不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_*` 结构化诊断；若不支持图层被作为 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
+| 图层路径蒙版（`masksProperties`） | 支持 | 有序 `IRMask` 路径栈导出为 `add`/`subtract`/`intersect` 模式、反转（`inv`）及边界量化坐标对齐。 |
+| 纯 IR 遮罩、粒子 | 暂不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_*` 结构化诊断；若不支持图层被作为 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
 
 ## API
 

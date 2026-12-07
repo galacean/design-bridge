@@ -13,6 +13,7 @@ import {
 } from '../../common/lottie-glyph-outlines';
 import type { LottieFontAssetPreservedData, LottieLayerPreservedData } from '../../preserved-data';
 import { roundLottieNumber } from '../converter/convert-ir-keyframe';
+import { convertIRMasksToLottie, type MaskCoordinateTransform } from '../converter/convert-ir-masks';
 import { convertIRShapesToLottie } from '../converter/convert-ir-shapes';
 import { buildSpriteSheetPrecompAsset } from '../converter/convert-ir-sprite-sheet';
 import { convertIRTextLayerContent } from '../converter/convert-ir-text';
@@ -32,16 +33,7 @@ export function buildLottieLayer(
   const layerPath = `${ctx.compositionPath}.layers[${layerArrayIndex}]`;
   const preservedLayerData = ctx.compositionBinding?.layerDataById[layer.id];
 
-  // Report masks and mattes when no retained Lottie payload covers them.
-  if ((layer.masks?.length ?? 0) > 0 && preservedLayerData?.masksProperties == null) {
-    ctx.diagnostics.push(createIRToLottieDiagnostic({
-      code: 'unsupported-mask',
-      path: `${layerPath}.masks`,
-      sourceId: layer.id,
-      feature: 'masks',
-      message: `Layer '${layer.name ?? layer.id}' contains path masks; normalized Lottie export omits IR masks.`,
-    }));
-  }
+  // Report mattes when no retained Lottie payload covers them.
   if (layer.matte != null && preservedLayerData?.matte == null) {
     ctx.diagnostics.push(createIRToLottieDiagnostic({
       code: 'unsupported-matte',
@@ -52,46 +44,59 @@ export function buildLottieLayer(
     }));
   }
 
-  let builtLayer: Record<string, unknown> | undefined;
+  let builtResult: BuiltLayerWithMaskSpace | undefined;
 
   switch (layer.type) {
     case 'null':
-      builtLayer = buildNullLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = { layer: buildNullLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx) };
 
       break;
     case 'solid':
-      builtLayer = buildSolidLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = buildSolidLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
 
       break;
     case 'image':
-      builtLayer = buildImageLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = buildImageLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
 
       break;
     case 'precomp':
-      builtLayer = buildPrecompLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = buildPrecompLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
 
       break;
     case 'shape':
-      builtLayer = buildShapeLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = { layer: buildShapeLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx) };
 
       break;
     case 'text':
-      builtLayer = buildTextLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+      builtResult = buildTextLottieLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
 
       break;
-    case 'particle':
-      builtLayer = buildParticleFallbackLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+    case 'particle': {
+      const fallback = buildParticleFallbackLayer(layer, assignedInd, layerPath, preservedLayerData, ctx);
+
+      builtResult = fallback == null ? undefined : { layer: fallback };
 
       break;
+    }
   }
 
-  if (builtLayer == null) {
+  if (builtResult == null) {
     return undefined;
   }
 
-  applyPreservedLayerDecorations(builtLayer, layer, preservedLayerData, ctx);
+  applyLayerDecorations(
+    builtResult.layer,
+    layer,
+    builtResult.maskCoordinateTransform,
+    preservedLayerData,
+  );
 
-  return builtLayer as unknown as Layer.Value;
+  return builtResult.layer as unknown as Layer.Value;
+}
+
+interface BuiltLayerWithMaskSpace {
+  layer: Record<string, unknown>;
+  maskCoordinateTransform?: MaskCoordinateTransform;
 }
 
 function buildCommonVisualFields(options: {
@@ -172,12 +177,20 @@ function scaleTransformForQuantizedBounds(
   quantizedHeight: number,
   originX: number,
   originY: number,
-): { transform: IRTransform | undefined; boundsOriginOffset: [number, number] } {
+): {
+  transform: IRTransform | undefined;
+  boundsOriginOffset: [number, number];
+  maskCoordinateTransform: MaskCoordinateTransform;
+} {
   const fx = actualWidth / quantizedWidth;
   const fy = actualHeight / quantizedHeight;
 
   if (Math.abs(fx - 1) <= 1e-6 && Math.abs(fy - 1) <= 1e-6) {
-    return { transform, boundsOriginOffset: [originX, originY] };
+    return {
+      transform,
+      boundsOriginOffset: [originX, originY],
+      maskCoordinateTransform: { originX, originY, scaleX: 1, scaleY: 1 },
+    };
   }
 
   const rawAnchor = transform?.anchor?.value ?? [0, 0, 0];
@@ -210,6 +223,7 @@ function scaleTransformForQuantizedBounds(
       scale: adjustedScale,
     },
     boundsOriginOffset: [0, 0],
+    maskCoordinateTransform: { originX, originY, scaleX: fx, scaleY: fy },
   };
 }
 
@@ -253,7 +267,7 @@ function buildSolidLottieLayer(
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> {
+): BuiltLayerWithMaskSpace {
   const sw = Math.max(1, Math.round(layer.localBounds.width));
   const sh = Math.max(1, Math.round(layer.localBounds.height));
   const colorAlpha = layer.content.color[3];
@@ -295,19 +309,22 @@ function buildSolidLottieLayer(
   });
 
   return {
-    ...buildCommonVisualFields({
-      layer,
-      assignedInd,
-      ty: 1,
-      ks,
-      is3D,
-      timing,
-      preservedLayerData,
-      ctx,
-    }),
-    sc: formatIRColorToHex(layer.content.color),
-    sw,
-    sh,
+    layer: {
+      ...buildCommonVisualFields({
+        layer,
+        assignedInd,
+        ty: 1,
+        ks,
+        is3D,
+        timing,
+        preservedLayerData,
+        ctx,
+      }),
+      sc: formatIRColorToHex(layer.content.color),
+      sw,
+      sh,
+    },
+    maskCoordinateTransform: quantized.maskCoordinateTransform,
   };
 }
 
@@ -317,7 +334,7 @@ function buildImageLottieLayer(
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> {
+): BuiltLayerWithMaskSpace {
   const hasSubRegionOrSheet = layer.content.sourceRect != null || layer.content.spriteSheet != null;
 
   if (hasSubRegionOrSheet) {
@@ -348,24 +365,27 @@ function buildImageLottieLayer(
     });
 
     return {
-      ...buildCommonVisualFields({
-        layer,
-        assignedInd,
-        ty: 0,
-        ks,
-        is3D,
-        timing: {
-          ip: baseTiming.ip,
-          op: baseTiming.op,
-          st: roundLottieNumber(layer.time.inFrame),
-          sr: 1,
-        },
-        preservedLayerData,
-        ctx,
-      }),
-      refId: loweredSheet.precompRefId,
-      w: loweredSheet.viewportWidth,
-      h: loweredSheet.viewportHeight,
+      layer: {
+        ...buildCommonVisualFields({
+          layer,
+          assignedInd,
+          ty: 0,
+          ks,
+          is3D,
+          timing: {
+            ip: baseTiming.ip,
+            op: baseTiming.op,
+            st: roundLottieNumber(layer.time.inFrame),
+            sr: 1,
+          },
+          preservedLayerData,
+          ctx,
+        }),
+        refId: loweredSheet.precompRefId,
+        w: loweredSheet.viewportWidth,
+        h: loweredSheet.viewportHeight,
+      },
+      maskCoordinateTransform: quantized.maskCoordinateTransform,
     };
   }
 
@@ -407,17 +427,20 @@ function buildImageLottieLayer(
   });
 
   return {
-    ...buildCommonVisualFields({
-      layer,
-      assignedInd,
-      ty: 2,
-      ks,
-      is3D,
-      timing,
-      preservedLayerData,
-      ctx,
-    }),
-    refId: imageAssetRef.refId,
+    layer: {
+      ...buildCommonVisualFields({
+        layer,
+        assignedInd,
+        ty: 2,
+        ks,
+        is3D,
+        timing,
+        preservedLayerData,
+        ctx,
+      }),
+      refId: imageAssetRef.refId,
+    },
+    maskCoordinateTransform: quantized.maskCoordinateTransform,
   };
 }
 
@@ -427,7 +450,7 @@ function buildPrecompLottieLayer(
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> {
+): BuiltLayerWithMaskSpace {
   const targetComp = ctx.compositionById.get(layer.content.compositionId);
   const refId = ctx.precompRefIdByCompositionId.get(layer.content.compositionId);
 
@@ -478,19 +501,22 @@ function buildPrecompLottieLayer(
   });
 
   return {
-    ...buildCommonVisualFields({
-      layer,
-      assignedInd,
-      ty: 0,
-      ks,
-      is3D,
-      timing,
-      preservedLayerData,
-      ctx,
-    }),
-    refId,
-    w: compWidth,
-    h: compHeight,
+    layer: {
+      ...buildCommonVisualFields({
+        layer,
+        assignedInd,
+        ty: 0,
+        ks,
+        is3D,
+        timing,
+        preservedLayerData,
+        ctx,
+      }),
+      refId,
+      w: compWidth,
+      h: compHeight,
+    },
+    maskCoordinateTransform: quantized.maskCoordinateTransform,
   };
 }
 
@@ -603,7 +629,7 @@ function buildTextLottieLayer(
   layerPath: string,
   preservedLayerData: LottieLayerPreservedData | undefined,
   ctx: CompositionExportContext,
-): Record<string, unknown> {
+): BuiltLayerWithMaskSpace {
   const timing = convertIRLayerTiming({
     layer,
     parentComposition: ctx.composition,
@@ -628,17 +654,19 @@ function buildTextLottieLayer(
       markPreservedTextDataFonts(preservedLayerData.textData, ctx.fontPool);
 
       return {
-        ...buildCommonVisualFields({
-          layer,
-          assignedInd,
-          ty: 5,
-          ks,
-          is3D,
-          timing,
-          preservedLayerData,
-          ctx,
-        }),
-        t: normalizeJSONValue(preservedLayerData.textData),
+        layer: {
+          ...buildCommonVisualFields({
+            layer,
+            assignedInd,
+            ty: 5,
+            ks,
+            is3D,
+            timing,
+            preservedLayerData,
+            ctx,
+          }),
+          t: normalizeJSONValue(preservedLayerData.textData),
+        },
       };
     }
 
@@ -670,17 +698,19 @@ function buildTextLottieLayer(
       });
 
       return {
-        ...buildCommonVisualFields({
-          layer,
-          assignedInd,
-          ty: 4,
-          ks,
-          is3D,
-          timing,
-          preservedLayerData,
-          ctx,
-        }),
-        shapes,
+        layer: {
+          ...buildCommonVisualFields({
+            layer,
+            assignedInd,
+            ty: 4,
+            ks,
+            is3D,
+            timing,
+            preservedLayerData,
+            ctx,
+          }),
+          shapes,
+        },
       };
     }
 
@@ -697,17 +727,19 @@ function buildTextLottieLayer(
     markPreservedTextDataFonts(preservedLayerData.textData, ctx.fontPool);
 
     return {
-      ...buildCommonVisualFields({
-        layer,
-        assignedInd,
-        ty: 5,
-        ks,
-        is3D,
-        timing,
-        preservedLayerData,
-        ctx,
-      }),
-      t: normalizeJSONValue(preservedLayerData.textData),
+      layer: {
+        ...buildCommonVisualFields({
+          layer,
+          assignedInd,
+          ty: 5,
+          ks,
+          is3D,
+          timing,
+          preservedLayerData,
+          ctx,
+        }),
+        t: normalizeJSONValue(preservedLayerData.textData),
+      },
     };
   }
 
@@ -729,17 +761,25 @@ function buildTextLottieLayer(
   });
 
   return {
-    ...buildCommonVisualFields({
-      layer,
-      assignedInd,
-      ty: 5,
-      ks,
-      is3D,
-      timing,
-      preservedLayerData,
-      ctx,
-    }),
-    t: convertedText.textData,
+    layer: {
+      ...buildCommonVisualFields({
+        layer,
+        assignedInd,
+        ty: 5,
+        ks,
+        is3D,
+        timing,
+        preservedLayerData,
+        ctx,
+      }),
+      t: convertedText.textData,
+    },
+    maskCoordinateTransform: {
+      originX: convertedText.boundsOriginOffset[0],
+      originY: convertedText.boundsOriginOffset[1],
+      scaleX: 1,
+      scaleY: 1,
+    },
   };
 }
 
@@ -799,26 +839,33 @@ function buildParticleFallbackLayer(
   return undefined;
 }
 
-function applyPreservedLayerDecorations(
+function applyLayerDecorations(
   builtLayer: Record<string, unknown>,
-  _layer: IRLayer,
+  layer: IRLayer,
+  maskCoordinateTransform: MaskCoordinateTransform | undefined,
   preservedLayerData: LottieLayerPreservedData | undefined,
-  _ctx: CompositionExportContext,
 ): void {
-  if (preservedLayerData == null) {
-    return;
-  }
-  if (preservedLayerData.timeRemap != null) {
+  if (preservedLayerData?.timeRemap != null) {
     builtLayer['tm'] = normalizeJSONValue(preservedLayerData.timeRemap);
   }
-  if (preservedLayerData.effects != null) {
+  if (preservedLayerData?.effects != null) {
     builtLayer['ef'] = normalizeJSONValue(preservedLayerData.effects);
   }
-  if (preservedLayerData.layerStyles != null) {
+  if (preservedLayerData?.layerStyles != null) {
     builtLayer['sy'] = normalizeJSONValue(preservedLayerData.layerStyles);
   }
-  if (preservedLayerData.masksProperties != null) {
+  if (preservedLayerData?.masksProperties != null) {
     builtLayer['hasMask'] = true;
     builtLayer['masksProperties'] = normalizeJSONValue(preservedLayerData.masksProperties);
+
+    return;
+  }
+  if ((layer.masks?.length ?? 0) > 0) {
+    const convertedMasks = convertIRMasksToLottie(layer.masks ?? [], maskCoordinateTransform);
+
+    if (convertedMasks.length > 0) {
+      builtLayer['hasMask'] = true;
+      builtLayer['masksProperties'] = convertedMasks;
+    }
   }
 }

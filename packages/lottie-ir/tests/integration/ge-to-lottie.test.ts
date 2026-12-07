@@ -3,8 +3,8 @@ import {
   BezierKeyframeType, DataType, EndBehavior, FillType, ItemType,
   LineCap, LineJoin, RenderMode, ShapePrimitiveType, TextAlignment, ValueType,
 } from '@galacean/effects-specification';
-import { convertGEToIR } from '@galacean/ge-ir';
-import { convertIRToLottie, convertLottieToIR } from '@galacean/lottie-ir';
+import { convertGEToIR, convertIRToGE } from '@galacean/ge-ir';
+import { convertIRToLottie, convertLottieToIR, type LottieJSON } from '@galacean/lottie-ir';
 import { validateLottieSchema } from '../helpers/lottie-schema';
 
 function geBezierCurve(startValue: number, endValue: number): unknown[] {
@@ -652,5 +652,103 @@ describe('GE -> IR -> Lottie integration', () => {
     const reimportedLayer = reimported.scene.compositions[0].layers[0];
 
     expect(reimportedLayer?.type).toBe('text');
+  });
+
+  it('round-trips delayed sourceStartFrame precomps, multiplied opacity, and curved masks across Lottie <-> GE', () => {
+    const sourceLottie: LottieJSON = {
+      v: '5.7.15', fr: 24, ip: 0, op: 96, w: 1080, h: 570, nm: 'banner-root', ddd: 0,
+      assets: [
+        {
+          id: 'comp_arch', nm: 'arch-content', w: 1080, h: 570, fr: 24,
+          layers: [{
+            ddd: 0, ind: 1, ty: 0, nm: 'delayed-eye', refId: 'comp_eye',
+            w: 180, h: 180, sr: 1, ip: 36, op: 96, st: 0, bm: 0,
+            ks: {
+              o: {
+                a: 1,
+                k: [{ t: 36, s: [0], o: { x: 0.167, y: 0.167 }, i: { x: 0.833, y: 0.833 } }, { t: 60, s: [100] }],
+              },
+              r: { a: 0, k: 0 }, p: { a: 0, k: [540, 285, 0] },
+              a: { a: 0, k: [90, 90, 0] }, s: { a: 0, k: [100, 100, 100] },
+            },
+          }],
+        },
+        {
+          id: 'comp_eye', nm: 'eye', w: 180, h: 180, fr: 24,
+          layers: [{
+            ddd: 0, ind: 1, ty: 1, nm: 'pupil-star', sc: '#ffcc00', sw: 180, sh: 180,
+            sr: 1, ip: 0, op: 96, st: 0, bm: 0,
+            ks: {
+              o: {
+                a: 1,
+                k: [
+                  { t: 0, s: [20], o: { x: 0.333, y: 0.333 }, i: { x: 0.667, y: 0.667 } },
+                  { t: 48, s: [100], o: { x: 0.333, y: 0.333 }, i: { x: 0.667, y: 0.667 } },
+                  { t: 96, s: [40] },
+                ],
+              },
+              r: { a: 0, k: 0 }, p: { a: 0, k: [90, 90, 0] },
+              a: { a: 0, k: [90, 90, 0] }, s: { a: 0, k: [100, 100, 100] },
+            },
+          }],
+        },
+      ],
+      layers: [{
+        ddd: 0, ind: 1, ty: 0, nm: 'masked-arch', refId: 'comp_arch',
+        w: 1080, h: 570, sr: 1, ip: 0, op: 96, st: 0, bm: 0,
+        hasMask: true,
+        masksProperties: [{
+          inv: false, mode: 'a', o: { a: 0, k: 100 }, x: { a: 0, k: 0 },
+          pt: {
+            a: 0,
+            k: {
+              c: true,
+              v: [[1080, 0], [0, 0], [0, 475], [540, 560], [1080, 475]],
+              i: [[0, 0], [0, 0], [0, 0], [-180, 0], [0, 0]],
+              o: [[0, 0], [0, 0], [0, 45], [180, 0], [0, 0]],
+            },
+          },
+        }],
+        ks: {
+          o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, p: { a: 0, k: [540, 285, 0] },
+          a: { a: 0, k: [540, 285, 0] }, s: { a: 0, k: [100, 100, 100] },
+        },
+      }],
+    };
+
+    const geResult = convertIRToGE(convertLottieToIR(sourceLottie).scene);
+    const subCompClips = geResult.scene.miscs.filter(
+      misc => misc.dataType === DataType.SubCompositionPlayableAsset,
+    ) as unknown as Array<{ start?: number; duration?: number }>;
+
+    expect(geResult.scene.items.find(item => item.name === 'delayed-eye')?.delay).toBe(1.5);
+    expect(subCompClips.some(clip => clip.start === 1.5 && clip.duration === 2.5)).toBe(true);
+    expect(subCompClips.some(clip => (clip.start ?? 0) < 0)).toBe(false);
+    expect(geResult.scene.miscs.some(
+      misc =>
+        misc.dataType === DataType.SpriteColorPlayableAsset &&
+        'colorOverLifetime' in misc &&
+        misc.colorOverLifetime != null,
+    )).toBe(true);
+
+    const irFromGE = convertGEToIR(geResult.scene as unknown as Record<string, unknown>, { frameRate: 24 });
+    const lottieFromGE = convertIRToLottie(irFromGE.scene);
+    const schemaReport = validateLottieSchema(lottieFromGE.animation);
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(lottieFromGE.diagnostics).toEqual([]);
+
+    const exportedArch = lottieFromGE.animation.layers[0] as unknown as Record<string, unknown>;
+    const exportedMasks = exportedArch['masksProperties'] as Array<Record<string, unknown>>;
+    const exportedArchAsset = (lottieFromGE.animation.assets ?? []).find(
+      asset => asset.id === exportedArch['refId'],
+    ) as unknown as { layers: Array<Record<string, unknown>> };
+
+    expect(exportedArch['hasMask']).toBe(true);
+    expect(exportedMasks).toHaveLength(1);
+    expect(exportedMasks[0]?.['mode']).toBe('a');
+    expect(((exportedMasks[0]?.['pt'] as Record<string, Record<string, unknown>>)?.['k']?.['v'] as unknown[])?.length)
+      .toBe(5);
+    expect(exportedArchAsset.layers[0]).toMatchObject({ ty: 0, ip: 36, op: 96, st: 0 });
   });
 });

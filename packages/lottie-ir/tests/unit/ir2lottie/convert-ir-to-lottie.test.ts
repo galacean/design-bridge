@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRComposition, type IRScene } from '@galacean/animation-ir';
+import {
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, IRMaskMode, type IRComposition, type IRScene,
+} from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import {
   convertIRToLottie,
@@ -317,5 +319,84 @@ describe('convertIRToLottie', () => {
     const roundTripped = convertLottieToIR(result.animation);
 
     expect(roundTripped.scene.compositions).toHaveLength(2);
+  });
+
+  it('exports IRMask stacks across modes and inversion with quantized bounds alignment', () => {
+    const scene = createIRScene(makeRootComposition({
+      layers: [
+        {
+          id: 'masked-solid',
+          name: 'masked-solid',
+          type: 'solid',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 10, y: 20, width: 100.5, height: 50.25 },
+          content: { color: [0.2, 0.6, 1, 1] },
+          masks: [
+            {
+              mode: IRMaskMode.Add,
+              path: {
+                closed: true,
+                points: [{ x: 10, y: 20 }, { x: 110.5, y: 20 }, { x: 60.25, y: 70.25 }],
+                inTangents: [{ x: 0, y: 0 }, { x: -10.05, y: 0 }, { x: 5.025, y: -5.025 }],
+                outTangents: [{ x: 10.05, y: 0 }, { x: 0, y: 0 }, { x: -5.025, y: -5.025 }],
+              },
+            },
+            {
+              mode: IRMaskMode.Subtract,
+              inverted: true,
+              path: {
+                closed: true,
+                points: [{ x: 30.1, y: 30.05 }, { x: 50.2, y: 30.05 }, { x: 50.2, y: 50.15 }, { x: 30.1, y: 50.15 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+              },
+            },
+            {
+              mode: IRMaskMode.Intersect,
+              path: {
+                closed: true,
+                points: [{ x: 10, y: 20 }, { x: 110.5, y: 20 }, { x: 110.5, y: 70.25 }, { x: 10, y: 70.25 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+              },
+            },
+          ],
+        },
+      ],
+    }));
+
+    const result = convertIRToLottie(scene);
+    const schemaReport = validateLottieSchema(result.animation);
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(result.diagnostics).toEqual([]);
+
+    const layer = result.animation.layers[0] as unknown as Record<string, unknown>;
+    const masksProperties = layer['masksProperties'] as Array<Record<string, unknown>>;
+
+    expect(layer['hasMask']).toBe(true);
+    expect(masksProperties).toHaveLength(3);
+    // width 100.5 -> sw 101 (fx = 100.5 / 101), height 50.25 -> sh 50 (fy = 50.25 / 50)
+    expect(masksProperties[0]).toMatchObject({
+      inv: false,
+      mode: 'a',
+      o: { a: 0, k: 100 },
+      pt: {
+        a: 0,
+        k: {
+          c: true,
+          v: [[0, 0], [101, 0], [50.5, 50]],
+          i: [[0, 0], [-10.1, 0], [5.05, -5]],
+          o: [[10.1, 0], [0, 0], [-5.05, -5]],
+        },
+      },
+    });
+    expect(masksProperties[1]).toMatchObject({ inv: true, mode: 's' });
+    expect(masksProperties[2]).toMatchObject({ inv: false, mode: 'i' });
+
+    const roundTripped = convertLottieToIR(result.animation);
+
+    expect(roundTripped.scene.compositions[0].layers[0]?.masks).toHaveLength(3);
   });
 });

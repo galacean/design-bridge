@@ -97,7 +97,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Vector shapes (`ty: 4`) | Supported | Static and keyframed `rectangle`, `ellipse`, `polygon`, `star`, and compound `custom` Bézier paths; solid, linear-gradient, and radial-gradient fills/strokes with `fillRule`, `cap`/`join`, and `gradientTransform` mapping (`angular-gradient` and `texture` paints emit `IR_TO_LOTTIE_UNSUPPORTED_PAINT`). |
 | Text & fonts (`ty: 5`, `fonts`) | Supported | System, URL, and embedded Data URL `IRFontAsset` entries; point text and wrapped box text (`sz`/`ps`) with baseline/alignment anchor preservation, tracking (`tr`), line height (`lh`), baseline shift (`ls`), stroke (`sc`/`sw`/`of`), and character-range `styleRanges` animators (`decoration` and non-reflowing layout overrides emit diagnostics). |
 | Same-source preserved data | Supported | Unedited Lottie expressions, separated axes, shapes, text, masks, mattes, effects, and metadata are restored via `options.preservedData`. |
-| Pure-IR masks, mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
+| Layer path masks (`masksProperties`) | Supported | Ordered `IRMask` stacks export with `add`/`subtract`/`intersect` modes, inversion (`inv`), and quantized-bounds coordinate alignment. |
+| Pure-IR mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
 
 ## API
 

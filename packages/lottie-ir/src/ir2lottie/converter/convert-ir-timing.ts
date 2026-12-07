@@ -29,6 +29,7 @@ export function convertIRLayerTiming(options: {
     : layer.endBehavior ?? IREndBehavior.Destroy;
 
   if (
+    layer.type !== 'null' &&
     effectiveEndBehavior != null &&
     effectiveEndBehavior !== IREndBehavior.Destroy &&
     op < parentComposition.outPoint &&

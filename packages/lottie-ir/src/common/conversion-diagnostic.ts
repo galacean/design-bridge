@@ -58,7 +58,6 @@ export type IRToLottieDiagnosticCode =
   | 'unsupported-layer-type'
   | 'unsupported-layer-as-parent-null'
   | 'unsupported-paint'
-  | 'unsupported-mask'
   | 'unsupported-matte'
   | 'unsupported-text-feature'
   | 'precomp-clip-forced'
@@ -100,7 +99,6 @@ function resolveExportDiagnosticMeta(code: IRToLottieDiagnosticCode): {
     case 'text-style-range-approximated':
       return { severity: 'warning', action: 'approximated' };
     case 'unsupported-paint':
-    case 'unsupported-mask':
     case 'unsupported-matte':
       return { severity: 'warning', action: 'dropped' };
     case 'unsupported-layer-type':
