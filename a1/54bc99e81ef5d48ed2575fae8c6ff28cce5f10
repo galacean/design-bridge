@@ -1,0 +1,21 @@
+packages/svg2ir/src/adapter/svg2ge/post-process/apply-shape-geometry-animation.ts
+  s_bb3db51b04f476::t_378e377070473b 207-209,217
+packages/svg2ir/src/adapter/svg2ge/post-process/apply-shape-paint-animation.ts
+  s_bb3db51b04f476::t_83c3af5440f916 129-131,139,170-172,180,217-219,227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a154bc99e81ef5d48ed2575fae8c6ff28cce5f10",
+  "prompts": {},
+  "sessions": {
+    "s_bb3db51b04f476": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e53-5712-76e3-a088-4812ba7fa75d",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
