@@ -21,13 +21,15 @@ describe('buildTimeline', () => {
     expect(activationTrack).toBeDefined();
     expect(activationTrack.dataType).toBe('ActivationTrack');
 
-    const clips = activationTrack.clips as Array<{
-      duration: number;
-      endBehavior: spec.EndBehavior;
-    }>;
+    const clips = activationTrack.clips;
 
     expect(clips).toHaveLength(1);
-    expect(clips[0].duration).toBe(5);
-    expect(clips[0].endBehavior).toBe(spec.EndBehavior.restart);
+    const playableAsset = timeline.miscs.find(misc => misc.id === clips[0].id) as spec.TimelineClipData;
+
+    expect(playableAsset).toBeDefined();
+    expect(playableAsset.dataType).toBe(spec.DataType.ActivationPlayableAsset);
+    expect(playableAsset.start).toBe(0);
+    expect(playableAsset.duration).toBe(5);
+    expect(playableAsset.endBehavior).toBe(spec.EndBehavior.restart);
   });
 });

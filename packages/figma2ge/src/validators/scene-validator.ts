@@ -162,21 +162,16 @@ export function validateSceneReferences(scene: EffectsScene): ConversionIssue[] 
       }
     }
 
-    // Clips' asset references → must reference miscs
+    // Clips' DataPath references → must reference playable assets in miscs
     const clips = Array.isArray(rec.clips) ? rec.clips : [];
 
     for (const clip of clips) {
       const clipRec = asRecord(clip);
 
-      if (!clipRec) {
-        continue;
-      }
-      const asset = asRecord(clipRec.asset);
-
-      if (asset && typeof asset.id === 'string' && !miscIds.has(asset.id)) {
+      if (clipRec && typeof clipRec.id === 'string' && !miscIds.has(clipRec.id)) {
         issues.push({
           type: 'error',
-          message: `Track ${misc.id} clip references missing playable asset id: ${asset.id}.`,
+          message: `Track ${misc.id} clip references missing playable asset id: ${clipRec.id}.`,
         });
       }
     }

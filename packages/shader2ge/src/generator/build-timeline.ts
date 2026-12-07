@@ -2,18 +2,21 @@ import * as spec from '@galacean/effects-specification';
 import { generateId } from './generate-id';
 
 export interface TimelineBuildResult {
-  miscs: (spec.EffectsObjectData | spec.TrackAssetData | spec.TimelineAssetData)[];
+  miscs: (spec.EffectsObjectData | spec.TimelineClipData | spec.TrackAssetData | spec.TimelineAssetData)[];
   timelineAssetId: string;
   objectBindingTrackId: string;
 }
 
 export function buildTimeline(duration: number, endBehavior: spec.EndBehavior): TimelineBuildResult {
-  const miscs: (spec.EffectsObjectData | spec.TrackAssetData | spec.TimelineAssetData)[] = [];
+  const miscs: TimelineBuildResult['miscs'] = [];
   const activationPlayableId = generateId();
 
   miscs.push({
     id: activationPlayableId,
     dataType: spec.DataType.ActivationPlayableAsset,
+    start: 0,
+    duration,
+    endBehavior,
   });
 
   const activationTrackId = generateId();
@@ -22,14 +25,7 @@ export function buildTimeline(duration: number, endBehavior: spec.EndBehavior): 
     id: activationTrackId,
     dataType: spec.DataType.ActivationTrack,
     children: [],
-    clips: [
-      {
-        start: 0,
-        duration,
-        endBehavior,
-        asset: { id: activationPlayableId },
-      },
-    ],
+    clips: [{ id: activationPlayableId }],
   });
 
   const objectBindingTrackId = generateId();

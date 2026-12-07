@@ -204,6 +204,9 @@ function appendCoordinateTrack (
     {
       id: playableAssetId,
       dataType: DataType.FloatPropertyPlayableAsset,
+      start: timeContext.startFrame / frameRate,
+      duration,
+      endBehavior: 0,
       curveData: [ValueType.BEZIER_CURVE, curve],
     },
     {
@@ -211,12 +214,7 @@ function appendCoordinateTrack (
       dataType: DataType.FloatPropertyTrack,
       path,
       children: [],
-      clips: [{
-        start: timeContext.startFrame / frameRate,
-        duration,
-        endBehavior: 0,
-        asset: toDataPath(playableAssetId),
-      }],
+      clips: [toDataPath(playableAssetId)],
     },
     {
       id: bindingTrackId,

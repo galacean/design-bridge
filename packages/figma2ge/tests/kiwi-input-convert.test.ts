@@ -39,7 +39,7 @@ describe('convertFigmaToEffects with Kiwi input', () => {
 
     const result = convertFigmaToEffects(input);
 
-    expect(result.scene.version).toBe(spec.JSONSceneVersion['3_7']);
+    expect(result.scene.version).toBe(spec.JSONSceneVersion.LATEST);
     expect(result.scene.items.length).toBe(2);
     expect(result.scene.components.length).toBe(3);
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
@@ -471,10 +471,41 @@ describe('convertFigmaToEffects with Kiwi input', () => {
 
     expect(clipItem).toBeDefined();
 
-    // IMG's component should reference Frame4's clip mask
-    expect(imgComp.mask).toBeDefined();
-    expect((imgComp.mask as Record<string, unknown>).reference).toBeDefined();
+    // IMG's component should reference Frame4's clip trackMatte
+    const clipCompRef = clipItem!.components[0];
+    const clipComp = result.scene.components.find(c => c.id === clipCompRef.id) as unknown as Record<string, unknown>;
 
+    expect(clipComp?.trackMatte).toEqual({ isTrackMatte: true });
+    expect(imgComp.trackMatte).toEqual({
+      references: [{ source: { id: clipCompRef.id } }],
+    });
+
+    expectNoErrorIssues(result.issues);
+  });
+
+  it('disables components instead of setting item.visible when includeInvisibleNodes is enabled', () => {
+    const input = {
+      nodeChanges: [
+        {
+          guid: { sessionID: 1, localID: 950 },
+          type: 4,
+          name: 'HiddenFrame',
+          visible: false,
+          frameMaskDisabled: true,
+          size: { x: 100, y: 100 },
+          transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+          fillPaints: [{ type: 0, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+        },
+      ],
+    };
+
+    const result = convertFigmaToEffects(input, { includeInvisibleNodes: true });
+    const item = result.scene.items.find(i => i.name === 'HiddenFrame');
+    const component = result.scene.components.find(c => c.id === item?.components[0]?.id);
+
+    expect(item).toBeDefined();
+    expect('visible' in (item as unknown as Record<string, unknown>)).toBe(false);
+    expect(component?.enabled).toBe(false);
     expectNoErrorIssues(result.issues);
   });
 });

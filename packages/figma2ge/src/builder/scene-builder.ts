@@ -314,7 +314,6 @@ function createItem(
     delay: 0,
     renderLevel: spec.RenderLevel.BPlus,
     parentId,
-    visible: node.visible,
     components: [],
     transform: {
       position: {
@@ -1018,6 +1017,16 @@ export function buildSceneFromIR(
       mappedComponentIds.push(component.id);
     }
 
+    if (!node.visible) {
+      for (const componentId of mappedComponentIds) {
+        const component = components.find(c => c.id === componentId);
+
+        if (component != null) {
+          component.enabled = false;
+        }
+      }
+    }
+
     debugMap[node.id] = {
       figmaNodeId: node.id,
       figmaNodeName: node.name,
@@ -1029,11 +1038,11 @@ export function buildSceneFromIR(
 
     // ── Frame clipping (clipContent) ──
     // Figma frames with clipContent clip children to the frame's bounds.
-    // In GE this is achieved via the mask system:
+    // In GE this is achieved via the trackMatte system:
     //   1. Keep the frame's sprite component as a normal visual element (fill, corners).
-    //   2. Create a separate invisible shape item (rectangle, same size/radius) as
-    //      the first child, marked isMask:true — this defines the clip region.
-    //   3. Real children reference this mask shape for clipping.
+    //   2. Create a separate shape item (rectangle, same size/radius) as the first child,
+    //      marked trackMatte.isTrackMatte=true — this defines the clip region.
+    //   3. Real children reference this trackMatte source for clipping.
     let clipMaskComponentId: string | undefined;
 
     if (node.clipContent === true && mappedComponentIds.length > 0) {
@@ -1047,7 +1056,7 @@ export function buildSceneFromIR(
       const roundness =
         maxRound > 0 && node.cornerRadius != null ? Math.min((node.cornerRadius / maxRound) * 100, 100) : 0;
 
-      // Invisible solid white fill so the shape defines a region (alpha=1 for stencil)
+      // Solid white fill so the shape defines a clip region (sourceVisible defaults to false).
       const maskFill: spec.SolidPaintData = {
         type: spec.FillType.Solid,
         color: { r: 1, g: 1, b: 1, a: 1 },
@@ -1063,7 +1072,7 @@ export function buildSceneFromIR(
         width: wWorld,
         height: hWorld,
         roundness,
-        mask: { isMask: true },
+        trackMatte: { isTrackMatte: true },
       };
 
       const maskItem: spec.VFXItemData = {
@@ -1076,7 +1085,6 @@ export function buildSceneFromIR(
         delay: 0,
         renderLevel: spec.RenderLevel.BPlus,
         parentId: itemId,
-        visible: true,
         components: [{ id: maskComponentId }],
         transform: {
           position: { x: 0, y: 0, z: 0 },
@@ -1117,14 +1125,17 @@ export function buildSceneFromIR(
           if (maskComponentRef != null) {
             activeMaskComponentId = maskComponentRef.id;
             activeMaskAlpha = child.maskType === 'ALPHA' || child.maskType === 'LUMINANCE';
-            // Tag the mask component itself with isMask flag
+            // Tag the matte source component with GE 3.10 trackMatte source metadata.
             const maskComp = components.find(c => c.id === activeMaskComponentId) as unknown as Record<
               string,
               unknown
             >;
 
             if (maskComp != null) {
-              maskComp.mask = { isMask: true };
+              maskComp.trackMatte = {
+                isTrackMatte: true,
+                ...(activeMaskAlpha ? { alphaMaskEnabled: true } : {}),
+              };
             }
           }
         }
@@ -1141,17 +1152,16 @@ export function buildSceneFromIR(
               continue;
             }
 
-            // Apply frame clipping mask (clipContent)
+            // Apply frame clipping matte (clipContent)
             if (clipMaskComponentId != null) {
-              comp.mask = {
-                reference: { id: clipMaskComponentId },
+              comp.trackMatte = {
+                references: [{ source: { id: clipMaskComponentId } }],
               };
             }
-            // Apply sibling mask (Figma isMask layer) — overrides frame clip if both present
+            // Apply sibling matte (Figma isMask layer) — overrides frame clip if both present
             if (activeMaskComponentId != null) {
-              comp.mask = {
-                reference: { id: activeMaskComponentId },
-                ...(activeMaskAlpha ? { alphaMaskEnabled: true } : {}),
+              comp.trackMatte = {
+                references: [{ source: { id: activeMaskComponentId } }],
               };
             }
           }
@@ -1216,8 +1226,7 @@ export function buildSceneFromIR(
   // Build timeline data for all items
   const timeline = buildTimeline(items, components, compositionDuration);
 
-  // Create CompositionComponent required by runtime — buildItemTree() uses its
-  // `items` list + each item's `parentId` to reconstruct the parent-child tree.
+  // Create CompositionComponent required by runtime for timeline binding.
   const compositionComponentId = generateGUID();
   const compositionComponent: spec.ComponentData = {
     id: compositionComponentId,
@@ -1231,8 +1240,8 @@ export function buildSceneFromIR(
   components.push(compositionComponent);
 
   const scene: EffectsScene = {
-    version: spec.JSONSceneVersion['3_7'],
-    playerVersion: { web: '', native: '' },
+    version: spec.JSONSceneVersion.LATEST,
+    playerVersion: { web: '2.11.0', native: '0.0.1.202311221223' },
     type: 'ge',
     compositionId: composition.id,
     compositions: [composition],

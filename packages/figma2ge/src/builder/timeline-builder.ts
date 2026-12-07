@@ -46,7 +46,10 @@ export function buildTimeline(
     miscs.push({
       id: activationAssetId,
       dataType: spec.DataType.ActivationPlayableAsset,
-    });
+      start: 0,
+      duration: compositionDuration,
+      endBehavior: spec.EndBehavior.freeze,
+    } as unknown as spec.EffectsObjectData);
 
     const activationTrackId = generateGUID();
 
@@ -54,14 +57,7 @@ export function buildTimeline(
       id: activationTrackId,
       dataType: spec.DataType.ActivationTrack,
       children: [],
-      clips: [
-        {
-          start: 0,
-          duration: compositionDuration,
-          endBehavior: spec.EndBehavior.freeze,
-          asset: { id: activationAssetId },
-        },
-      ],
+      clips: [{ id: activationAssetId }],
     } as unknown as spec.EffectsObjectData);
     childTrackIds.push(activationTrackId);
 
@@ -71,7 +67,10 @@ export function buildTimeline(
     miscs.push({
       id: transformAssetId,
       dataType: spec.DataType.TransformPlayableAsset,
-    });
+      start: 0,
+      duration: compositionDuration,
+      endBehavior: spec.EndBehavior.freeze,
+    } as unknown as spec.EffectsObjectData);
 
     const transformTrackId = generateGUID();
 
@@ -79,14 +78,7 @@ export function buildTimeline(
       id: transformTrackId,
       dataType: spec.DataType.TransformTrack,
       children: [],
-      clips: [
-        {
-          start: 0,
-          duration: compositionDuration,
-          endBehavior: spec.EndBehavior.freeze,
-          asset: { id: transformAssetId },
-        },
-      ],
+      clips: [{ id: transformAssetId }],
     } as unknown as spec.EffectsObjectData);
     childTrackIds.push(transformTrackId);
 
@@ -106,8 +98,11 @@ export function buildTimeline(
       miscs.push({
         id: spriteColorAssetId,
         dataType: spec.DataType.SpriteColorPlayableAsset,
+        start: 0,
+        duration: compositionDuration,
+        endBehavior: spec.EndBehavior.freeze,
         ...(startColor ? { startColor } : {}),
-      });
+      } as unknown as spec.EffectsObjectData);
 
       const spriteColorTrackId = generateGUID();
 
@@ -115,14 +110,7 @@ export function buildTimeline(
         id: spriteColorTrackId,
         dataType: spec.DataType.SpriteColorTrack,
         children: [],
-        clips: [
-          {
-            start: 0,
-            duration: compositionDuration,
-            endBehavior: spec.EndBehavior.freeze,
-            asset: { id: spriteColorAssetId },
-          },
-        ],
+        clips: [{ id: spriteColorAssetId }],
       } as unknown as spec.EffectsObjectData);
       childTrackIds.push(spriteColorTrackId);
     }

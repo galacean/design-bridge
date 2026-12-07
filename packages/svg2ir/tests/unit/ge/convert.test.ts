@@ -50,7 +50,7 @@ describe('splitSVG + convertSVGToGE', () => {
 
     expect(result.ir.compositions[0].layers.some((layer: { type: string }) => layer.type === 'text')).toBe(true);
     expect(result.data.type).toBe('ge');
-    expect(result.data.version).toBe('3.7');
+    expect(result.data.version).toBe('3.10');
     expect(components.some(component => component.dataType === 'RichTextComponent')).toBe(true);
   });
 
@@ -171,8 +171,15 @@ describe('splitSVG + convertSVGToGE', () => {
   // MaterialTrack/ColorPropertyTrack/FloatPropertyTrack。拆分该模块时必须保证三类轨道仍然产出,
   // 且 MaterialTrack 的 index、ColorPropertyTrack 的 path('colors._Color')、FloatPropertyTrack 的
   // path('strokeWidth') 与 SolidColor/baked-alpha 路径共用同一 MaterialTrack 构造器。
-  const miscsOf = (result: ReturnType<typeof convertSVGToGEForTest>): Array<{ dataType?: string; index?: number; path?: string }> =>
-    result.data.miscs;
+  const miscsOf = (result: ReturnType<typeof convertSVGToGEForTest>): Array<{
+    id?: string;
+    dataType?: string;
+    index?: number;
+    path?: string;
+    clips?: Array<{ id?: string; asset?: unknown }>;
+    start?: number;
+    duration?: number;
+  }> => result.data.miscs;
 
   it('maps SMIL fill color animation onto a material color track', async () => {
     const result = convertSVGToGEForTest(`
@@ -185,10 +192,14 @@ describe('splitSVG + convertSVGToGE', () => {
     const miscs = miscsOf(result);
     const materialTracks = miscs.filter(entry => entry.dataType === 'MaterialTrack');
     const colorTracks = miscs.filter(entry => entry.dataType === 'ColorPropertyTrack');
+    const clipRef = colorTracks[0]?.clips?.[0];
+    const colorAsset = miscs.find(entry => entry.id === clipRef?.id);
 
     expect(materialTracks).toHaveLength(1);
     expect(colorTracks).toHaveLength(1);
     expect(colorTracks[0]?.path).toBe('colors._Color');
+    expect(clipRef?.asset).toBeUndefined();
+    expect(colorAsset).toMatchObject({ dataType: 'ColorPropertyPlayableAsset', start: 0 });
   });
 
   it('maps SMIL fill-opacity animation onto the baked solid-color material track', async () => {

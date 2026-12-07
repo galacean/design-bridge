@@ -47,21 +47,22 @@ export function validateGEScene(scene: spec.JSONScene): ShaderDiagnostic[] {
       const compositionComponent = component as spec.CompositionComponentData;
 
       validateReference(compositionComponent.item.id, compositionIds, `$.components[${index}].item`, diagnostics);
-      validateReferences(compositionComponent.items, itemIds, `$.components[${index}].items`, diagnostics);
-      validateReference(
-        compositionComponent.timelineAsset.id,
-        miscIds,
-        `$.components[${index}].timelineAsset`,
-        diagnostics,
-      );
-      validateReferenceType(
-        compositionComponent.timelineAsset.id,
-        miscTypes,
-        spec.DataType.TimelineAsset,
-        `$.components[${index}].timelineAsset`,
-        diagnostics,
-      );
-      compositionComponent.sceneBindings.forEach((binding, bindingIndex) => {
+      if (compositionComponent.timelineAsset != null) {
+        validateReference(
+          compositionComponent.timelineAsset.id,
+          miscIds,
+          `$.components[${index}].timelineAsset`,
+          diagnostics,
+        );
+        validateReferenceType(
+          compositionComponent.timelineAsset.id,
+          miscTypes,
+          spec.DataType.TimelineAsset,
+          `$.components[${index}].timelineAsset`,
+          diagnostics,
+        );
+      }
+      compositionComponent.sceneBindings?.forEach((binding, bindingIndex) => {
         validateReference(
           binding.key.id,
           miscIds,
@@ -130,15 +131,7 @@ export function validateGEScene(scene: spec.JSONScene): ShaderDiagnostic[] {
     }
 
     if ('clips' in misc && Array.isArray(misc.clips)) {
-      const clips = misc.clips as unknown[];
-
-      clips.forEach((clip, clipIndex) => {
-        if (typeof clip === 'object' && clip !== null && 'asset' in clip) {
-          const asset = (clip as Record<string, unknown>).asset as spec.DataPath;
-
-          validateReference(asset.id, miscIds, `$.miscs[${index}].clips[${clipIndex}].asset`, diagnostics);
-        }
-      });
+      validateReferences(misc.clips as spec.DataPath[], miscIds, `$.miscs[${index}].clips`, diagnostics);
     }
   });
 

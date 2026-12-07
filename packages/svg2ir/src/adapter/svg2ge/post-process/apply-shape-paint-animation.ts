@@ -126,6 +126,9 @@ function appendDirectColorTrack (
     {
       id: colorAssetId,
       dataType: 'ColorPropertyPlayableAsset',
+      start: delay,
+      duration,
+      endBehavior: 0,
       curveData: [ValueType.COLOR_CURVE, curves.map(curve => [ValueType.BEZIER_CURVE, curve])],
     },
     {
@@ -133,7 +136,7 @@ function appendDirectColorTrack (
       dataType: 'ColorPropertyTrack',
       path,
       children: [],
-      clips: [{ start: delay, duration, endBehavior: 0, asset: toDataPath(colorAssetId) }],
+      clips: [toDataPath(colorAssetId)],
     },
     {
       id: bindingTrackId,
@@ -164,6 +167,9 @@ function appendMaterialColorTrack (
     {
       id: colorAssetId,
       dataType: 'ColorPropertyPlayableAsset',
+      start: delay,
+      duration,
+      endBehavior: 0,
       curveData: [ValueType.COLOR_CURVE, curves.map(curve => [ValueType.BEZIER_CURVE, curve])],
     },
     {
@@ -171,7 +177,7 @@ function appendMaterialColorTrack (
       dataType: 'ColorPropertyTrack',
       path: 'colors._Color',
       children: [],
-      clips: [{ start: delay, duration, endBehavior: 0, asset: toDataPath(colorAssetId) }],
+      clips: [toDataPath(colorAssetId)],
     },
     {
       id: materialTrackId,
@@ -208,6 +214,9 @@ function appendFloatPropertyTrack (
     {
       id: propertyAssetId,
       dataType: 'FloatPropertyPlayableAsset',
+      start: delay,
+      duration,
+      endBehavior: 0,
       curveData: [ValueType.BEZIER_CURVE, curve],
     },
     {
@@ -215,7 +224,7 @@ function appendFloatPropertyTrack (
       dataType: 'FloatPropertyTrack',
       path: 'strokeWidth',
       children: [],
-      clips: [{ start: delay, duration, endBehavior: 0, asset: toDataPath(propertyAssetId) }],
+      clips: [toDataPath(propertyAssetId)],
     },
     {
       id: bindingTrackId,
