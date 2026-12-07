@@ -42,7 +42,7 @@ export function parseParticleComponent(
   delete rawParticleContent['id'];
   delete rawParticleContent['item'];
   delete rawParticleContent['dataType'];
-  delete rawParticleContent['mask'];
+  delete rawParticleContent['trackMatte'];
 
   return {
     particle: {

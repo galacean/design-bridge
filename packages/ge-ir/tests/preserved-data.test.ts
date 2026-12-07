@@ -262,10 +262,15 @@ function collectReachableMiscIds(scene: Record<string, unknown>): Set<unknown> {
       visit(child);
     }
     for (const clip of asRecordArray(misc['clips'])) {
-      visit(clip['asset']);
+      visit(clip['asset'] ?? clip);
     }
   };
 
+  for (const component of asRecordArray(scene['components'])) {
+    if (component['sprite'] != null) {
+      visit(component['sprite']);
+    }
+  }
   for (const composition of asRecordArray(scene['compositions'])) {
     for (const componentReference of asArray(composition['components'])) {
       const component = componentById.get(readDataPathId(componentReference));

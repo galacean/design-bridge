@@ -209,14 +209,19 @@ describe('particle spatial adaptation', () => {
     expect(motion.gravity[1]).toBeCloseTo(-2 * scale);
     const runtime = result.exported.scene.components.find(component => component.dataType === DataType.CompositionComponent &&
       component.item.id === result.converted.scene.entryCompositionId) as CompositionComponentData;
-    const binding = runtime.sceneBindings.find(value => value.value.id === wrapper.id)!;
+    const binding = runtime.sceneBindings!.find(value => value.value.id === wrapper.id)!;
     const miscs = result.exported.scene.miscs;
     const root = miscs.find(value => value.id === binding.key.id) as TrackAssetData;
     const track = root.children.map(ref => miscs.find(value => value.id === ref.id))
       .find(value => value?.dataType === DataType.TransformTrack) as TrackAssetData;
-    const playable = miscs.find(value => value.id === track.clips[0].asset.id) as TransformPlayableAssetData;
+    const playable = miscs.find(value => value.id === track.clips[0].id) as TransformPlayableAssetData;
 
-    expect(playable.sizeOverLifetime).toEqual({ separateAxes: true, x: [0, 1], y: [0, 1], z: [0, 1] });
+    expect(playable.sizeOverLifetime).toEqual({
+      separateAxes: true,
+      x: [0, expect.closeTo(scale, 5)],
+      y: [0, expect.closeTo(scale, 5)],
+      z: [0, expect.closeTo(scale, 5)],
+    });
     expect(result.exported.diagnostics).toContainEqual(expect.objectContaining({ code: 'GE_PARTICLE_TEXTURE_FILL_MISSING' }));
   });
 
@@ -300,7 +305,7 @@ describe('complete DSL to IR to GE', () => {
         shape: expect.objectContaining({ angle: 25 }),
       })]);
     expect(exported.scene.images.some(image => image.url === 'https://example.com/background.png')).toBe(true);
-    expect(exported.scene.playerVersion.web).toBe('2.11.0-alpha.1');
+    expect(exported.scene.playerVersion.web).toBe('2.11.0');
     expect(() => convertGEToIR(exported.scene as unknown as Record<string, unknown>, { frameRate: 30 })).not.toThrow();
     expect(prepared).toEqual(snapshot);
     expect(Object.keys(exported).sort()).toEqual(['diagnostics', 'itemLayerIds', 'scene']);
@@ -415,12 +420,13 @@ describe('complete DSL to IR to GE', () => {
 
     if (invalidSource === 'nested composition') {
       const items = raw['items'] as Record<string, unknown>[];
+      const compositions = raw['compositions'] as Record<string, unknown>[];
 
       items.push({
         ...structuredClone(items[0]), id: 'nested-item', type: ItemType.composition, components: [],
-        content: { options: { refId: 'nested-composition' } },
+        refId: 'nested-composition',
       });
-      (components[0]['items'] as unknown[]).push({ id: 'nested-item' });
+      (compositions[0]['children'] as unknown[]).push({ id: 'nested-item' });
       expected = /must be self-contained/;
     } else {
       components.push({ ...structuredClone(components[1]), id: 'unbound-component' });

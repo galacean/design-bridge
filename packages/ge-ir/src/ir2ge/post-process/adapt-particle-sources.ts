@@ -177,11 +177,19 @@ function setParticleWrapperTransform(
     if (object['dataType'] === DataType.TransformPlayableAsset) {
       object['positionOverLifetime'] = {};
       delete object['rotationOverLifetime'];
-      object['sizeOverLifetime'] = { separateAxes: true, x: [0, 1], y: [0, 1], z: [0, 1] };
+      object['sizeOverLifetime'] = {
+        separateAxes: true,
+        x: [0, wrapper.scale],
+        y: [0, wrapper.scale],
+        z: [0, wrapper.scale],
+      };
     }
     const children: unknown[] = Array.isArray(object['children']) ? object['children'] : [];
 
-    pending.push(...children.map(resolveDataPathId), ...records(object['clips']).map(clip => resolveDataPathId(clip['asset'])));
+    pending.push(
+      ...children.map(resolveDataPathId),
+      ...records(object['clips']).map(clip => resolveDataPathId(clip['asset']) ?? resolveDataPathId(clip)),
+    );
   }
 }
 

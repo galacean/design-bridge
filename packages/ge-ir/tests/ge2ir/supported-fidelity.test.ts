@@ -86,10 +86,8 @@ describe('supported GE fidelity', () => {
       { key: { id: 'component-track' }, value: { id: 'renderer' } },
     ]) });
     expect(result.miscs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'color-asset' }),
-      expect.objectContaining({ id: 'color-track', clips: [{
-        start: 0.25, duration: 1.5, endBehavior: 4, asset: { id: 'color-asset' },
-      }] }),
+      expect.objectContaining({ id: 'color-asset', start: 0.25, duration: 1.5, endBehavior: 4 }),
+      expect.objectContaining({ id: 'color-track', clips: [{ id: 'color-asset' }] }),
       expect.objectContaining({ children: expect.arrayContaining([{ id: 'component-track' }]) }),
     ]));
   });
@@ -147,7 +145,7 @@ describe('supported GE fidelity', () => {
 
     expect(result.items.find(item => item.id === 'sprite')).toMatchObject({ duration: 0.5, endBehavior: 5 });
     expect(result.miscs).toContainEqual(expect.objectContaining({
-      dataType: DataType.ActivationTrack, clips: [expect.objectContaining({ duration: 2 })],
+      dataType: DataType.ActivationPlayableAsset, duration: 2,
     }));
     const edited = structuredClone(imported.scene);
 
@@ -229,9 +227,11 @@ describe('supported GE fidelity', () => {
       const baseScale = precompItem?.transform?.scale;
       const sizeOverLifetime = transformAsset?.sizeOverLifetime;
 
-      expect((baseScale?.x ?? 1) * (sizeOverLifetime?.x?.[1] ?? 1)).toBeCloseTo(1, 10);
-      expect((baseScale?.y ?? 1) * (sizeOverLifetime?.y?.[1] ?? 1)).toBeCloseTo(1, 10);
-      expect((baseScale?.x ?? 1) * (sizeOverLifetime?.z?.[1] ?? 1)).toBeCloseTo(1, 10);
+      expect(baseScale?.x).toBeCloseTo(0.5, 4);
+      expect(baseScale?.y).toBeCloseTo(0.5, 4);
+      expect(sizeOverLifetime?.x?.[1]).toBeCloseTo(1, 10);
+      expect(sizeOverLifetime?.y?.[1]).toBeCloseTo(1, 10);
+      expect(sizeOverLifetime?.z?.[1]).toBeCloseTo(1, 10);
     }
   });
 

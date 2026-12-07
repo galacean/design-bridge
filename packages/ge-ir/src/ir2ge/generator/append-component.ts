@@ -23,7 +23,12 @@ import type {
   EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
 } from '../../preserved-data';
 import { appendParticleComponent } from './append-particle-component';
-import { copyPreservedMaskToComponent, resolveComponentId, restoreComponentRenderData } from './component-preservation';
+import {
+  copyPreservedMaskToComponent,
+  resolveComponentId,
+  restoreComponentRenderData,
+  shouldDisableComponent,
+} from './component-preservation';
 
 function registerTexture(
   collector: ECSCollector,
@@ -125,20 +130,42 @@ function appendSpriteComponent(
     textureDataPath = registerTexture(ctx.collector, textureUrl, ctx.textureCache, layerData?.spriteTexture);
   }
 
+  const useLegacyMultiSplits = splits != null && splits.length > 1;
+  let spriteDataPath: DataPath | undefined;
+
+  if (!useLegacyMultiSplits && (textureDataPath != null || splits?.length === 1)) {
+    const firstSplit = splits?.[0];
+    const hasCustomRect = firstSplit != null && (
+      firstSplit[0] !== 0 || firstSplit[1] !== 0 || firstSplit[2] !== 1 || firstSplit[3] !== 1
+    );
+    const spriteId = createId();
+
+    ctx.collector.miscs.push({
+      id: spriteId,
+      dataType: DataType.Sprite,
+      ...(textureDataPath != null && { texture: textureDataPath }),
+      ...(hasCustomRect && { rect: [firstSplit[0], firstSplit[1], firstSplit[2], firstSplit[3]] }),
+      ...(firstSplit?.[4] === 1 && { rotation: 1 }),
+    });
+    spriteDataPath = toDataPath(spriteId);
+  }
+
   const component: GeneratedComponentData = {
     id: componentId,
     dataType: DataType.SpriteComponent,
     item: toDataPath(itemId),
+    ...(shouldDisableComponent(layer, ctx) && { enabled: false }),
+    ...(spriteDataPath != null && { sprite: spriteDataPath }),
     options: { startColor },
     ...(componentDuration != null && { duration: componentDuration }),
-    ...(splits != null && { splits }),
+    ...(useLegacyMultiSplits && { splits }),
     ...(textureSheetAnimation != null && {
       textureSheetAnimation: normalizeJSONValue(textureSheetAnimation),
     }),
     renderer: {
       renderMode: RenderMode.MESH,
       ...(blending !== undefined && { blending }),
-      ...(textureDataPath != null && { texture: textureDataPath }),
+      ...(useLegacyMultiSplits && textureDataPath != null && { texture: textureDataPath }),
     },
   };
 
@@ -220,6 +247,7 @@ function appendTextComponent(
     id: componentId,
     dataType: DataType.TextComponent,
     item: toDataPath(itemId),
+    ...(shouldDisableComponent(layer, ctx) && { enabled: false }),
     options: {
       text: textInfo.text,
       fontSize: textInfo.fontSize,
@@ -296,6 +324,7 @@ function appendShapeComponent(layer: IRShapeLayer, itemId: string, ctx: LayerGen
     id: componentId,
     dataType: DataType.ShapeComponent,
     item: toDataPath(itemId),
+    ...(shouldDisableComponent(layer, ctx) && { enabled: false }),
     ...buildShapeOptions(shapeData, ctx.ratio, ctx),
     renderer: {
       renderMode: RenderMode.MESH,

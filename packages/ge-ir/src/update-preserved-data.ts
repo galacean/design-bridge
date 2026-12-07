@@ -1,5 +1,5 @@
 import type { IRAnimatedProperty, IRAsset, IRComposition, IRLayer, IRScene } from '@galacean/animation-ir';
-import { ValueType } from '@galacean/effects-specification';
+import { DataType, ValueType } from '@galacean/effects-specification';
 import { visitDataPathReferences } from './common/data-path';
 import {
   invalidateEffectsLayerPreservedData,
@@ -211,6 +211,25 @@ function invalidateChangedLayerData(
   if (layerData?.additionalComponentIds != null && baselineLayer.type !== updatedLayer.type) {
     delete layerData.additionalComponentIds;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'additionalComponentIds' });
+  } else if (layerData?.additionalComponentIds != null && targets.has('mask')) {
+    const sourceComponents = Array.isArray(preservedData.sourceScene?.['components'])
+      ? preservedData.sourceScene['components'].filter(isRecord)
+      : [];
+    const maskComponentIds = new Set(
+      sourceComponents
+        .filter(component => component['dataType'] === DataType.MaskComponent)
+        .map(component => component['id']),
+    );
+    const filtered = layerData.additionalComponentIds.filter(id => !maskComponentIds.has(id));
+
+    if (filtered.length !== layerData.additionalComponentIds.length) {
+      if (filtered.length === 0) {
+        delete layerData.additionalComponentIds;
+      } else {
+        layerData.additionalComponentIds = filtered;
+      }
+      options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'additionalComponentIds' });
+    }
   }
 
   if (layerData?.itemTiming != null && !isValueEqual(baselineLayer.time, updatedLayer.time)) {

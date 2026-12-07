@@ -7,6 +7,7 @@ import { assertIRScene, isIRId } from '@galacean/animation-ir/validator';
 import { DataType, ItemType } from '@galacean/effects-specification';
 import { assembleIRComposition } from './assemble';
 import { extractGEParticleSourceData } from './extract-particle-source-data';
+import { migrateGEScene } from './migration/migrate-scene';
 import { preserveSourceScene } from './preserve-scene';
 import { resolveDataPathId } from '../common/data-path';
 import { createId } from '../common/id';
@@ -24,7 +25,8 @@ import {
  * Convert a parsed GE scene to validated Animation IR and paired GE-owned preserved data.
  * Inspect diagnostics for unsupported or approximated content, and retain the sidecar for later GE export.
  */
-export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROptions): GEToIRResult {
+export function convertGEToIR(rawScene: Record<string, unknown>, options: GEToIROptions): GEToIRResult {
+  const scene = migrateGEScene(rawScene);
   const sourceCompositions = Array.isArray(scene['compositions'])
     ? scene['compositions'].filter(
         (value): value is Record<string, unknown> => value != null && typeof value === 'object' && !Array.isArray(value),
@@ -93,8 +95,8 @@ export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROpt
         const item = ctx.itemById.get(itemId);
         const itemType = item?.['type'];
 
-        return itemType === ItemType.composition || itemType === ItemType.particle ||
-          referencesParticleSystem(item, ctx.componentById);
+        return itemType === ItemType.composition || typeof item?.['refId'] === 'string' ||
+          itemType === ItemType.particle || referencesParticleSystem(item, ctx.componentById);
       },
     );
     const descriptors: RawLayerDescriptor[] = [];

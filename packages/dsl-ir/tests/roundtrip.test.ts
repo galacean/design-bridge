@@ -357,9 +357,7 @@ describe('composed GE and DSL conversion round trip', () => {
       true,
     );
     expect(rootItem?.['type']).toBe('7');
-    expect(((rootItem?.['content'] as Record<string, unknown>)['options'] as Record<string, unknown>)['refId']).toBe(
-      'child-comp',
-    );
+    expect(rootItem?.['refId']).toBe('child-comp');
     expect(readObjectBindingChildTrackTypes(recombined, rootItemId)).toContain('SubCompositionTrack');
   });
 
@@ -439,10 +437,9 @@ describe('composed GE and DSL conversion round trip', () => {
     expect(Object.values(preservedData.ir.layerMapping.layers).some(info =>
       'GEComponentId' in (info.expandedSource ?? {}),
     )).toBe(false);
-    expect(maskComponent?.['mask']).toMatchObject({ isMask: true, alphaMaskEnabled: false });
-    expect(spriteComponent?.['mask']).toMatchObject({
-      isMask: false,
-      references: [{ mask: { id: 'mask-component' }, inverted: false }],
+    expect(maskComponent?.['trackMatte']).toMatchObject({ isTrackMatte: true });
+    expect(spriteComponent?.['trackMatte']).toMatchObject({
+      references: [{ source: { id: 'mask-component' } }],
     });
   });
 
@@ -986,9 +983,14 @@ function findImageUrlForComponent(scene: Record<string, unknown>, componentId: s
   const component = ((scene['components'] as Record<string, unknown>[]) ?? []).find(
     entry => entry['id'] === componentId,
   );
+  const spriteId = (component?.['sprite'] as Record<string, unknown> | undefined)?.['id'];
+  const spriteAsset = spriteId != null
+    ? ((scene['miscs'] as Record<string, unknown>[]) ?? []).find(entry => entry['id'] === spriteId)
+    : undefined;
   const textureId = (
-    (component?.['renderer'] as Record<string, unknown> | undefined)?.['texture'] as Record<string, unknown> | undefined
-  )?.['id'];
+    (spriteAsset?.['texture'] as Record<string, unknown> | undefined)?.['id'] ??
+    ((component?.['renderer'] as Record<string, unknown> | undefined)?.['texture'] as Record<string, unknown> | undefined)?.['id']
+  );
   const texture = ((scene['textures'] as Record<string, unknown>[]) ?? []).find(entry => entry['id'] === textureId);
   const imageId = (texture?.['source'] as Record<string, unknown> | undefined)?.['id'];
 
@@ -1035,7 +1037,8 @@ function findTimelineAsset(
     ref => miscById.get(ref.id)?.['dataType'] === trackType,
   );
   const track = trackRef != null ? miscById.get(trackRef.id) : undefined;
-  const assetId = ((track?.['clips'] as Array<{ asset: { id: string } }> | undefined) ?? [])[0]?.asset.id;
+  const firstClip = ((track?.['clips'] as Array<{ id?: string; asset?: { id: string } }> | undefined) ?? [])[0];
+  const assetId = firstClip?.id ?? firstClip?.asset?.id;
 
   return assetId != null ? miscById.get(assetId) : undefined;
 }

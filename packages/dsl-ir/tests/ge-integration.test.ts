@@ -126,7 +126,7 @@ describe('DSL to GE integration', () => {
 
     expect(JSON.parse(JSON.stringify(GEScene))).toStrictEqual(GEScene);
     expect(GEScene['type']).toBe('ge');
-    expect(GEScene['version']).toBe('3.7');
+    expect(GEScene['version']).toBe('3.10');
     expect(GEScene['compositions'] as unknown[]).toHaveLength(1);
     expect(GEScene['items'] as unknown[]).toHaveLength(0);
   });

@@ -1,9 +1,11 @@
 import type {
   IRColor, IRImageLayer, IRLayer, IRLayerType, IRParticleLayer,
-  IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform, IRVec3,
+  IRRotation, IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform, IRVec3,
 } from '@galacean/animation-ir';
 import { isIRId } from '@galacean/animation-ir/validator';
-import { ItemType, type EndBehavior } from '@galacean/effects-specification';
+import {
+  ItemType, type EndBehavior,
+} from '@galacean/effects-specification';
 import { DEFAULT_CAMERA_Z, get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
 import { createId } from '../../common/id';
@@ -12,7 +14,7 @@ import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { mapEndBehaviorToIR, mapLayerTimingToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import { parseOpacityAnimation, parseTransformAnimation } from './animation';
-import { parseComponent } from './component';
+import { parseComponent, parseItemMaskComponent } from './component';
 import { parseComponentTimeline, parseTimeline } from './timeline';
 import { parseStaticTransform } from './transform';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
@@ -30,7 +32,6 @@ export function parseItemToLayer(
 ): ParsedItemLayer | undefined {
   const name = typeof item['name'] === 'string' ? item['name'] : undefined;
   const GEType = item['type'] as ItemType;
-  const visible = (item['visible'] as boolean) ?? true;
   let rawTransformPreservedData: EffectsLayerPreservedData | undefined;
 
   const timeline = parseTimeline(itemId, ctx);
@@ -40,9 +41,11 @@ export function parseItemToLayer(
   const time = mapLayerTimingToIR(delay, duration, ctx.frameRate, ctx.inPoint);
 
   const componentData = parseComponent(item, ctx);
+  const visible = (item['visible'] as boolean | undefined) !== false && (componentData?.enabled ?? true);
+  const topLevelRefId = typeof item['refId'] === 'string' ? item['refId'] : undefined;
   let type: IRLayerType | undefined;
 
-  if (GEType === ItemType.null) {
+  if (GEType === ItemType.null && topLevelRefId == null) {
     type = 'null';
   } else if (componentData?.type === 'text' || GEType === ItemType.text) {
     type = 'text';
@@ -52,7 +55,7 @@ export function parseItemToLayer(
     type = 'particle';
   } else if (componentData?.type === 'image') {
     type = 'image';
-  } else if (GEType === ItemType.composition) {
+  } else if (GEType === ItemType.composition || topLevelRefId != null) {
     type = 'precomp';
   } else if (componentData?.spriteStartColor != null) {
     type = 'solid';
@@ -67,18 +70,17 @@ export function parseItemToLayer(
     return undefined;
   }
   const precompContent =
-    GEType === ItemType.composition ? (item['content'] as Record<string, unknown> | undefined) : undefined;
-  const precompReferenceId = isRecord(precompContent?.['options']) ? precompContent['options']['refId'] : undefined;
-  const precompCompositionId = typeof precompReferenceId === 'string'
-    ? ctx.compositionIdBySourceId.get(precompReferenceId)
+    type === 'precomp' && isRecord(item['content']) ? item['content'] : undefined;
+  const precompCompositionId = typeof topLevelRefId === 'string'
+    ? ctx.compositionIdBySourceId.get(topLevelRefId)
     : undefined;
 
   if (type === 'precomp' && precompCompositionId == null) {
     return undefined;
   }
 
-  const precompReferencedSize = type === 'precomp' && typeof precompReferenceId === 'string'
-    ? ctx.compositionSizeBySourceId.get(precompReferenceId)
+  const precompReferencedSize = type === 'precomp' && typeof topLevelRefId === 'string'
+    ? ctx.compositionSizeBySourceId.get(topLevelRefId)
     : undefined;
   const layerEndBehavior = type === 'precomp'
     ? undefined
@@ -88,23 +90,20 @@ export function parseItemToLayer(
   const itemAnchor = readItemAnchor(itemTransform);
   const itemEulerHint = readItemEulerHint(itemTransform);
   const itemSize = readItemSize(itemTransform);
-  const sizeRatio = type === 'text' && ctx.textScaleIncludesSize === false ? TEXT_WORLD_UNITS_PER_PIXEL : ctx.ratio;
+  const sizeRatio = type === 'text' ? TEXT_WORLD_UNITS_PER_PIXEL : ctx.ratio;
   const textBounds = type === 'text' ? componentData?.textBounds : undefined;
-  const localBounds: IRLayer['localBounds'] =
-    type === 'text' && ctx.textScaleIncludesSize !== false && textBounds != null
-      ? textBounds
-      : itemSize != null
-      ? {
-          x: 0,
-          y: 0,
-          width: Math.abs(itemSize.x) / sizeRatio,
-          height: Math.abs(itemSize.y) / sizeRatio,
-        }
-      : textBounds ?? (type === 'precomp' && precompReferencedSize != null
-        ? { x: 0, y: 0, width: precompReferencedSize.width, height: precompReferencedSize.height }
-        : type === 'particle'
-        ? { x: 0, y: 0, width: ctx.width, height: ctx.height }
-        : undefined);
+  const localBounds: IRLayer['localBounds'] = itemSize != null
+    ? {
+        x: 0,
+        y: 0,
+        width: Math.abs(itemSize.x) / sizeRatio,
+        height: Math.abs(itemSize.y) / sizeRatio,
+      }
+    : textBounds ?? (type === 'precomp' && precompReferencedSize != null
+      ? { x: 0, y: 0, width: precompReferencedSize.width, height: precompReferencedSize.height }
+      : type === 'particle'
+      ? { x: 0, y: 0, width: ctx.width, height: ctx.height }
+      : undefined);
 
   if (type === 'particle' && itemSize == null) {
     ctx.diagnostics.push({
@@ -145,24 +144,14 @@ export function parseItemToLayer(
     transform = { ...staticChannels };
 
     if (type === 'text') {
-      if (ctx.textScaleIncludesSize !== false) {
-        // GE 3.6 migration derives uniform glyph scale from world width / layout width.
-        const sourceScale = effectiveItemTransform['scale'];
-        const worldWidth = isRecord(sourceScale) && typeof sourceScale['x'] === 'number' ? sourceScale['x'] : 1;
-        const scale = worldWidth / (textBounds?.width ?? 1) / ctx.ratio;
+      const scale = transform.scale?.type === 'static' ? transform.scale.value : [1, 1, 1];
+      const ratio = TEXT_WORLD_UNITS_PER_PIXEL / ctx.ratio;
+      const value: [number, number, number] = [scale[0] * ratio, scale[1] * ratio, scale[2] * ratio];
 
-        transform.scale = { type: 'static', value: [scale, scale, scale] };
+      if (value.every(axis => Math.abs(axis - 1) < 1e-6)) {
+        delete transform.scale;
       } else {
-        const scale = transform.scale?.type === 'static' ? transform.scale.value : [1, 1, 1];
-        const ratio = TEXT_WORLD_UNITS_PER_PIXEL / ctx.ratio;
-
-        const value: [number, number, number] = [scale[0] * ratio, scale[1] * ratio, scale[2] * ratio];
-
-        if (value.every(axis => Math.abs(axis - 1) < 1e-6)) {
-          delete transform.scale;
-        } else {
-          transform.scale = { type: 'static', value };
-        }
+        transform.scale = { type: 'static', value };
       }
     }
   }
@@ -170,13 +159,18 @@ export function parseItemToLayer(
   // Normalize supported channels and preserve raw GE payloads for unsupported encodings.
   if (timeline?.transformAsset != null) {
     const transformAsset = timeline.transformAsset;
+    const animationBaseWorldPosition: readonly [number, number, number] = [
+      precompLocalAnchor[0],
+      precompLocalAnchor[1],
+      0,
+    ];
     const rawPositionOverLifetime = transformAsset['positionOverLifetime'] as Record<string, unknown> | undefined;
     const animationChannels = parseTransformAnimation(
       transformAsset,
       time.inFrame,
       time.outFrame,
       ctx,
-      baseWorldPosition,
+      animationBaseWorldPosition,
     );
 
     if (transform == null) {
@@ -184,7 +178,16 @@ export function parseItemToLayer(
     }
 
     if (animationChannels.rotation != null) {
-      transform.rotation = animationChannels.rotation;
+      const mergedRotation = omitZeroStaticRotationAxes({
+        ...transform.rotation,
+        ...animationChannels.rotation,
+      });
+
+      if (mergedRotation == null) {
+        delete transform.rotation;
+      } else {
+        transform.rotation = mergedRotation;
+      }
     }
     const basePosition: IRVec3 = transform.position?.type === 'static'
       ? transform.position.value
@@ -197,16 +200,31 @@ export function parseItemToLayer(
 
     if (animationChannels.scale != null) {
       const scale = animationChannels.scale;
-      // GE's Transform mixer uses base scale X for its depth channel.
-      const multiply = (value: IRVec3): IRVec3 =>
-        [value[0] * baseScale[0], value[1] * baseScale[1], value[2] * baseScale[0]];
+      const textInverseFactor = type === 'text' ? TEXT_WORLD_UNITS_PER_PIXEL / ctx.ratio : 1;
+      const mapAbsolute = (value: IRVec3): IRVec3 => [
+        value[0] * textInverseFactor,
+        value[1] * textInverseFactor,
+        value[2] * textInverseFactor,
+      ];
 
-      transform.scale = scale.type === 'static'
-        ? { ...scale, value: multiply(scale.value) }
-        : { ...scale, keyframes: scale.keyframes.map(keyframe => ({
-            ...keyframe, value: multiply(keyframe.value),
-            ...(keyframe.endValue != null && { endValue: multiply(keyframe.endValue) }),
-          })) };
+      if (scale.type === 'static') {
+        const mapped = mapAbsolute(scale.value);
+
+        if (mapped.every(axis => Math.abs(axis - 1) < 1e-6)) {
+          delete transform.scale;
+        } else {
+          transform.scale = { type: 'static', value: mapped };
+        }
+      } else {
+        transform.scale = {
+          ...scale,
+          keyframes: scale.keyframes.map(keyframe => ({
+            ...keyframe,
+            value: mapAbsolute(keyframe.value),
+            ...(keyframe.endValue != null && { endValue: mapAbsolute(keyframe.endValue) }),
+          })),
+        };
+      }
     }
 
     const preservedTransformData: EffectsLayerPreservedData = {};
@@ -468,6 +486,22 @@ export function parseItemToLayer(
   if (componentData?.blendMode != null) {
     layer.blendMode = componentData.blendMode;
   }
+  const maskOrigin: [number, number] = type === 'shape'
+    ? [0, 0]
+    : localBounds != null
+      ? [localBounds.x + localBounds.width / 2, localBounds.y + localBounds.height / 2]
+      : [0, 0];
+  const maskRatio = type === 'precomp'
+    ? precompReferencedRatio
+    : type === 'text'
+      ? TEXT_WORLD_UNITS_PER_PIXEL
+      : ctx.ratio;
+  const parsedMaskComponent = parseItemMaskComponent(item, itemId, maskOrigin, maskRatio, ctx);
+
+  if (parsedMaskComponent.masks != null) {
+    layer.masks = parsedMaskComponent.masks;
+  }
+  const normalizedMaskIdSet = new Set(parsedMaskComponent.normalizedComponentIds);
   const GEComponentId = componentData?.GEComponentId;
   const rawMask = componentData?.rawMask;
   const sourceComponent = GEComponentId == null ? undefined : ctx.componentById.get(GEComponentId);
@@ -483,13 +517,13 @@ export function parseItemToLayer(
   const additionalComponentIds = Array.isArray(item['components']) ? item['components'].flatMap(reference => {
     const id = resolveDataPathId(reference);
 
-    return id != null && id !== GEComponentId && ctx.componentById.has(id) ? [id] : [];
+    return id != null && id !== GEComponentId && !normalizedMaskIdSet.has(id) && ctx.componentById.has(id) ? [id] : [];
   }) : [];
   const componentTimeline = GEComponentId == null ? undefined : parseComponentTimeline(GEComponentId, ctx);
 
   if (type === 'precomp' && precompCompositionId != null) {
-    const referencedStartFrame = typeof precompReferenceId === 'string'
-      ? (ctx.compositionStartFrameBySourceId.get(precompReferenceId) ?? 0)
+    const referencedStartFrame = typeof topLevelRefId === 'string'
+      ? (ctx.compositionStartFrameBySourceId.get(topLevelRefId) ?? 0)
       : 0;
     const subCompositionOffsetSeconds =
       timeline?.subCompositionStart != null && delay > timeline.subCompositionStart + 1e-6
@@ -625,6 +659,26 @@ function deriveAnchorFromScale(
     anchorOffsetX: -(localAnchorX - width / 2),
     anchorOffsetY: -(localAnchorY - height / 2),
   };
+}
+
+function omitZeroStaticRotationAxes(rotation: IRRotation): IRRotation | undefined {
+  const x = omitZeroStaticRotation(rotation.x);
+  const y = omitZeroStaticRotation(rotation.y);
+  const z = omitZeroStaticRotation(rotation.z);
+
+  if (x == null && y == null && z == null) {
+    return undefined;
+  }
+
+  return {
+    ...(x != null && { x }),
+    ...(y != null && { y }),
+    ...(z != null && { z }),
+  };
+}
+
+function omitZeroStaticRotation(channel: IRRotation['z']): IRRotation['z'] {
+  return channel?.type === 'static' && Math.abs(channel.value) <= 1e-6 ? undefined : channel;
 }
 
 function subtractStaticPositionOffset(

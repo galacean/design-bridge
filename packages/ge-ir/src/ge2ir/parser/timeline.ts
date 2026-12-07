@@ -1,8 +1,8 @@
-import { DataType, type DataPath, EndBehavior, type TimelineClipData } from '@galacean/effects-specification';
-import { resolveDataPath, resolveDataPathId, visitDataPathReferences } from '../../common/data-path';
+import { DataType, type DataPath, EndBehavior } from '@galacean/effects-specification';
+import { resolveDataPathId, visitDataPathReferences } from '../../common/data-path';
 import type { GESceneContext } from '../types';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
-import { normalizeJSONValue } from '../../common/json-normalization';
+import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 
 interface ParsedTimelineData {
   delay?: number;
@@ -11,6 +11,13 @@ interface ParsedTimelineData {
   subCompositionStart?: number;
   transformAsset?: Record<string, unknown>;
   spriteColorAsset?: Record<string, unknown>;
+}
+
+interface ResolvedTimelineClip {
+  start?: number;
+  duration?: number;
+  endBehavior?: EndBehavior;
+  asset?: Record<string, unknown>;
 }
 
 export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimelineData | undefined {
@@ -53,36 +60,59 @@ export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimeli
     }
 
     const dataType = childTrack['dataType'];
-    const clips = childTrack['clips'] as TimelineClipData[] | undefined;
+    const clips = childTrack['clips'];
 
-    if (clips == null || clips.length === 0) {
+    if (!Array.isArray(clips) || clips.length === 0) {
       continue;
     }
 
-    const clip = clips[0];
+    const resolvedClip = resolveTimelineClip(clips[0], ctx);
+
+    if (resolvedClip == null) {
+      continue;
+    }
 
     if (dataType === DataType.ActivationTrack) {
-      delay = clip.start ?? 0;
-      duration = clip.duration ?? 0;
-      activationEndBehavior = clip.endBehavior ?? EndBehavior.destroy;
+      delay = resolvedClip.start ?? 0;
+      duration = resolvedClip.duration ?? 0;
+      activationEndBehavior = resolvedClip.endBehavior ?? EndBehavior.destroy;
     } else if (dataType === DataType.SubCompositionTrack) {
-      subCompositionStart = clip.start ?? 0;
+      subCompositionStart = resolvedClip.start ?? 0;
     } else if (dataType === DataType.TransformTrack) {
-      const assetReference = clip.asset;
-
-      if (assetReference != null) {
-        transformAsset = resolveDataPath(ctx.miscById, assetReference);
+      if (resolvedClip.asset != null) {
+        transformAsset = resolvedClip.asset;
       }
     } else if (dataType === DataType.SpriteColorTrack) {
-      const assetReference = clip.asset;
-
-      if (assetReference != null) {
-        spriteColorAsset = resolveDataPath(ctx.miscById, assetReference);
+      if (resolvedClip.asset != null) {
+        spriteColorAsset = resolvedClip.asset;
       }
     }
   }
 
   return { delay, duration, activationEndBehavior, subCompositionStart, transformAsset, spriteColorAsset };
+}
+
+function resolveTimelineClip(clip: unknown, ctx: GESceneContext): ResolvedTimelineClip | undefined {
+  if (!isRecord(clip)) {
+    return undefined;
+  }
+  const clipRefId = resolveDataPathId(clip);
+  const asset = clipRefId == null ? undefined : ctx.miscById.get(clipRefId);
+
+  if (asset == null) {
+    return undefined;
+  }
+
+  return {
+    start: typeof asset['start'] === 'number' ? asset['start'] : undefined,
+    duration: typeof asset['duration'] === 'number' ? asset['duration'] : undefined,
+    endBehavior: asset['endBehavior'] as EndBehavior | undefined,
+    asset,
+  };
+}
+
+function isSupportedTimelineDataType(value: unknown): boolean {
+  return typeof value === 'string' && (Object.values(DataType) as string[]).includes(value);
 }
 
 export function parseComponentTimeline(
@@ -108,7 +138,7 @@ export function parseComponentTimeline(
   };
 
   collect(rootId);
-  const unsupported = objects.find(object => !Object.values(DataType).some(type => type === object['dataType']));
+  const unsupported = objects.find(object => !isSupportedTimelineDataType(object['dataType']));
 
   if (unsupported != null) {
     ctx.diagnostics.push({

@@ -9,6 +9,7 @@ interface CompositionGenerationRequest {
   id: string;
   ir: IRComposition;
   inheritedOpacity?: IRAnimatedProperty<number>;
+  inheritedHidden?: boolean;
   precompOutputIdByLayerId: Map<string, string>;
 }
 
@@ -43,6 +44,9 @@ export function buildCompositionGenerationPlan(
       if (referenced == null) {
         continue;
       }
+      const rawSourceStartFrame = layer.time.sourceStartFrame ?? referenced.inPoint;
+      const effectiveSourceStartFrame = Math.max(rawSourceStartFrame, referenced.inPoint);
+      const hasShiftedInPoint = Math.abs(effectiveSourceStartFrame - referenced.inPoint) > 1e-6;
       const instanceOpacity = multiplyOpacityProperties(
         request.inheritedOpacity,
         layer.transform?.opacity,
@@ -50,20 +54,26 @@ export function buildCompositionGenerationPlan(
         layer.time.outFrame,
       );
       const referencedOpacity = mapOpacityToReferencedComposition(instanceOpacity, layer, request.ir, referenced);
-      const requiresVariant = (layer.masks?.length ?? 0) > 0 ||
-        layer.content.clipToBounds ||
-        !isDefaultOpacity(referencedOpacity);
-
+      const inheritedHidden = request.inheritedHidden === true || !layer.visible;
+      const requiresVariant = hasShiftedInPoint || inheritedHidden || !isDefaultOpacity(referencedOpacity);
       const outputId = requiresVariant ? createId() : referenced.id;
 
       if (requiresVariant) {
         request.precompOutputIdByLayerId.set(layer.id, outputId);
       }
       if (!requestById.has(outputId)) {
+        const variantIr = hasShiftedInPoint
+          ? {
+              ...referenced,
+              inPoint: effectiveSourceStartFrame,
+              outPoint: effectiveSourceStartFrame + (referenced.outPoint - referenced.inPoint),
+            }
+          : referenced;
         const variant: CompositionGenerationRequest = {
           id: outputId,
-          ir: referenced,
+          ir: variantIr,
           inheritedOpacity: referencedOpacity,
+          ...(inheritedHidden && { inheritedHidden: true }),
           precompOutputIdByLayerId: new Map(),
         };
 

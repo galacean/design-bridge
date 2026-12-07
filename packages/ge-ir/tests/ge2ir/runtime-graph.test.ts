@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DataType } from '@galacean/effects-specification';
+import { DataType, ValueType } from '@galacean/effects-specification';
 import { convertGEToIR, convertIRToGE, updateGEToIRPreservedData } from '../../src';
 
 function createScene() {
@@ -200,9 +200,12 @@ describe('GE runtime graph preservation', () => {
     expect(actual.z).toBe(position.z);
   });
 
-  it('retains additive linear motion without a position path and invalidates it after a position edit', () => {
+  it('migrates legacy additive linear motion to a 3.10 path and invalidates it after a position edit', () => {
     const source = createScene();
     const positionOverLifetime = { linearX: [0, 1.5], linearY: [0, -2], asMovement: true };
+    const migratedPositionOverLifetime = {
+      path: [ValueType.CONSTANT_VEC3, [1.5, -2, 0]],
+    };
 
     source.miscs[3].children!.push({ id: 'transform-track' });
     source.miscs.push({ id: 'transform-track', dataType: 'TransformTrack', children: [],
@@ -213,7 +216,7 @@ describe('GE runtime graph preservation', () => {
     const output = convertIRToGE(imported.scene, { preservedData: imported.preservedData }).scene;
 
     expect(output.miscs).toContainEqual(expect.objectContaining({
-      dataType: 'TransformPlayableAsset', positionOverLifetime,
+      dataType: 'TransformPlayableAsset', positionOverLifetime: migratedPositionOverLifetime,
     }));
 
     const edited = structuredClone(imported.scene);
@@ -222,7 +225,9 @@ describe('GE runtime graph preservation', () => {
     const preservedData = updateGEToIRPreservedData(imported.scene, edited, imported.preservedData);
     const updated = convertIRToGE(edited, { preservedData }).scene;
 
-    expect(updated.miscs).not.toContainEqual(expect.objectContaining({ positionOverLifetime }));
+    expect(updated.miscs).not.toContainEqual(expect.objectContaining({
+      positionOverLifetime: migratedPositionOverLifetime,
+    }));
   });
 
   it('does not attach FFD after changing the editable layer type', () => {
@@ -331,12 +336,73 @@ describe('GE runtime graph preservation', () => {
     const source = createScene();
 
     source.components[1].dataType = dataType;
-    Object.assign(source.components[1], { video: { id: 'video' } });
+    Object.assign(source.components[1], {
+      video: { id: 'video' },
+      ...(dataType === 'SkyboxComponent' && { environmentTexture: { id: 'texture' } }),
+    });
     Object.assign(source, { videos: [{ id: 'video', url: 'https://example.com/video.mp4' }] });
     const imported = convertGEToIR(source, { frameRate: 30 });
     const output = convertIRToGE(imported.scene, { preservedData: imported.preservedData }).scene;
 
     expect(output.components).toContainEqual(source.components[1]);
     expect(output).toHaveProperty('videos', [{ id: 'video', url: 'https://example.com/video.mp4' }]);
+  });
+
+  it('removes legacy pre-3.9 SkyboxComponent without environmentTexture during 3.10 migration', () => {
+    const source = createScene();
+
+    source.components[1].dataType = 'SkyboxComponent';
+    const imported = convertGEToIR(source, { frameRate: 30 });
+    const output = convertIRToGE(imported.scene, { preservedData: imported.preservedData }).scene;
+
+    expect(output.components.some(component => component.dataType === DataType.SkyboxComponent)).toBe(false);
+  });
+
+  it('disables restored GE-only components inside a hidden precomp without affecting visible instances', () => {
+    const source = createScene();
+    const wrapper = (id: string) => ({
+      id, type: '7', duration: 2, refId: 'scene', components: [],
+      transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+    }) as unknown as typeof source.items[number];
+
+    source.version = '3.10';
+    source.compositionId = 'root';
+    source.compositions = [
+      {
+        id: 'root', duration: 2, previewSize: [640, 480],
+        components: [{ id: 'root-runtime' }], children: [{ id: 'hidden-precomp' }, { id: 'visible-precomp' }],
+      },
+      {
+        id: 'scene', duration: 2, previewSize: [640, 480],
+        components: [{ id: 'runtime' }], children: [{ id: 'effect' }, { id: 'sprite' }],
+      },
+    ] as unknown as typeof source.compositions;
+    source.items.push(wrapper('hidden-precomp'), wrapper('visible-precomp'));
+    source.components.push({
+      id: 'root-runtime', dataType: 'CompositionComponent', item: { id: 'root' }, sceneBindings: [],
+    });
+
+    const imported = convertGEToIR(source, { frameRate: 30 });
+    const edited = structuredClone(imported.scene);
+
+    edited.compositions.find(comp => comp.id === edited.entryCompositionId)!
+      .layers.find(layer => layer.id === 'hidden-precomp')!.visible = false;
+    const preservedData = updateGEToIRPreservedData(imported.scene, edited, imported.preservedData);
+    const output = convertIRToGE(edited, { preservedData }).scene;
+
+    const childItemIds = (wrapperId: string): Set<string> => {
+      const refId = output.items.find(item => item.id === wrapperId)!.refId;
+
+      return new Set((output.compositions.find(comp => comp.id === refId)?.children ?? []).map(ref => ref.id));
+    };
+    const hiddenItemIds = childItemIds('hidden-precomp');
+    const visibleItemIds = childItemIds('visible-precomp');
+
+    const findComp = (dataType: DataType, itemIds: Set<string>) =>
+      output.components.find(c => c.dataType === dataType && itemIds.has(c.item.id));
+
+    expect(findComp(DataType.SpriteComponent, hiddenItemIds)?.enabled).toBe(false);
+    expect(findComp(DataType.EffectComponent, hiddenItemIds)?.enabled).toBe(false);
+    expect(findComp(DataType.EffectComponent, visibleItemIds)?.enabled).not.toBe(false);
   });
 });

@@ -8,7 +8,6 @@ import type {
   JSONScene,
   RGBAColorValue,
   TimelineAssetData,
-  VFXItemData,
 } from '@galacean/effects-specification';
 import { DataType, EndBehavior, JSONSceneVersion } from '@galacean/effects-specification';
 import { DEFAULT_CAMERA_FOV, DEFAULT_CAMERA_Z, DEFAULT_CLIP_MODE } from '../common/coordinate-mapping';
@@ -23,7 +22,7 @@ import type { GEToIRPreservedData } from '../preserved-data';
 import type { ECSCollector, GeneratedComponentData, GeneratedCompositionData, GeneratedMiscData } from './types';
 
 const DEFAULT_PLAYER_VERSION = {
-  web: '2.11.0-alpha.1',
+  web: '2.11.0',
   native: '0.0.1.202311221223',
 };
 
@@ -38,11 +37,14 @@ export function assembleGEScene(
   duration?: number,
   preservedData?: GEToIRPreservedData,
 ): JSONScene {
+  const sourceCompositionById = new Map(irScene.compositions.map(comp => [comp.id, comp] as const));
   const compositions: Array<CompositionData & Record<string, unknown>> = [];
 
   for (const { id, ir, itemBindings, items } of generatedCompositions) {
     const itemById = new Map(items.map(item => [item.id, item]));
     const children: DataPath[] = [];
+    const sourceInPoint = sourceCompositionById.get(ir.id)?.inPoint ?? ir.inPoint;
+    const inPointShiftSeconds = (ir.inPoint - sourceInPoint) / ir.frameRate;
 
     for (const binding of itemBindings) {
       const item = itemById.get(binding.itemId);
@@ -51,7 +53,7 @@ export function assembleGEScene(
 
       if (item != null && timing != null) {
         item.duration = timing.duration;
-        item.delay = timing.delay;
+        item.delay = roundNumber(timing.delay - inPointShiftSeconds, 4);
       }
     }
 
@@ -89,8 +91,7 @@ export function assembleGEScene(
     sceneBindings.push(...restoreComponentTimelines(
       collector, ir, itemBindings, preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
     ));
-    // Specification 2.8.1 still declares the item list removed by the 3.7 runtime migration.
-    const compositionComponent: Omit<CompositionComponentData, 'items'> & GeneratedComponentData = {
+    const compositionComponent: CompositionComponentData & GeneratedComponentData = {
       id: compositionComponentId,
       dataType: DataType.CompositionComponent,
       item: toDataPath(id),
@@ -127,7 +128,7 @@ export function assembleGEScene(
   }
 
   const generatedScene: JSONScene = {
-    version: JSONSceneVersion['3_7'],
+    version: JSONSceneVersion.LATEST,
     playerVersion: DEFAULT_PLAYER_VERSION,
     images: collector.images,
     fonts: collector.fonts,
@@ -138,9 +139,7 @@ export function assembleGEScene(
     components: collector.components,
     geometries: [],
     materials: [],
-    // The specification still requires deprecated VFXItemData.content;
-    // generated component-backed items intentionally omit it.
-    items: collector.items as VFXItemData[],
+    items: collector.items,
     shaders: [],
     bins: [],
     textures: collector.textures,

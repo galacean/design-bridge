@@ -1,3 +1,4 @@
+import { DataType } from '@galacean/effects-specification';
 import { resolveDataPathId, visitDataPathReferences } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
@@ -31,13 +32,19 @@ export function restoreRuntimeGraph(
   const generatedCompositions = records(generated['compositions']);
   const sharedResourceIds = new Map<string, string>();
 
-  for (const { id, ir, itemBindings } of compositions) {
+  for (const { id, ir, itemBindings, inheritedHidden } of compositions) {
     const binding = preservedData.compositionBindings[ir.id];
     const composition = generatedCompositions.find(object => object['id'] === id);
 
     if (binding == null || composition == null) {
       continue;
     }
+    const hiddenLayerIds = new Set(ir.layers.filter(layer => !layer.visible).map(layer => layer.id));
+    const hiddenItemIds = new Set(
+      itemBindings
+        .filter(itemBinding => itemBinding.layerId != null && hiddenLayerIds.has(itemBinding.layerId))
+        .map(itemBinding => itemBinding.itemId),
+    );
     const runtimeItems = new Set(binding.runtimeItemIds ?? []);
     const roots = new Set([...Array.from(runtimeItems), ...(binding.runtimeComponentIds ?? [])]);
     const ids = new Map<string, string>([[binding.sourceCompositionId, id]]);
@@ -159,10 +166,15 @@ export function restoreRuntimeGraph(
         collect(track);
       }
     }
-    for (const { object } of copied.values()) {
-      remapReferences(object, ids);
-    }
     for (const { collection, object } of copied.values()) {
+      remapReferences(object, ids);
+      if (collection === 'components' && object['dataType'] !== DataType.MaskComponent) {
+        const ownerId = resolveDataPathId(object['item']);
+
+        if (ownerId != null && ownerId !== id && (inheritedHidden === true || hiddenItemIds.has(ownerId))) {
+          applyHiddenStateToComponent(object);
+        }
+      }
       const values: unknown[] = Array.isArray(generated[collection]) ? generated[collection] : [];
 
       values.push(object);
@@ -182,7 +194,7 @@ export function restoreRuntimeGraph(
     const localItems = allItems.filter(object => localItemIds.has(String(object['id'])));
 
     for (const item of localItems) {
-      const sourceId = [...ids].find(([, target]) => target === item['id'])?.[0];
+      const sourceId = Array.from(ids).find(([, target]) => target === item['id'])?.[0];
       const original = sourceId == null ? undefined : sourceById.get(sourceId)?.object;
       const data = Object.values(binding.layerDataById).find(value => value.sourceItemIds?.includes(sourceId ?? '') === true);
       const originalParent = data?.runtimeParentId ?? original?.['parentId'] ?? records(source['items']).find(parent =>
@@ -305,6 +317,19 @@ export function restoreRuntimeGraph(
   if (source['renderSettings'] != null) {
     generated['renderSettings'] = normalizeJSONValue(source['renderSettings']);
   }
+}
+
+function applyHiddenStateToComponent(component: Record<string, unknown>): void {
+  const trackMatte = component['trackMatte'];
+
+  if (isRecord(trackMatte) && trackMatte['isTrackMatte'] === true) {
+    delete trackMatte['sourceVisible'];
+    delete component['enabled'];
+
+    return;
+  }
+
+  component['enabled'] = false;
 }
 
 function remapReferences(value: unknown, ids: ReadonlyMap<string, string>): unknown {

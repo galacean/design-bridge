@@ -487,8 +487,17 @@ describe('ge2ir round-trip', () => {
 
     const generatedGE = convertIRSceneToGE(createTestIRScene(ir)).scene as unknown as Record<string, unknown>;
     const spriteComponent = findFirstSpriteComponent(generatedGE);
+    const spriteRef = spriteComponent?.['sprite'] as { id?: string } | undefined;
+    const spriteAsset = (generatedGE['miscs'] as Array<Record<string, unknown>>).find(
+      misc => misc['id'] === spriteRef?.id,
+    );
 
-    expect(spriteComponent?.['splits']).toEqual([[0.25, 0.625, 0.25, 0.5, 1]]);
+    expect(spriteComponent?.['splits']).toBeUndefined();
+    expect(spriteAsset).toMatchObject({
+      dataType: DataType.Sprite,
+      rect: [0.25, 0.625, 0.25, 0.5],
+      rotation: 1,
+    });
     expect(spriteComponent?.['textureSheetAnimation']).toEqual({
       row: 2,
       col: 4,
@@ -2019,9 +2028,8 @@ describe('ge2ir convertGEToIR', () => {
       position: { x: 0, y: 0, z: 0 },
       anchor: { x: 0, y: 0 },
     });
-    expect(((rootItem?.['content'] as Record<string, unknown>)['options'] as Record<string, unknown>)['refId']).toBe(
-      'child-comp',
-    );
+    expect(rootItem?.['refId']).toBe('child-comp');
+    expect(rootItem?.['content']).toEqual({ positionOverLifetime: {} });
     expect(readObjectBindingChildTrackTypes(GEScene, rootItemId)).toContain('SubCompositionTrack');
   });
 
@@ -2049,7 +2057,6 @@ describe('ge2ir convertGEToIR', () => {
   it.each([
     {
       name: 'rectangle',
-      expectedPrimitive: IRShapePrimitiveType.Rectangle,
       path: {
         points: [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 80 }, { x: 10, y: 80 }],
         inTangents: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })),
@@ -2059,7 +2066,6 @@ describe('ge2ir convertGEToIR', () => {
     },
     {
       name: 'custom',
-      expectedPrimitive: IRShapePrimitiveType.Custom,
       path: {
         points: [{ x: 10, y: 10 }, { x: 90, y: 20 }, { x: 40, y: 100 }],
         inTangents: [{ x: 0, y: 0 }, { x: -5, y: 2 }, { x: 3, y: -4 }],
@@ -2069,11 +2075,10 @@ describe('ge2ir convertGEToIR', () => {
     },
   ] satisfies Array<{
     name: string;
-    expectedPrimitive: IRShapePrimitiveType;
     path: IRMask['path'];
-  }>) (
-    'normalizes one static GE $name mask source into a core Layer matte',
-    ({ expectedPrimitive, path }) => {
+  }>)(
+    'round-trips an authored $name Layer path mask through GE 3.10 MaskComponent',
+    ({ path }) => {
       const sourceIR = createIR([createMinimalLayer({
         orderIndex: 0,
         name: 'masked-image',
@@ -2086,52 +2091,38 @@ describe('ge2ir convertGEToIR', () => {
       const imported = convertGEToIRScene(sourceGE as unknown as Record<string, unknown>, { frameRate: 30 });
       const result = getIRSceneEntryComposition(imported.scene);
       const targetLayer = result.layers.find(layer => layer.name === 'masked-image');
-      const sourceLayer = result.layers.find(layer => layer.id === targetLayer?.matte?.sourceLayerId);
-      const sourceShape = sourceLayer?.type === 'shape' ? sourceLayer.content.shapes[0] : undefined;
+      const roundTrippedMask = targetLayer?.masks?.[0];
 
-      expect(result.layers).toHaveLength(2);
-      expect(targetLayer?.matte).toEqual({
-        sourceLayerId: sourceLayer?.id,
-        mode: IRMatteMode.Geometry,
-        inverted: true,
+      expect(result.layers).toHaveLength(1);
+      expect(targetLayer?.masks).toHaveLength(1);
+      expect(roundTrippedMask?.mode).toBe(IRMaskMode.Intersect);
+      expect(roundTrippedMask?.inverted).toBe(true);
+      expect(roundTrippedMask?.path.closed).toBe(path.closed);
+      expect(roundTrippedMask?.path.points).toHaveLength(path.points.length);
+      path.points.forEach((point, index) => {
+        expect(roundTrippedMask?.path.points[index]?.x).toBeCloseTo(point.x, 2);
+        expect(roundTrippedMask?.path.points[index]?.y).toBeCloseTo(point.y, 2);
+        expect(roundTrippedMask?.path.inTangents[index]?.x).toBeCloseTo(path.inTangents[index].x, 2);
+        expect(roundTrippedMask?.path.inTangents[index]?.y).toBeCloseTo(path.inTangents[index].y, 2);
+        expect(roundTrippedMask?.path.outTangents[index]?.x).toBeCloseTo(path.outTangents[index].x, 2);
+        expect(roundTrippedMask?.path.outTangents[index]?.y).toBeCloseTo(path.outTangents[index].y, 2);
       });
-      expect(sourceShape?.primitiveType).toBe(expectedPrimitive);
-      if (sourceShape?.primitiveType === IRShapePrimitiveType.Custom) {
-        expect(sourceShape.customPaths.type).toBe('static');
-        if (sourceShape.customPaths.type !== 'static') {
-          throw new Error('Expected static mask geometry');
-        }
-        expect(sourceShape.customPaths.value[0].points).toHaveLength(path.points.length);
-      }
       const targetLayerData = targetLayer == null
         ? undefined
         : imported.preservedData.compositionBindings[result.id]?.layerDataById[targetLayer.id];
-      const sourceLayerData = sourceLayer == null
-        ? undefined
-        : imported.preservedData.compositionBindings[result.id]?.layerDataById[sourceLayer.id];
 
       expect(targetLayerData?.mask).toBeUndefined();
-      expect(sourceLayerData?.mask).toBeUndefined();
       expect(imported.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'GE_MASK_UNSUPPORTED' }));
 
       const regenerated = convertIRSceneToGE(imported.scene).scene;
-      const targetComponent = (regenerated.components as unknown as Record<string, unknown>[]).find(component => {
-        const mask = component['mask'];
+      const maskComponent = regenerated.components.find(
+        component => component.dataType === DataType.MaskComponent,
+      ) as unknown as { masks?: Array<{ operation?: number; inverted?: boolean }> } | undefined;
 
-        return typeof mask === 'object' && mask != null && (mask as Record<string, unknown>)['isMask'] === false;
-      });
-      const regeneratedMask = targetComponent?.['mask'] as Record<string, unknown> | undefined;
-      const regeneratedReferences = regeneratedMask?.['references'] as Array<{
-        mask?: { id?: string };
-        inverted?: boolean;
-      }> | undefined;
-      const sourceComponentId = regeneratedReferences?.[0]?.mask?.id;
-      const sourceComponent = (regenerated.components as unknown as Record<string, unknown>[]).find(
-        component => component['id'] === sourceComponentId,
-      );
-
-      expect(regeneratedReferences?.[0]?.inverted).toBe(true);
-      expect((sourceComponent?.['mask'] as Record<string, unknown> | undefined)?.['isMask']).toBe(true);
+      expect(maskComponent?.masks).toEqual([expect.objectContaining({
+        operation: 2,
+        inverted: true,
+      })]);
     },
   );
 
@@ -2216,13 +2207,13 @@ describe('ge2ir convertGEToIR', () => {
       component.dataType === DataType.SpriteComponent,
     );
 
-    expect((sourceComponent as unknown as Record<string, unknown> | undefined)?.['mask']).toEqual({
-      isMask: true,
-      alphaMaskEnabled,
+    expect((sourceComponent as unknown as Record<string, unknown> | undefined)?.['trackMatte']).toEqual({
+      isTrackMatte: true,
+      sourceVisible: true,
+      ...(alphaMaskEnabled && { alphaMaskEnabled: true }),
     });
-    expect((targetComponent as unknown as Record<string, unknown> | undefined)?.['mask']).toEqual({
-      isMask: false,
-      references: [{ mask: { id: sourceComponent?.id }, inverted: true }],
+    expect((targetComponent as unknown as Record<string, unknown> | undefined)?.['trackMatte']).toEqual({
+      references: [{ source: { id: sourceComponent?.id }, inverted: true }],
     });
 
     const imported = convertGEToIRScene(sourceGE as unknown as Record<string, unknown>, { frameRate: 30 });
@@ -2272,10 +2263,14 @@ describe('ge2ir convertGEToIR', () => {
       sourceGE.items.find(item => item.id === component.item.id)?.name === target.name,
     );
 
-    expect(sourceItem?.visible).toBe(false);
-    expect((targetComponent as unknown as Record<string, unknown> | undefined)?.['mask']).toEqual({
-      isMask: false,
-      references: [{ mask: { id: sourceComponentId }, inverted: true }],
+    const sourceComponent = sourceGE.components.find(component => component.id === sourceComponentId);
+
+    expect(sourceComponent?.enabled).toBeUndefined();
+    expect((sourceComponent as unknown as Record<string, unknown> | undefined)?.['trackMatte']).toEqual({
+      isTrackMatte: true,
+    });
+    expect((targetComponent as unknown as Record<string, unknown> | undefined)?.['trackMatte']).toEqual({
+      references: [{ source: { id: sourceComponentId }, inverted: true }],
     });
 
     const imported = convertGEToIRScene(sourceGE as unknown as Record<string, unknown>, { frameRate: 30 });
@@ -2303,10 +2298,10 @@ describe('ge2ir convertGEToIR', () => {
       candidate => candidate['dataType'] === 'SpriteComponent',
     );
 
-    component!['mask'] = {
+    component!['trackMatte'] = {
       references: [
-        { mask: { id: 'mask-a' }, inverted: false },
-        { mask: { id: 'mask-b' }, inverted: true },
+        { source: { id: 'mask-a' }, inverted: false },
+        { source: { id: 'mask-b' }, inverted: true },
       ],
     };
     const result = convertGEToIRScene(scene as unknown as Record<string, unknown>, { frameRate: 30 });
@@ -2317,8 +2312,8 @@ describe('ge2ir convertGEToIR', () => {
       result.preservedData.compositionBindings[result.scene.entryCompositionId]?.layerDataById[layer.id]?.mask,
     ).toEqual({
       references: [
-        { mask: { id: 'mask-a' }, inverted: false },
-        { mask: { id: 'mask-b' }, inverted: true },
+        { source: { id: 'mask-a' }, inverted: false },
+        { source: { id: 'mask-b' }, inverted: true },
       ],
     });
     expect(result.diagnostics).toContainEqual(expect.objectContaining({
@@ -2326,7 +2321,7 @@ describe('ge2ir convertGEToIR', () => {
     }));
   });
 
-  it('migrates unresolved legacy mask references and reports the missing source', () => {
+  it('reports an unsupported diagnostic for unresolved trackMatte references', () => {
     const scene = convertIRToGE(createIR([createMinimalLayer({
       orderIndex: 0,
       name: 'masked-image',
@@ -2338,15 +2333,14 @@ describe('ge2ir convertGEToIR', () => {
       candidate => candidate['dataType'] === 'SpriteComponent',
     );
 
-    component!['mask'] = { reference: { id: 'missing-mask-source' }, inverted: true };
+    component!['trackMatte'] = { references: [{ source: { id: 'missing-mask-source' }, inverted: true }] };
     const result = convertGEToIRScene(scene as unknown as Record<string, unknown>, { frameRate: 30 });
     const layer = getIRSceneEntryComposition(result.scene).layers[0];
     const layerData = result.preservedData.compositionBindings[result.scene.entryCompositionId]?.layerDataById[layer.id];
 
     expect(layer.masks).toBeUndefined();
     expect(layerData?.mask).toEqual({
-      isMask: false, alphaMaskEnabled: false,
-      references: [{ mask: { id: 'missing-mask-source' }, inverted: true }],
+      references: [{ source: { id: 'missing-mask-source' }, inverted: true }],
     });
     expect(result.diagnostics).toContainEqual(expect.objectContaining({
       code: 'GE_MASK_UNSUPPORTED', sourceId: layer.id, action: 'unsupported',
@@ -2476,11 +2470,9 @@ describe('ge2ir convertGEToIR', () => {
     idCounter = 0;
     const sourceGE = convertIRToGE(ir) as unknown as Record<string, unknown>;
     const components1 = sourceGE['components'] as Array<Record<string, unknown>>;
-    const imageComponent1 = components1.find(component => {
-      const renderer = component['renderer'] as Record<string, unknown> | undefined;
-
-      return component['dataType'] === 'SpriteComponent' && renderer?.['texture'] != null;
-    });
+    const imageComponent1 = components1.find(
+      component => component['dataType'] === 'SpriteComponent' && component['sprite'] != null,
+    );
 
     expect(imageComponent1).toBeDefined();
     imageComponent1!['options'] = {
@@ -2497,11 +2489,9 @@ describe('ge2ir convertGEToIR', () => {
 
     idCounter = 0;
     const roundTripGE = convertIRToGE(irPrime) as unknown as Record<string, unknown>;
-    const imageComponent2 = (roundTripGE['components'] as Array<Record<string, unknown>>).find(component => {
-      const renderer = component['renderer'] as Record<string, unknown> | undefined;
-
-      return component['dataType'] === 'SpriteComponent' && renderer?.['texture'] != null;
-    });
+    const imageComponent2 = (roundTripGE['components'] as Array<Record<string, unknown>>).find(
+      component => component['dataType'] === 'SpriteComponent' && component['sprite'] != null,
+    );
     const options2 = imageComponent2?.['options'] as Record<string, unknown> | undefined;
 
     expect(options2?.['startColor']).toEqual([0.5, 0.25, 0.75, 0.8]);
@@ -3111,6 +3101,84 @@ describe('ge2ir convertGEToIR', () => {
     expect(child).toBeDefined();
     expect(child!.parentId).toBe(parent!.id);
   });
+
+  it('normalizes synthetic Precomp clipToBounds rectangles and delayed sourceStartFrame child timing', () => {
+    const unmaskedPrecomp = createMinimalLayer({
+      orderIndex: 0,
+      name: 'clipped-precomp',
+      type: 'precomp',
+      time: { inFrame: 36, outFrame: 96, sourceStartFrame: 36 },
+      localBounds: { x: 0, y: 0, width: 240, height: 120 },
+    });
+    const maskedPrecomp = createMinimalLayer({
+      orderIndex: 1,
+      name: 'protruding-masked-precomp',
+      type: 'precomp',
+      time: { inFrame: 0, outFrame: 96 },
+      localBounds: { x: 0, y: 0, width: 240, height: 120 },
+      masks: [{
+        mode: IRMaskMode.Add,
+        path: {
+          points: [{ x: -20, y: 10 }, { x: 200, y: 10 }, { x: 200, y: 110 }, { x: -20, y: 110 }],
+          inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+          outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+          closed: true,
+        },
+      }],
+    });
+
+    if (unmaskedPrecomp.type !== 'precomp' || maskedPrecomp.type !== 'precomp') {
+      throw new Error('expected precomp test layers');
+    }
+    unmaskedPrecomp.content.clipToBounds = true;
+    maskedPrecomp.content.clipToBounds = true;
+
+    const root = createIR([unmaskedPrecomp, maskedPrecomp]);
+
+    root.frameRate = 24;
+    root.outPoint = 96;
+    const sourceDocument = createTestIRScene(root);
+
+    for (const childComp of sourceDocument.compositions.slice(1)) {
+      childComp.width = 240;
+      childComp.height = 120;
+      childComp.frameRate = 24;
+      childComp.inPoint = 0;
+      childComp.outPoint = 96;
+      childComp.layers = [createMinimalLayer({
+        orderIndex: 0,
+        name: 'child-card',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 96 },
+        content: { color: [1, 0.5, 0, 1] },
+        localBounds: { x: 0, y: 0, width: 240, height: 120 },
+      })];
+    }
+
+    const generatedGE = convertIRSceneToGE(sourceDocument).scene as unknown as Record<string, unknown>;
+    const imported = convertGEToIRScene(generatedGE, { frameRate: 24 });
+    const entry = getIRSceneEntryComposition(imported.scene);
+    const importedUnmasked = entry.layers.find(layer => layer.name === 'clipped-precomp');
+    const importedMasked = entry.layers.find(layer => layer.name === 'protruding-masked-precomp');
+
+    if (importedUnmasked?.type !== 'precomp' || importedMasked?.type !== 'precomp') {
+      throw new Error('expected imported precomp layers');
+    }
+    expect(importedUnmasked.content.clipToBounds).toBe(true);
+    expect(importedUnmasked.masks).toBeUndefined();
+    expect(importedUnmasked.time).toEqual({ inFrame: 36, outFrame: 96, sourceStartFrame: 36 });
+
+    const shiftedChildComp = imported.scene.compositions.find(
+      comp => comp.id === importedUnmasked.content.compositionId,
+    );
+
+    expect(shiftedChildComp?.inPoint).toBe(36);
+    expect(shiftedChildComp?.layers[0]?.time).toEqual({ inFrame: 0, outFrame: 96 });
+
+    expect(importedMasked.content.clipToBounds).toBe(true);
+    expect(importedMasked.masks).toHaveLength(1);
+    expect(importedMasked.masks?.[0]?.mode).toBe(IRMaskMode.Add);
+  });
 });
 
 function readObjectBindingChildTrackTypes(scene: Record<string, unknown>, itemId: string | undefined): unknown[] {
@@ -3159,8 +3227,10 @@ function readActivationEndBehavior(scene: Record<string, unknown>, itemId: strin
     .map(ref => miscById.get(ref.id));
   const activationTrack = childTracks.find(track => track?.['dataType'] === DataType.ActivationTrack);
   const clips = activationTrack?.['clips'] as Array<Record<string, unknown>> | undefined;
+  const clip = clips?.[0];
+  const clipAsset = typeof clip?.['id'] === 'string' ? miscById.get(clip['id']) : undefined;
 
-  return clips?.[0]?.['endBehavior'];
+  return clipAsset?.['endBehavior'] ?? clip?.['endBehavior'];
 }
 
 function createPrecompScene(): Record<string, unknown> {

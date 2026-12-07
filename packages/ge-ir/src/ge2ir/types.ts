@@ -38,7 +38,6 @@ export interface GESceneContext {
   height: number;
   frameRate: number;
   ratio: number;
-  textScaleIncludesSize?: boolean;
   duration: number;
   inPoint: number;
   outPoint: number;

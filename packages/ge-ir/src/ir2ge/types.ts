@@ -21,16 +21,11 @@ export type GeneratedVFXItemData = Omit<VFXItemData, 'content' | 'transform'> &
 /** Generated component with specification fields and preserved extension data. */
 export type GeneratedComponentData = ComponentData & Record<string, unknown>;
 
-/** Multi-mask wire format consumed by the updated GE Runtime but not yet exposed by specification 2.8.1. */
-export interface GeneratedMaskReference {
-  mask: DataPath;
-  inverted?: boolean;
-}
-
-export interface GeneratedMaskOptions {
-  isMask?: boolean;
-  alphaMaskEnabled?: boolean;
-  references?: GeneratedMaskReference[];
+/** Item and local 2D coordinate frame where an authored IR path mask attaches. */
+export interface MaskTargetItemBinding {
+  itemId: string;
+  origin: [number, number];
+  ratio: number;
 }
 
 /** Generated misc object with specification fields and timeline payloads. */
@@ -53,6 +48,7 @@ export interface GeneratedCompositionData {
   itemBindings: GeneratedItemBinding[];
   items: GeneratedVFXItemData[];
   precompOutputIdByLayerId: ReadonlyMap<string, string>;
+  inheritedHidden?: boolean;
 }
 
 /** Links a generated item and its binding track to the originating IR layer. */
@@ -80,6 +76,7 @@ export interface LayerGenerationContext {
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
   compositionById: ReadonlyMap<string, IRComposition>;
   inheritedOpacity?: IRAnimatedProperty<number>;
+  inheritedHidden?: boolean;
   precompOutputIdByLayerId: ReadonlyMap<string, string>;
   collector: ECSCollector;
   itemBindings: GeneratedItemBinding[];
@@ -94,8 +91,6 @@ export interface LayerGenerationContext {
   height: number;
   frameRate: number;
   diagnostics: ConversionDiagnostic[];
-  /** Visual item that owns a layer-local mask source. */
-  layerToMaskParentItemId: Record<string, string>;
-  /** Layer-local point represented by the generated mask parent's origin. */
-  layerToMaskCoordinateOrigin: Record<string, [number, number]>;
+  /** Generated items and local coordinate spaces that receive a layer's MaskComponent. */
+  layerToMaskTargets: Record<string, MaskTargetItemBinding[]>;
 }

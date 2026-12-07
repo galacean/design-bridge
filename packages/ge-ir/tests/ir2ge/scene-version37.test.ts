@@ -26,14 +26,14 @@ function createTextScene() {
   }]);
 }
 
-describe('GE 3.7 scene export', () => {
+describe('GE 3.10 scene export', () => {
   it('writes a child hierarchy instead of a flat CompositionComponent item list', () => {
     const { scene } = convertIRToGE(createTextScene());
     const parent = scene.items.find(item => item.name === 'Parent')!;
     const text = scene.items.find(item => item.name === 'Title')!;
     const component = scene.components.find(value => value.dataType === DataType.CompositionComponent)!;
 
-    expect(scene.version).toBe('3.7');
+    expect(scene.version).toBe('3.10');
     expect(scene.compositions[0].children).toEqual([{ id: parent.id }]);
     expect(parent.children).toEqual([{ id: text.id }]);
     expect(text.children).toEqual([]);
@@ -75,13 +75,17 @@ describe('GE 3.7 scene export', () => {
 
   it('retains near-unit text scaling introduced by world-width precision', () => {
     const document = createTextScene();
+    const textScale = get2dTo3dRatio(720, 480) / 0.0123;
 
     document.compositions[0].layers[1].transform = { scale: { type: 'static', value: [1.00001, 1.00001, 1] } };
     const { scene } = convertIRToGE(document);
     const transformAssets = scene.miscs.filter(value => value.dataType === DataType.TransformPlayableAsset);
 
     expect(transformAssets).toContainEqual(expect.objectContaining({
-      sizeOverLifetime: expect.objectContaining({ x: [0, 1.00001], y: [0, 1.00001] }),
+      sizeOverLifetime: expect.objectContaining({
+        x: [0, 1.00001 * textScale],
+        y: [0, 1.00001 * textScale],
+      }),
     }));
   });
 });

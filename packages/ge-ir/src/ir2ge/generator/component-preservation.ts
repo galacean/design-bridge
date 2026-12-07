@@ -16,7 +16,15 @@ export function resolveComponentId(layer: IRLayer, ctx: LayerGenerationContext):
   return createId();
 }
 
-/** Copy a preserved GE mask whose target references are remapped after generation. */
+export function isPreservedTrackMatteSource(mask: Record<string, unknown> | undefined): boolean {
+  return mask?.['isTrackMatte'] === true;
+}
+
+export function shouldDisableComponent(layer: IRLayer, ctx: LayerGenerationContext): boolean {
+  return !layer.visible || ctx.inheritedHidden === true;
+}
+
+/** Copy a preserved GE track matte whose target references are remapped after generation. */
 export function copyPreservedMaskToComponent(
   layer: IRLayer,
   component: GeneratedComponentData,
@@ -24,9 +32,28 @@ export function copyPreservedMaskToComponent(
 ): void {
   const preservedMask = ctx.layerDataById[layer.id]?.mask;
 
-  if (preservedMask != null && component['mask'] == null) {
-    component['mask'] = { ...preservedMask };
+  if (preservedMask == null || component['trackMatte'] != null) {
+    return;
   }
+  if (isPreservedTrackMatteSource(preservedMask)) {
+    const sourceVisible = layer.visible && ctx.inheritedHidden !== true;
+
+    delete component['enabled'];
+    component['trackMatte'] = {
+      isTrackMatte: true,
+      ...(sourceVisible && { sourceVisible: true }),
+      ...(preservedMask['alphaMaskEnabled'] === true && { alphaMaskEnabled: true }),
+    };
+
+    return;
+  }
+
+  const normalized = normalizeJSONValue(preservedMask);
+
+  if (normalized['isTrackMatte'] === false) {
+    delete normalized['isTrackMatte'];
+  }
+  component['trackMatte'] = normalized;
 }
 
 export function restoreComponentRenderData(

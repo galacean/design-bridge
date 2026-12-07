@@ -21,14 +21,14 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
       },
       "renderer": {
         "renderMode": 1,
-        "texture": {
-          "id": "00000000000000000000000000000017",
-        },
+      },
+      "sprite": {
+        "id": "00000000000000000000000000000018",
       },
     },
     {
       "dataType": "CompositionComponent",
-      "id": "00000000000000000000000000000019",
+      "id": "00000000000000000000000000000020",
       "item": {
         "id": "test-composition",
       },
@@ -51,7 +51,7 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
         },
       ],
       "timelineAsset": {
-        "id": "00000000000000000000000000000018",
+        "id": "00000000000000000000000000000019",
       },
     },
   ],
@@ -81,7 +81,7 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
       ],
       "components": [
         {
-          "id": "00000000000000000000000000000019",
+          "id": "00000000000000000000000000000020",
         },
       ],
       "duration": 3,
@@ -145,7 +145,6 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
         },
       },
       "type": "1",
-      "visible": true,
     },
     {
       "children": [
@@ -154,16 +153,6 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
         },
       ],
       "components": [],
-      "content": {
-        "options": {
-          "startColor": [
-            1,
-            1,
-            1,
-            1,
-          ],
-        },
-      },
       "dataType": "VFXItemData",
       "delay": 0,
       "duration": 3,
@@ -189,25 +178,22 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
         },
       },
       "type": "3",
-      "visible": true,
     },
   ],
   "materials": [],
   "miscs": [
     {
       "dataType": "ActivationPlayableAsset",
+      "duration": 3,
+      "endBehavior": 4,
       "id": "00000000000000000000000000000003",
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000003",
-          },
-          "duration": 3,
-          "endBehavior": 4,
-          "start": 0,
+          "id": "00000000000000000000000000000003",
         },
       ],
       "dataType": "ActivationTrack",
@@ -215,6 +201,8 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
     },
     {
       "dataType": "TransformPlayableAsset",
+      "duration": 3,
+      "endBehavior": 4,
       "id": "00000000000000000000000000000005",
       "positionOverLifetime": {},
       "rotationOverLifetime": {
@@ -245,17 +233,13 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
           ],
         ],
       },
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000005",
-          },
-          "duration": 3,
-          "endBehavior": 4,
-          "start": 0,
+          "id": "00000000000000000000000000000005",
         },
       ],
       "dataType": "TransformTrack",
@@ -276,18 +260,16 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
     },
     {
       "dataType": "ActivationPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000009",
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000009",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000009",
         },
       ],
       "dataType": "ActivationTrack",
@@ -295,19 +277,17 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
     },
     {
       "dataType": "TransformPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000011",
       "positionOverLifetime": {},
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000011",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000011",
         },
       ],
       "dataType": "TransformTrack",
@@ -315,7 +295,10 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
     },
     {
       "dataType": "SpriteColorPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000013",
+      "start": 0,
       "startColor": [
         1,
         1,
@@ -327,12 +310,7 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000013",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000013",
         },
       ],
       "dataType": "SpriteColorTrack",
@@ -355,8 +333,15 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
       "id": "00000000000000000000000000000008",
     },
     {
-      "dataType": "TimelineAsset",
+      "dataType": "Sprite",
       "id": "00000000000000000000000000000018",
+      "texture": {
+        "id": "00000000000000000000000000000017",
+      },
+    },
+    {
+      "dataType": "TimelineAsset",
+      "id": "00000000000000000000000000000019",
       "tracks": [
         {
           "id": "00000000000000000000000000000008",
@@ -369,7 +354,7 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
   ],
   "playerVersion": {
     "native": "0.0.1.202311221223",
-    "web": "2.11.0-alpha.1",
+    "web": "2.11.0",
   },
   "plugins": [],
   "shaders": [],
@@ -384,7 +369,7 @@ exports[`GE layer generation > derives a pivot container from off-center geometr
     },
   ],
   "type": "ge",
-  "version": "3.7",
+  "version": "3.10",
 }
 `;
 
@@ -455,13 +440,13 @@ exports[`convertIRToGE > generates a valid empty scene 1`] = `
   ],
   "playerVersion": {
     "native": "0.0.1.202311221223",
-    "web": "2.11.0-alpha.1",
+    "web": "2.11.0",
   },
   "plugins": [],
   "shaders": [],
   "textures": [],
   "type": "ge",
-  "version": "3.7",
+  "version": "3.10",
 }
 `;
 
@@ -490,14 +475,14 @@ exports[`convertIRToGE > generates an image scene 1`] = `
           0,
         ],
         "renderMode": 1,
-        "texture": {
-          "id": "00000000000000000000000000000011",
-        },
+      },
+      "sprite": {
+        "id": "00000000000000000000000000000012",
       },
     },
     {
       "dataType": "CompositionComponent",
-      "id": "00000000000000000000000000000013",
+      "id": "00000000000000000000000000000014",
       "item": {
         "id": "test-composition",
       },
@@ -512,7 +497,7 @@ exports[`convertIRToGE > generates an image scene 1`] = `
         },
       ],
       "timelineAsset": {
-        "id": "00000000000000000000000000000012",
+        "id": "00000000000000000000000000000013",
       },
     },
   ],
@@ -542,7 +527,7 @@ exports[`convertIRToGE > generates an image scene 1`] = `
       ],
       "components": [
         {
-          "id": "00000000000000000000000000000013",
+          "id": "00000000000000000000000000000014",
         },
       ],
       "duration": 3,
@@ -605,25 +590,22 @@ exports[`convertIRToGE > generates an image scene 1`] = `
         },
       },
       "type": "1",
-      "visible": true,
     },
   ],
   "materials": [],
   "miscs": [
     {
       "dataType": "ActivationPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000003",
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000003",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000003",
         },
       ],
       "dataType": "ActivationTrack",
@@ -631,19 +613,17 @@ exports[`convertIRToGE > generates an image scene 1`] = `
     },
     {
       "dataType": "TransformPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000005",
       "positionOverLifetime": {},
+      "start": 0,
     },
     {
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000005",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000005",
         },
       ],
       "dataType": "TransformTrack",
@@ -651,7 +631,10 @@ exports[`convertIRToGE > generates an image scene 1`] = `
     },
     {
       "dataType": "SpriteColorPlayableAsset",
+      "duration": 3,
+      "endBehavior": 0,
       "id": "00000000000000000000000000000007",
+      "start": 0,
       "startColor": [
         1,
         1,
@@ -663,12 +646,7 @@ exports[`convertIRToGE > generates an image scene 1`] = `
       "children": [],
       "clips": [
         {
-          "asset": {
-            "id": "00000000000000000000000000000007",
-          },
-          "duration": 3,
-          "endBehavior": 0,
-          "start": 0,
+          "id": "00000000000000000000000000000007",
         },
       ],
       "dataType": "SpriteColorTrack",
@@ -691,8 +669,15 @@ exports[`convertIRToGE > generates an image scene 1`] = `
       "id": "00000000000000000000000000000002",
     },
     {
-      "dataType": "TimelineAsset",
+      "dataType": "Sprite",
       "id": "00000000000000000000000000000012",
+      "texture": {
+        "id": "00000000000000000000000000000011",
+      },
+    },
+    {
+      "dataType": "TimelineAsset",
+      "id": "00000000000000000000000000000013",
       "tracks": [
         {
           "id": "00000000000000000000000000000002",
@@ -702,7 +687,7 @@ exports[`convertIRToGE > generates an image scene 1`] = `
   ],
   "playerVersion": {
     "native": "0.0.1.202311221223",
-    "web": "2.11.0-alpha.1",
+    "web": "2.11.0",
   },
   "plugins": [],
   "shaders": [],
@@ -717,6 +702,6 @@ exports[`convertIRToGE > generates an image scene 1`] = `
     },
   ],
   "type": "ge",
-  "version": "3.7",
+  "version": "3.10",
 }
 `;

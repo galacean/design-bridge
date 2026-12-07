@@ -244,6 +244,7 @@ function mergeNullAndVisual(
     ...(childLayer.type === 'shape' && { content: childLayer.content }),
     ...(childLayer.type === 'precomp' && { content: childLayer.content }),
     ...(childLayer.type === 'particle' && { content: childLayer.content }),
+    ...(childLayer.masks != null && { masks: childLayer.masks }),
   } as IRLayer;
 
   if (childLayer.type === 'image' || childLayer.type === 'solid' || childLayer.type === 'particle') {
@@ -266,7 +267,7 @@ function mergeNullAndVisual(
   const childSize = readItemSize(childTransform);
 
   if (childPosition != null && childSize != null) {
-    const sizeRatio = childLayer.type === 'text' && ctx.textScaleIncludesSize === false
+    const sizeRatio = childLayer.type === 'text'
       ? TEXT_WORLD_UNITS_PER_PIXEL
       : ctx.ratio;
     const layerWidth = childSize.x / sizeRatio;

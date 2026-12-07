@@ -106,7 +106,26 @@ function parsePositionAnimation(
 
   const valueType = pathData[0] as ValueType;
 
-  if (valueType !== ValueType.BEZIER_CURVE_PATH) {
+  if (valueType === ValueType.CONSTANT_VEC3) {
+    const point = pathData[1];
+
+    if (!Array.isArray(point) || point.length < 2 || typeof point[0] !== 'number' || typeof point[1] !== 'number') {
+      return undefined;
+    }
+
+    return {
+      type: 'static',
+      value: convert3dTo2dPoint(
+        baseWorldPosition[0] + point[0],
+        baseWorldPosition[1] + point[1],
+        baseWorldPosition[2] + (typeof point[2] === 'number' ? point[2] : 0),
+        ctx.width,
+        ctx.height,
+      ),
+    };
+  }
+
+  if (valueType !== ValueType.BEZIER_CURVE_PATH && valueType !== ValueType.LINEAR_PATH) {
     return undefined;
   }
 

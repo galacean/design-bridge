@@ -10,7 +10,7 @@ const SOURCE_COLLECTIONS = [
   'geometries', 'materials', 'shaders', 'bins', 'animations', 'miscs', 'videos', 'audios',
 ];
 const ID_FIELDS = new Set([
-  'id', 'parentId', 'compositionId', 'entryCompositionId', 'assetId', 'fontAssetId', 'sourceLayerId',
+  'id', 'parentId', 'refId', 'compositionId', 'entryCompositionId', 'assetId', 'fontAssetId', 'sourceLayerId',
   'sourceCompositionId', 'sourceComponentId', 'irCompositionId', 'irLayerId', 'effectGroupId', 'runtimeParentId',
 ]);
 const ID_MAP_FIELDS = new Set(['compositionBindings', 'layerDataById', 'itemAnchorById', 'itemEulerHintById']);

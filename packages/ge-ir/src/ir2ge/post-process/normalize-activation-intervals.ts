@@ -1,5 +1,7 @@
-import type { DataPath, TimelineClipData, VFXItemData } from '@galacean/effects-specification';
+import type { DataPath, VFXItemData } from '@galacean/effects-specification';
 import { DataType } from '@galacean/effects-specification';
+import { resolveDataPathId } from '../../common/data-path';
+import { isRecord } from '../../common/json-normalization';
 import type { GeneratedMiscData } from '../types';
 
 type ActivationItem = Pick<VFXItemData, 'id' | 'delay' | 'duration' | 'parentId'>;
@@ -234,9 +236,8 @@ function syncActivationClips(
     const childTrack = miscById.get(childRef.id);
 
     if (childTrack?.['dataType'] === DataType.ActivationTrack && Array.isArray(childTrack['clips'])) {
-      for (const clip of childTrack['clips'] as TimelineClipData[]) {
-        clip.start = delay;
-        clip.duration = duration;
+      for (const clip of childTrack['clips']) {
+        updateClipTiming(clip, miscById, delay, duration);
       }
     }
   }
@@ -313,9 +314,35 @@ function syncTimelineClips(
       continue;
     }
 
-    for (const clip of childTrack['clips'] as TimelineClipData[]) {
-      clip.start = roundNumber(delay, 4);
-      clip.duration = roundNumber(duration, 4);
+    const roundedDelay = roundNumber(delay, 4);
+    const roundedDuration = roundNumber(duration, 4);
+
+    for (const clip of childTrack['clips']) {
+      updateClipTiming(clip, miscById, roundedDelay, roundedDuration);
     }
+  }
+}
+
+function updateClipTiming(
+  clip: unknown,
+  miscById: ReadonlyMap<string, GeneratedMiscData>,
+  start: number,
+  duration: number,
+): void {
+  const clipId = resolveDataPathId(clip);
+
+  if (clipId != null) {
+    const playableAsset = miscById.get(clipId);
+
+    if (playableAsset != null) {
+      playableAsset['start'] = start;
+      playableAsset['duration'] = duration;
+    }
+
+    return;
+  }
+  if (isRecord(clip)) {
+    clip['start'] = start;
+    clip['duration'] = duration;
   }
 }

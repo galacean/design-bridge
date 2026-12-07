@@ -263,15 +263,13 @@ describe('particle GE preservation', () => {
     expect(exported['textures']).toContainEqual(expect.objectContaining({ id: 'particle-texture' }));
     expect((exported['items'] as Array<Record<string, unknown>>).find(item => item['id'] === 'particle-item'))
       .toMatchObject({ endBehavior: EndBehavior.destroy });
-    const activationTrack = (exported['miscs'] as Array<Record<string, unknown>>).find(
-      misc => misc['dataType'] === DataType.ActivationTrack,
-    );
-    const spriteColorTracks = (exported['miscs'] as Array<Record<string, unknown>>).filter(
-      misc => misc['dataType'] === DataType.SpriteColorTrack,
-    );
-    const activationClip = (activationTrack?.['clips'] as Array<Record<string, unknown>> | undefined)?.[0];
+    const miscs = exported['miscs'] as Array<Record<string, unknown>>;
+    const activationTrack = miscs.find(misc => misc['dataType'] === DataType.ActivationTrack);
+    const spriteColorTracks = miscs.filter(misc => misc['dataType'] === DataType.SpriteColorTrack);
+    const activationClipRef = (activationTrack?.['clips'] as Array<Record<string, unknown>> | undefined)?.[0];
+    const activationAsset = miscs.find(misc => misc['id'] === activationClipRef?.['id']);
 
-    expect(activationClip).toMatchObject({ endBehavior: EndBehavior.restart });
+    expect(activationAsset).toMatchObject({ endBehavior: EndBehavior.restart });
     expect(spriteColorTracks).toEqual([]);
   });
 
