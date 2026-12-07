@@ -1,0 +1,19 @@
+packages/ge-ir/tests/ir2ge/scene-version37.test.ts
+  s_bb3db51b04f476::t_81764f7fa6ea5e 29,36,78,85-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9537cbefa1c85315edbb25dd29815202d400da3",
+  "prompts": {},
+  "sessions": {
+    "s_bb3db51b04f476": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e53-5712-76e3-a088-4812ba7fa75d",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
