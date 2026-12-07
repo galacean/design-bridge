@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, IRMaskMode, type IRComposition, type IRScene,
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, IRMaskMode, IRMatteMode, type IRComposition, type IRScene,
 } from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import {
@@ -398,5 +398,96 @@ describe('convertIRToLottie', () => {
     const roundTripped = convertLottieToIR(result.animation);
 
     expect(roundTripped.scene.compositions[0].layers[0]?.masks).toHaveLength(3);
+  });
+
+  it('exports pure-IR track mattes across modes, inversion, visibility, fan-in, and missing sources', () => {
+    const makeSolid = (
+      id: string,
+      visible: boolean,
+      matte?: { sourceLayerId: string; mode: IRMatteMode; inverted?: boolean },
+    ) => ({
+      id,
+      name: id,
+      type: 'solid' as const,
+      visible,
+      time: { inFrame: 0, outFrame: 60 },
+      localBounds: { x: 0, y: 0, width: 100, height: 100 },
+      content: { color: [1, 1, 1, 1] as [number, number, number, number] },
+      ...(matte != null && { matte }),
+    });
+
+    const scene = createIRScene(makeRootComposition({
+      layers: [
+        makeSolid('target-luma-inv', true, {
+          sourceLayerId: 'visible-source',
+          mode: IRMatteMode.Luminance,
+          inverted: true,
+        }),
+        makeSolid('visible-source', true),
+        makeSolid('target-geom', true, {
+          sourceLayerId: 'hidden-source',
+          mode: IRMatteMode.Geometry,
+        }),
+        makeSolid('target-alpha-inv', true, {
+          sourceLayerId: 'hidden-source',
+          mode: IRMatteMode.Alpha,
+          inverted: true,
+        }),
+        makeSolid('hidden-source', false),
+        {
+          id: 'particle-source',
+          name: 'particle-source',
+          type: 'particle',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: {
+            maxParticles: 10,
+            startLifetime: { type: 'constant', value: 30 },
+            emission: { rateOverTime: { type: 'constant', value: 5 } },
+          },
+        },
+        makeSolid('target-dropped-source', true, {
+          sourceLayerId: 'particle-source',
+          mode: IRMatteMode.Alpha,
+        }),
+      ],
+    }));
+
+    const result = convertIRToLottie(scene);
+    const schemaReport = validateLottieSchema(result.animation);
+    const byName = new Map(
+      result.animation.layers.map(layer => [layer.nm, layer as unknown as Record<string, unknown>] as const),
+    );
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(result.diagnostics.map(d => d.code)).toEqual([
+      'IR_TO_LOTTIE_UNSUPPORTED_LAYER_TYPE',
+      'IR_TO_LOTTIE_UNSUPPORTED_MATTE',
+    ]);
+
+    const hiddenSource = byName.get('hidden-source')!;
+    const visibleSource = byName.get('visible-source')!;
+
+    expect(hiddenSource['td']).toBe(1);
+    expect(hiddenSource['hd']).toBeUndefined();
+    expect(visibleSource['td']).toBeUndefined();
+
+    expect(byName.get('target-alpha-inv')).toMatchObject({ tt: 2, tp: hiddenSource['ind'] });
+    expect(byName.get('target-geom')).toMatchObject({ tt: 1, tp: hiddenSource['ind'] });
+    expect(byName.get('target-luma-inv')).toMatchObject({ tt: 4, tp: visibleSource['ind'] });
+    expect(byName.get('target-dropped-source')?.['tt']).toBeUndefined();
+
+    const roundTripped = convertLottieToIR(result.animation);
+    const layers = roundTripped.scene.compositions[0].layers;
+
+    expect(layers.find(layer => layer.name === 'target-alpha-inv')?.matte).toMatchObject({
+      mode: IRMatteMode.Alpha,
+      inverted: true,
+    });
+    expect(layers.find(layer => layer.name === 'target-luma-inv')?.matte).toMatchObject({
+      mode: IRMatteMode.Luminance,
+      inverted: true,
+    });
   });
 });

@@ -98,7 +98,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Text & fonts (`ty: 5`, `fonts`) | Supported | System, URL, and embedded Data URL `IRFontAsset` entries; point text and wrapped box text (`sz`/`ps`) with baseline/alignment anchor preservation, tracking (`tr`), line height (`lh`), baseline shift (`ls`), stroke (`sc`/`sw`/`of`), and character-range `styleRanges` animators (`decoration` and non-reflowing layout overrides emit diagnostics). |
 | Same-source preserved data | Supported | Unedited Lottie expressions, separated axes, shapes, text, masks, mattes, effects, and metadata are restored via `options.preservedData`. |
 | Layer path masks (`masksProperties`) | Supported | Ordered `IRMask` stacks export with `add`/`subtract`/`intersect` modes, inversion (`inv`), and quantized-bounds coordinate alignment. |
-| Pure-IR mattes, particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_*` diagnostics; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
+| Layer track mattes (`tt`/`tp`/`td`) | Supported | Pure-IR `alpha`/`geometry` (Alpha Matte `1`/`2`) and `luminance` (Luma Matte `3`/`4`) mattes export with inversion, explicit `tp` references, and source visibility handling (`td: 1` for hidden sources). |
+| Particles | Unsupported | Emits `IR_TO_LOTTIE_UNSUPPORTED_LAYER_TYPE`; unsupported layers referenced by `parentId` fall back to Null transform carriers. |
 
 ## API
 
