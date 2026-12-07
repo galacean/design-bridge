@@ -57,7 +57,7 @@ describe('convertShaderToGE', () => {
     const { scene } = result;
 
     expect(scene.version).toBe(spec.JSONSceneVersion.LATEST);
-    expect(scene.playerVersion.web).toBe('2.9.0');
+    expect(scene.playerVersion.web).toBe('2.11.0');
     expect(scene.type).toBe('ge');
     expect(scene.compositionId).toBeTruthy();
     expect(scene.compositions).toHaveLength(1);
@@ -226,12 +226,13 @@ describe('convertShaderToGE', () => {
       c => c.dataType === spec.DataType.CompositionComponent,
     ) as spec.CompositionComponentData;
 
-    if (compComp && 'timelineAsset' in compComp) {
-      expect(allIds.has(compComp.timelineAsset.id)).toBe(true);
-      for (const itemRef of compComp.items) {
-        expect(allIds.has(itemRef.id)).toBe(true);
+    if (compComp != null) {
+      expect(compComp.timelineAsset).toBeDefined();
+      expect(allIds.has(compComp.timelineAsset!.id)).toBe(true);
+      for (const childRef of scene.compositions[0].children ?? []) {
+        expect(allIds.has(childRef.id)).toBe(true);
       }
-      for (const binding of compComp.sceneBindings) {
+      for (const binding of compComp.sceneBindings ?? []) {
         expect(allIds.has(binding.key.id)).toBe(true);
         expect(allIds.has(binding.value.id)).toBe(true);
       }
@@ -257,22 +258,18 @@ describe('convertShaderToGE', () => {
 
     expect(activationTrack).toBeDefined();
     expect(activationTrack.dataType).toBe(spec.DataType.ActivationTrack);
-    const clips = activationTrack.clips as Array<{
-      start: number;
-      duration: number;
-      asset: { id: string };
-    }>;
+    const clips = activationTrack.clips;
 
     expect(clips).toHaveLength(1);
-    expect(clips[0].start).toBe(0);
-    expect(typeof clips[0].duration).toBe('number');
-    const playableAsset = scene.miscs.find(m => m.id === clips[0].asset.id);
+    const playableAsset = scene.miscs.find((m): m is spec.TimelineClipData => m.id === clips[0].id);
 
     expect(playableAsset).toBeDefined();
     expect(playableAsset!.dataType).toBe(spec.DataType.ActivationPlayableAsset);
+    expect(playableAsset!.start).toBe(0);
+    expect(typeof playableAsset!.duration).toBe('number');
   });
 
-  it('should build CompositionComponent with items, timelineAsset, and sceneBindings', () => {
+  it('should build CompositionComponent with timelineAsset and sceneBindings and Composition children', () => {
     const { scene } = convertShaderToGE(SIMPLE_SHADER);
 
     const compComp = scene.components.find(
@@ -280,25 +277,21 @@ describe('convertShaderToGE', () => {
     ) as spec.CompositionComponentData;
 
     expect(compComp).toBeDefined();
-    expect('items' in compComp).toBe(true);
-    expect('timelineAsset' in compComp).toBe(true);
-    expect('sceneBindings' in compComp).toBe(true);
+    expect(scene.compositions[0].children).toEqual([{ id: scene.items[0].id }]);
+    expect(compComp.timelineAsset).toBeDefined();
+    expect(compComp.sceneBindings).toBeDefined();
 
-    if ('items' in compComp) {
-      expect(compComp.items).toHaveLength(1);
-      expect(compComp.items[0].id).toBe(scene.items[0].id);
-      const timelineAsset = scene.miscs.find(m => m.id === compComp.timelineAsset.id);
+    const timelineAsset = scene.miscs.find(m => m.id === compComp.timelineAsset!.id);
 
-      expect(timelineAsset).toBeDefined();
-      expect(timelineAsset!.dataType).toBe('TimelineAsset');
-      expect(compComp.sceneBindings).toHaveLength(1);
-      const binding = compComp.sceneBindings[0];
-      const objectBindingTrack = scene.miscs.find(m => m.id === binding.key.id);
+    expect(timelineAsset).toBeDefined();
+    expect(timelineAsset!.dataType).toBe('TimelineAsset');
+    expect(compComp.sceneBindings).toHaveLength(1);
+    const binding = compComp.sceneBindings![0];
+    const objectBindingTrack = scene.miscs.find(m => m.id === binding.key.id);
 
-      expect(objectBindingTrack).toBeDefined();
-      expect(objectBindingTrack!.dataType).toBe('ObjectBindingTrack');
-      expect(binding.value.id).toBe(scene.items[0].id);
-    }
+    expect(objectBindingTrack).toBeDefined();
+    expect(objectBindingTrack!.dataType).toBe('ObjectBindingTrack');
+    expect(binding.value.id).toBe(scene.items[0].id);
   });
 
   it('should create a Quad geometry with correct structure', () => {

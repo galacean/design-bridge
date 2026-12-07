@@ -7,13 +7,13 @@ Design Bridge provides composable TypeScript conversion libraries. Choose a pack
 Node.js 24 or later is required. Install only the packages your application needs. Repository development uses pnpm 10.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## Your first conversion
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | Input | Target | Package |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE, IR, or static layers | `@galacean/svg2ir` |
 | Existing GE | Editable DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [Best practices](../best-practices/), [Troubleshooting](../troubleshooting/): apply recommended approaches and locate problems by symptom.
 6. [Try it in the local workbench](../playground/), [Runtimes and limitations](../runtime-and-limits/): debug live and learn the runtime boundaries.
 
-You can also go straight to the [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) input contract.
+You can also go straight to the [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) input contract.

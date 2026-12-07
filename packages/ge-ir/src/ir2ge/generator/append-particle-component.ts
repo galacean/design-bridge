@@ -7,7 +7,7 @@ import { roundNumber } from '../../common/math';
 import { multiplyOpacityProperties } from '../converter/opacity';
 import { mapBlendModeToGE } from '../mapping';
 import type { GeneratedComponentData, LayerGenerationContext } from '../types';
-import { copyPreservedMaskToComponent, resolveComponentId } from './component-preservation';
+import { copyPreservedMaskToComponent, resolveComponentId, shouldDisableComponent } from './component-preservation';
 
 export function appendParticleComponent(
   layer: IRParticleLayer,
@@ -65,6 +65,12 @@ export function appendParticleComponent(
     options['startColor'] = scaleParticleStartColor(options['startColor'], opacity, layer.id);
   }
 
+  delete component['trackMatte'];
+  if (shouldDisableComponent(layer, ctx)) {
+    component['enabled'] = false;
+  } else {
+    delete component['enabled'];
+  }
   component['id'] = componentId;
   component['dataType'] = DataType.ParticleSystem;
   component['item'] = toDataPath(itemId);

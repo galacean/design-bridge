@@ -7,13 +7,13 @@ Design Bridge oferece bibliotecas de conversão TypeScript combináveis. Escolha
 É necessário Node.js 24 ou superior. As aplicações podem instalar separadamente os pacotes necessários; o desenvolvimento deste repositório usa pnpm 10.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## Primeira conversão
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | Entrada | Destino | Pacotes |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE, IR ou camadas estáticas | `@galacean/svg2ir` |
 | GE existente | DSL / IR editável | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [Boas práticas](../best-practices/) e [Solução de problemas](../troubleshooting/): aplique as recomendações e localize problemas pelos sintomas.
 6. [Experimentar o ambiente local](../playground/) e [Ambientes e limitações](../runtime-and-limits/): depure em tempo real e conheça os limites de execução.
 
-Você também pode consultar diretamente o contrato de entrada de [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/).
+Você também pode consultar diretamente o contrato de entrada de [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/).

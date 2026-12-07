@@ -8,6 +8,7 @@ describe('URL input requests', () => {
     { format: 'lottie', protocol: 'https' },
     { format: 'lottie', protocol: 'http' },
     { format: 'ge', protocol: 'https' },
+    { format: 'ge-from-lottie', protocol: 'https' },
     { format: 'dsl', protocol: 'https' },
   ] as const)('reads $format CDN inputs directly over $protocol with cancellation', async ({ format, protocol }) => {
     const url = `${protocol}://cdn.example.com/animation?id=123`;
@@ -19,7 +20,7 @@ describe('URL input requests', () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(url, { signal });
   });
 
-  it.each(['ge', 'dsl', 'lottie'] as const)('lists %s manifest URLs with cancellation', async format => {
+  it.each(['ge', 'ge-from-lottie', 'dsl', 'lottie'] as const)('lists %s manifest URLs with cancellation', async format => {
     const urls = ['https://cdn.example.com/scene'];
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ files: urls })));
     const signal = new AbortController().signal;
@@ -27,9 +28,12 @@ describe('URL input requests', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(await listInputFiles(format, signal)).toEqual(urls);
     expect(fetchMock.mock.calls[0][1]).toEqual({ signal });
+    if (format === 'ge-from-lottie') {
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/ge2lottie/list-input');
+    }
   });
 
-  it.each(['ge', 'dsl', 'lottie'] as const)('rejects %s local paths before making a request', async format => {
+  it.each(['ge', 'ge-from-lottie', 'dsl', 'lottie'] as const)('rejects %s local paths before making a request', async format => {
     vi.stubGlobal('fetch', vi.fn());
     await expect(readInputText(format, '素材 / 1.json')).rejects.toThrow('HTTP(S) URL');
     expect(fetch).not.toHaveBeenCalled();

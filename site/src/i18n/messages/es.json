@@ -9,7 +9,7 @@
   "packages.ge-ir.description": "Conversión bidireccional entre Galacean Effects JSONScene y Animation IR.",
   "packages.html2figma.description": "Extracción de disposición HTML / CSS, texto e imágenes a Figma Scene, portapapeles o archivos .fig.",
   "packages.figma2ge.description": "Decodificación de archivos Figma .fig en escenas GE. En desarrollo; algunas funciones se aproximan u omiten.",
-  "packages.lottie2ir.description": "Conversión de capas y animaciones Lottie JSON / ZIP admitidas a Animation IR.",
+  "packages.lottie-ir.description": "Conversión bidireccional de capas y animaciones admitidas entre Lottie JSON / ZIP y Animation IR.",
   "packages.shader2ge.description": "Encapsulación de fragment shaders main() / mainImage en escenas GE con materiales, texturas y líneas de tiempo.",
   "packages.svg2ir.description": "Conversión SVG a IR, escenas GE o capas estáticas de texto/imagen, con datos de preservación SVG opcionales.",
   "heroArtworkLabel": "Mapa de conversiones: Lottie y SVG a IR; GE e IR, DSL e IR en ambos sentidos; HTML / CSS a Figma, Figma a GE; shaders GLSL a GE. Cada convertidor admite un subconjunto definido.",

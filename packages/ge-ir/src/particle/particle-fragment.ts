@@ -28,9 +28,9 @@ export function buildParticleFragment(
   const items = readRequiredRecordArray(sourceScene, 'items');
   const miscs = readRequiredRecordArray(sourceScene, 'miscs');
   const componentById = buildSceneCollectionIndex(components);
-  const itemById = buildSceneCollectionIndex(items);
+  const itemById = buildItemHierarchyIndex(items);
   const sourceRuntime = resolveCompositionRuntime(sourceComposition, componentById);
-  const runtimeItemIds = readDataPathIds(sourceRuntime['items'], 'Source Composition items');
+  const runtimeItemIds = readHierarchyItemIds(sourceComposition, sourceRuntime, itemById, miscs);
   const runtimeItemIdSet = new Set(runtimeItemIds);
 
   if (runtimeItemIdSet.size !== runtimeItemIds.length) {
@@ -67,7 +67,7 @@ export function buildParticleFragment(
   }
   const nestedCompositionItem = runtimeItemIds
     .map(itemId => itemById.get(itemId))
-    .find(item => item?.['type'] === ItemType.composition);
+    .find(item => item?.['type'] === ItemType.composition || typeof item?.['refId'] === 'string');
 
   if (nestedCompositionItem != null) {
     throw new TypeError(
@@ -150,7 +150,8 @@ export function buildParticleFragment(
     throw new TypeError('[ge-ir:particle-source] Source CompositionComponent was not retained.');
   }
 
-  runtimeCopy['items'] = retainedItemIds.map(toDataPath);
+  delete runtimeCopy['items'];
+  syncRetainedHierarchyChildren(compositionCopy, includedItems);
   const sourceSceneBindings = readOptionalRecordArray(
     sourceRuntime['sceneBindings'],
     'Source Composition sceneBindings',
@@ -450,4 +451,109 @@ function readId(value: Record<string, unknown>, label: string): string {
   }
 
   return id;
+}
+
+function buildItemHierarchyIndex(items: Record<string, unknown>[]): Map<string, Record<string, unknown>> {
+  const itemById = buildSceneCollectionIndex(items);
+
+  for (const [parentId, parent] of itemById) {
+    const children = parent['children'];
+
+    if (!Array.isArray(children)) {
+      continue;
+    }
+    for (const reference of children) {
+      const childId = resolveDataPathId(reference);
+      const child = childId == null ? undefined : itemById.get(childId);
+
+      if (childId != null && child != null && child['parentId'] == null) {
+        itemById.set(childId, { ...child, parentId });
+      }
+    }
+  }
+
+  return itemById;
+}
+
+function readHierarchyItemIds(
+  composition: Record<string, unknown>,
+  runtime: Record<string, unknown>,
+  itemById: ReadonlyMap<string, Record<string, unknown>>,
+  miscs: Record<string, unknown>[],
+): string[] {
+  const rootIds = readDataPathIds(composition['children'], 'Source Composition children');
+  const ids: string[] = [];
+  const visited = new Set<string>();
+  const pending = [...rootIds].reverse();
+
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+
+    if (visited.has(id)) {
+      throw new TypeError('[ge-ir:particle-source] Source Composition contains duplicate Item references.');
+    }
+    visited.add(id);
+    ids.push(id);
+    const item = itemById.get(id);
+    const children = item?.['children'];
+
+    if (children !== undefined) {
+      const childIds = readDataPathIds(children, `Source Item '${id}' children`);
+
+      pending.push(...childIds.reverse());
+    }
+  }
+
+  const bindings = Array.isArray(runtime['sceneBindings']) ? runtime['sceneBindings'].filter(isRecord) : [];
+  const itemIdByTrackId = new Map<string, string>();
+
+  for (const binding of bindings) {
+    const trackId = resolveDataPathId(binding['key']);
+    const itemId = resolveDataPathId(binding['value']);
+
+    if (trackId != null && itemId != null) {
+      itemIdByTrackId.set(trackId, itemId);
+    }
+  }
+  const miscById = buildSceneCollectionIndex(miscs);
+  const timelineId = resolveDataPathId(runtime['timelineAsset']);
+  const timeline = timelineId == null ? undefined : miscById.get(timelineId);
+  const tracks = Array.isArray(timeline?.['tracks']) ? timeline['tracks'] : [];
+  const orderedIds = tracks.flatMap(reference => {
+    const trackId = resolveDataPathId(reference);
+    const itemId = trackId == null ? undefined : itemIdByTrackId.get(trackId);
+
+    return itemId != null && visited.has(itemId) ? [itemId] : [];
+  });
+  const trackedIds = new Set(orderedIds);
+  let trackedIndex = 0;
+
+  return ids.map(id => (trackedIds.has(id) ? orderedIds[trackedIndex++] : id));
+}
+
+function syncRetainedHierarchyChildren(
+  compositionCopy: Record<string, unknown>,
+  includedItems: Record<string, unknown>[],
+): void {
+  const itemById = new Map<string, Record<string, unknown>>();
+
+  compositionCopy['children'] = [];
+  for (const item of includedItems) {
+    item['children'] = [];
+    if (typeof item['id'] === 'string') {
+      itemById.set(item['id'], item);
+    }
+  }
+  for (const item of includedItems) {
+    const id = item['id'];
+
+    if (typeof id !== 'string') {
+      continue;
+    }
+    const parentId = readParentId(item['parentId']);
+    const parent = parentId == null ? undefined : itemById.get(parentId);
+    const owner = parent ?? compositionCopy;
+
+    (owner['children'] as unknown[]).push(toDataPath(id));
+  }
 }

@@ -145,9 +145,7 @@ function collectReachableItemIds(scene: ReturnType<typeof convertIRSceneToGE>['s
     for (const reference of compositionItemsById.get(compositionId) ?? []) {
       reachableItemIds.add(reference.id);
       const item = itemById.get(reference.id);
-      const refId = item?.type === ItemType.composition
-        ? (item.content?.options as { refId?: string } | undefined)?.refId
-        : undefined;
+      const refId = item?.refId ?? (item?.content?.options as { refId?: string } | undefined)?.refId;
 
       if (refId != null) {
         pendingCompositionIds.push(refId);
@@ -158,10 +156,28 @@ function collectReachableItemIds(scene: ReturnType<typeof convertIRSceneToGE>['s
   return reachableItemIds;
 }
 
-function getMaskReferenceIds(component: Record<string, unknown> | undefined): string[] {
-  const mask = component?.['mask'] as { references?: Array<{ mask?: { id?: string } }> } | undefined;
+function resolveFirstClipAsset(
+  scene: ReturnType<typeof convertIRSceneToGE>['scene'],
+  track: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const clipRef = (track?.['clips'] as Array<{ id?: string }> | undefined)?.[0];
 
-  return (mask?.references ?? []).map(reference => reference.mask?.id).filter((id): id is string => id != null);
+  if (clipRef?.id == null) {
+    return undefined;
+  }
+
+  return (scene.miscs as unknown as Record<string, unknown>[]).find(misc => misc['id'] === clipRef.id);
+}
+
+function findItemMaskComponent(
+  scene: ReturnType<typeof convertIRSceneToGE>['scene'],
+  item: { components?: Array<{ id: string }> } | undefined,
+): Record<string, unknown> | undefined {
+  const maskRefIds = new Set((item?.components ?? []).map(ref => ref.id));
+
+  return (scene.components as unknown as Record<string, unknown>[]).find(
+    component => maskRefIds.has(String(component['id'])) && component['dataType'] === DataType.MaskComponent,
+  );
 }
 
 describe('convertIRToGE', () => {
@@ -179,8 +195,9 @@ describe('convertIRToGE', () => {
     const asset = findFirstTransformAsset(output as unknown as Record<string, unknown>);
     const animation = asset?.['sizeOverLifetime'] as { z: [number, number] };
 
-    // GE TransformPlayable uses the initial X scale as its Z baseline.
-    expect(item.transform!.scale.x * animation.z[1]).toBeCloseTo(1, 10);
+    // GE 3.10 TransformPlayable writes absolute Z scale directly onto the item.
+    expect(item.transform!.scale.z).toBe(1);
+    expect(animation.z[1]).toBeCloseTo(1, 10);
   });
 
   it('returns the generated scene with structured diagnostics', () => {
@@ -236,7 +253,7 @@ describe('convertIRToGE', () => {
     const scene = convertIRToGE(createMinimalIR([]));
 
     expect(scene.type).toBe('ge');
-    expect(scene.version).toBe('3.7');
+    expect(scene.version).toBe('3.10');
     expect(scene.compositions).toHaveLength(1);
     expect(scene.items).toHaveLength(0);
     expect(JSON.parse(JSON.stringify(scene))).toStrictEqual(scene);
@@ -291,8 +308,8 @@ describe('convertIRToGE', () => {
     const { scene, diagnostics } = convertIRSceneToGE(document);
 
     expect(scene.compositions).toHaveLength(3);
-    expect(scene.compositions.map(composition => composition.id)).not.toContain(child.id);
-    expect(scene.compositions.map(composition => composition.id)).not.toContain(nested.content.compositionId);
+    expect(scene.compositions.map(composition => composition.id)).toContain(child.id);
+    expect(scene.compositions.map(composition => composition.id)).toContain(nested.content.compositionId);
     expect(scene.items.filter(item => item.name === 'leaf')).toHaveLength(1);
     expect(collectReachableItemIds(scene).size).toBe(scene.items.length);
     expect(scene.miscs.filter(misc => misc.dataType === DataType.TimelineAsset)).toHaveLength(3);
@@ -318,13 +335,19 @@ describe('convertIRToGE', () => {
       localBounds: { x: 0, y: 0, width: 100, height: 100 },
     })];
     const { scene } = convertIRSceneToGE(document);
-    const references = scene.items.filter(item => item.type === ItemType.composition)
-      .map(item => (item.content.options as { refId: string }).refId);
+    const precompItems = scene.items.filter(item => item.type === ItemType.composition);
+    const references = precompItems.map(item => item.refId);
+    const clippedItem = precompItems.find(item => item.name === 'clipped');
 
-    expect(scene.compositions).toHaveLength(3);
-    expect(references.filter(id => id === shared.content.compositionId)).toHaveLength(2);
-    expect(references.filter(id => id !== shared.content.compositionId)).toHaveLength(1);
-    expect(scene.items.filter(item => item.name === 'leaf')).toHaveLength(2);
+    expect(scene.compositions).toHaveLength(2);
+    expect(references).toEqual([
+      shared.content.compositionId,
+      shared.content.compositionId,
+      shared.content.compositionId,
+    ]);
+    expect(findItemMaskComponent(scene, clippedItem)).toBeDefined();
+    expect(precompItems.filter(item => item.name !== 'clipped').every(item => item.components.length === 0)).toBe(true);
+    expect(scene.items.filter(item => item.name === 'leaf')).toHaveLength(1);
     expect(collectReachableItemIds(scene).size).toBe(scene.items.length);
   });
 
@@ -511,7 +534,7 @@ describe('convertIRToGE', () => {
     const activationTrack = (scene.miscs as unknown as Record<string, unknown>[]).find(
       misc => misc['dataType'] === 'ActivationTrack',
     );
-    const activationClip = (activationTrack?.['clips'] as Record<string, unknown>[] | undefined)?.[0];
+    const activationClip = resolveFirstClipAsset(scene, activationTrack);
 
     expect(item['delay']).toBe(1);
     expect(item['duration']).toBe(1);
@@ -536,7 +559,7 @@ describe('convertIRToGE', () => {
       const activationTrack = (scene.miscs as unknown as Record<string, unknown>[]).find(
         misc => misc['dataType'] === 'ActivationTrack',
       );
-      const activationClip = (activationTrack?.['clips'] as Record<string, unknown>[] | undefined)?.[0];
+      const activationClip = resolveFirstClipAsset(scene, activationTrack);
 
       return {
         itemDelay: item['delay'],
@@ -581,7 +604,7 @@ describe('convertIRToGE', () => {
     expect(item?.endBehavior).toBe(0);
   });
 
-  it('applies Precomp sourceStartFrame and reports only an unsupported playback-rate change', () => {
+  it('applies Precomp sourceStartFrame via a shifted variant Composition and reports unsupported stretch', () => {
     const ir = createMinimalIR([
       createMinimalLayer({
         orderIndex: 0,
@@ -603,27 +626,26 @@ describe('convertIRToGE', () => {
     if (item == null) {
       throw new Error('expected retimed Precomp Item');
     }
+    const referencedVariant = result.scene.compositions.find(candidate => candidate.id === item.refId);
     const tracks = getItemTimelineTracks(result.scene, item.id);
     const activationTracks = tracks.filter(track => track['dataType'] === DataType.ActivationTrack);
     const subCompositionTrack = tracks.find(track => track['dataType'] === DataType.SubCompositionTrack);
-    const subCompositionClip = (subCompositionTrack?.['clips'] as Record<string, unknown>[] | undefined)?.[0];
+    const subCompositionClip = resolveFirstClipAsset(result.scene, subCompositionTrack);
 
+    expect(referencedVariant?.startTime).toBeCloseTo(0.4, 6);
     expect(tracks.map(track => track['dataType'])).toEqual([
       DataType.ActivationTrack,
       DataType.TransformTrack,
       DataType.SubCompositionTrack,
-      DataType.ActivationTrack,
     ]);
-    expect(activationTracks).toHaveLength(2);
-    expect(activationTracks.map(track => (track['clips'] as Record<string, unknown>[])[0])).toEqual([
+    expect(activationTracks).toHaveLength(1);
+    expect(resolveFirstClipAsset(result.scene, activationTracks[0])).toEqual(
       expect.objectContaining({ start: 1, duration: 2 }),
-      expect.objectContaining({ start: 1, duration: 2 }),
-    ]);
-    expect(subCompositionClip?.['start']).toBe(0.6);
-    expect(subCompositionClip?.['duration']).toBe(2.4);
+    );
+    expect(subCompositionClip).toEqual(expect.objectContaining({ start: 1, duration: 2 }));
   });
 
-  it('keeps an early Precomp source clock behind its layer activation window', () => {
+  it('aligns SubCompositionTrack with layer activation on delayed Precomps by shifting variant startTime', () => {
     const precomp = createMinimalLayer({
       orderIndex: 0,
       name: 'delayed-precomp',
@@ -634,8 +656,37 @@ describe('convertIRToGE', () => {
 
     ir.frameRate = 24;
     ir.outPoint = 96;
-    const result = convertIRWithPreservedData(ir, {
-      [precomp.id]: { sourceItemIds: ['source-precomp-item'] },
+    const document = createTestIRScene(ir);
+    const childComp = document.compositions[1];
+
+    childComp.frameRate = 24;
+    childComp.layers = [createMinimalLayer({
+      orderIndex: 1,
+      name: 'precomp-child-solid',
+      type: 'solid',
+      time: { inFrame: 0, outFrame: 90 },
+      content: { color: [1, 0, 0, 1] },
+      localBounds: { x: 0, y: 0, width: 100, height: 100 },
+    })];
+    const result = convertIRSceneToGE(document, {
+      preservedData: {
+        version: GE_PRESERVED_DATA_VERSION,
+        compositionBindings: {
+          [ir.id]: {
+            sourceCompositionId: ir.id,
+            sourceItemOrder: ['source-precomp-item'],
+            layerDataById: {
+              [precomp.id]: { sourceItemIds: ['source-precomp-item'] },
+            },
+          },
+          [childComp.id]: {
+            sourceCompositionId: childComp.id,
+            sourceItemOrder: [],
+            layerDataById: {},
+          },
+        },
+        particleSourceData: { particleEffectGroups: [], layers: [] },
+      },
     });
     const item = result.scene.items.find(candidate => candidate.name === 'delayed-precomp');
 
@@ -649,22 +700,24 @@ describe('convertIRToGE', () => {
     if (item == null) {
       throw new Error('expected delayed Precomp Item');
     }
+    const referencedVariant = result.scene.compositions.find(candidate => candidate.id === item.refId);
+    const childItem = result.scene.items.find(candidate => candidate.name === 'precomp-child-solid');
     const tracks = getItemTimelineTracks(result.scene, item.id);
     const activationTracks = tracks.filter(track => track['dataType'] === DataType.ActivationTrack);
     const subCompositionTrack = tracks.find(track => track['dataType'] === DataType.SubCompositionTrack);
-    const subCompositionClip = (subCompositionTrack?.['clips'] as Record<string, unknown>[] | undefined)?.[0];
+    const subCompositionClip = resolveFirstClipAsset(result.scene, subCompositionTrack);
 
+    expect(referencedVariant?.startTime).toBe(1.75);
+    expect(childItem).toMatchObject({ delay: -1.75, duration: 3.75 });
     expect(tracks.map(track => track['dataType'])).toEqual([
       DataType.ActivationTrack,
       DataType.TransformTrack,
       DataType.SubCompositionTrack,
-      DataType.ActivationTrack,
     ]);
-    expect(activationTracks.map(track => (track['clips'] as Record<string, unknown>[])[0])).toEqual([
-      expect.objectContaining({ start: 1.75, duration: 2.0417 }),
+    expect(activationTracks.map(track => resolveFirstClipAsset(result.scene, track))).toEqual([
       expect.objectContaining({ start: 1.75, duration: 2.0417 }),
     ]);
-    expect(subCompositionClip).toEqual(expect.objectContaining({ start: 0, duration: 3.7917 }));
+    expect(subCompositionClip).toEqual(expect.objectContaining({ start: 1.75, duration: 2.0417 }));
   });
 
   it('clamps an unsupported Precomp source frame to the referenced inPoint', () => {
@@ -689,7 +742,7 @@ describe('convertIRToGE', () => {
     }
     const tracks = getItemTimelineTracks(result.scene, item.id);
     const subCompositionTrack = tracks.find(track => track['dataType'] === DataType.SubCompositionTrack);
-    const subCompositionClip = (subCompositionTrack?.['clips'] as Record<string, unknown>[] | undefined)?.[0];
+    const subCompositionClip = resolveFirstClipAsset(result.scene, subCompositionTrack);
 
     expect(tracks.map(track => track['dataType'])).toEqual([
       DataType.ActivationTrack,
@@ -791,7 +844,7 @@ describe('convertIRToGE', () => {
     const parentItem = scene.items.find(item => item.name === 'button-group');
     const precompContentItem = scene.items.find(item => item.name === 'button-group content');
     const childItem = scene.items.find(item => item.name === 'button-glow');
-    const maskItem = scene.items.find(item => item.name === 'button-group_mask');
+    const maskComponent = findItemMaskComponent(scene, precompContentItem);
     const childComponent = (scene.components as unknown as Record<string, unknown>[]).find(
       component => component['id'] === childItem?.components?.[0]?.id,
     );
@@ -827,9 +880,9 @@ describe('convertIRToGE', () => {
       expect(parentItem!.transform!.position.x + scale * contentPivot.x).toBeCloseTo(expectedParentPosition[0], 12);
       expect(parentItem!.transform!.position.y + scale * contentPivot.y).toBeCloseTo(expectedParentPosition[1], 12);
     }
-    expect(maskItem?.parentId).toBe(precompContentItem?.id);
-    expect(maskItem?.transform?.position).toEqual({ x: 0, y: 0, z: 0 });
-    expect(childComponent?.['mask']).toBeUndefined();
+    expect(maskComponent?.['item']).toEqual({ id: precompContentItem?.id });
+    expect(findItemMaskComponent(scene, childItem)).toBeUndefined();
+    expect(childComponent?.['trackMatte']).toBeUndefined();
   });
 
   it('does not leak a Precomp canvas scale into an external transform child', () => {
@@ -940,15 +993,11 @@ describe('convertIRToGE', () => {
     })];
 
     const scene = convertIRSceneToGE(document).scene;
-    const maskComponent = (scene.components as unknown as Record<string, unknown>[]).find(
-      component => (component['mask'] as Record<string, unknown> | undefined)?.['isMask'] === true,
-    );
-    const childComponent = (scene.components as unknown as Record<string, unknown>[]).find(
-      component => component['dataType'] === 'SpriteComponent' && component['mask'] != null,
-    );
+    const precompItem = scene.items.find(item => item.name === 'masked-precomp');
+    const maskComponent = findItemMaskComponent(scene, precompItem);
 
-    expect(getMaskReferenceIds(childComponent)).toEqual([maskComponent?.['id']]);
-    expect(childComponent?.['mask']).not.toHaveProperty('reference');
+    expect(maskComponent).toBeDefined();
+    expect(maskComponent?.['masks']).toHaveLength(1);
   });
 
   it('positions an inline image mask from the visual bounds center when its anchor is off-center', () => {
@@ -984,16 +1033,17 @@ describe('convertIRToGE', () => {
     ir.height = 570;
     const scene = convertIRToGE(ir);
     const imageItem = scene.items.find(item => item.name === '红包浅色覆盖');
-    const maskItem = scene.items.find(item => item.name === '红包浅色覆盖_mask');
+    const maskComponent = findItemMaskComponent(scene, imageItem);
+    const firstPoint = ((maskComponent?.['masks'] as Array<{ path: { points: Array<{ x: number; y: number }> } }>)?.[0])
+      ?.path.points[0];
     const ratio = get2dTo3dRatio(ir.width, ir.height);
 
     expect(imageItem?.type).toBe(ItemType.sprite);
-    expect(maskItem?.parentId).toBe(imageItem?.id);
-    expect(maskItem?.transform?.position?.x).toBeCloseTo((890.5 - 484) * ratio, 4);
-    expect(maskItem?.transform?.position?.y).toBeCloseTo(-(214 - 171.5) * ratio, 4);
+    expect(firstPoint?.x).toBeCloseTo((847 - 484) * ratio, 4);
+    expect(firstPoint?.y).toBeCloseTo(-(154.5 - 171.5) * ratio, 4);
   });
 
-  it('keeps a pivot-container mask relative to the authored anchor', () => {
+  it('attaches a pivot-container mask to the visual child in bounds-centered space', () => {
     const layer = createMinimalLayer({
       orderIndex: 0,
       name: 'rotating-masked-image',
@@ -1025,12 +1075,16 @@ describe('convertIRToGE', () => {
     const ir = createMinimalIR([layer]);
     const scene = convertIRToGE(ir);
     const nullItem = scene.items.find(item => item.name === layer.name && item.type === ItemType.null);
-    const maskItem = scene.items.find(item => item.name === `${layer.name}_mask`);
+    const visualChild = scene.items.find(item => item.parentId === nullItem?.id);
+    const maskComponent = findItemMaskComponent(scene, visualChild);
+    const firstPoint = ((maskComponent?.['masks'] as Array<{ path: { points: Array<{ x: number; y: number }> } }>)?.[0])
+      ?.path.points[0];
     const ratio = get2dTo3dRatio(ir.width, ir.height);
 
-    expect(maskItem?.parentId).toBe(nullItem?.id);
-    expect(maskItem?.transform?.position?.x).toBeCloseTo((30 - 10) * ratio, 4);
-    expect(maskItem?.transform?.position?.y).toBeCloseTo(-(40 - 10) * ratio, 4);
+    expect(findItemMaskComponent(scene, nullItem)).toBeUndefined();
+    expect(maskComponent).toBeDefined();
+    expect(firstPoint?.x).toBeCloseTo((20 - 50) * ratio, 4);
+    expect(firstPoint?.y).toBeCloseTo(-(30 - 50) * ratio, 4);
   });
 
   it('builds a Precomp clip mask in the referenced Composition coordinate scale', () => {
@@ -1059,36 +1113,20 @@ describe('convertIRToGE', () => {
     })];
 
     const scene = convertIRSceneToGE(document).scene;
-    const maskItem = scene.items.find(item => item.name === 'clipped-precomp_mask');
-    const maskComponent = (scene.components as unknown as Record<string, unknown>[]).find(
-      component => component['id'] === maskItem?.components?.[0]?.id,
-    );
+    const precompItem = scene.items.find(item => item.name === 'clipped-precomp');
+    const maskComponent = findItemMaskComponent(scene, precompItem);
+    const points = ((maskComponent?.['masks'] as Array<{ path: { points: Array<{ x: number; y: number }> } }>)?.[0])
+      ?.path.points;
     const referencedRatio = get2dTo3dRatio(referencedComposition.width, referencedComposition.height);
 
-    const itemById = new Map(scene.items.map(item => [item.id, item] as const));
-    const precompItem = scene.items.find(item => item.name === 'clipped-precomp');
-    const outputCompositionId = (precompItem?.content?.options as { refId?: string } | undefined)?.refId;
-    const outputComponent = scene.components.find(component =>
-      component.dataType === DataType.CompositionComponent && component.item.id === outputCompositionId,
-    ) as (typeof scene.components[number] & { items: Array<{ id: string }> }) | undefined;
-    const orderedNames = getCompositionItemIds(scene as unknown as Record<string, unknown>, outputComponent?.item.id).map(id => ({ id })).map(reference => itemById.get(reference.id)?.name);
-    const clippedChildItem = getCompositionItemIds(scene as unknown as Record<string, unknown>, outputComponent?.item.id).map(id => ({ id }))
-      .map(reference => itemById.get(reference.id))
-      .find(item => item?.name === 'clipped-child');
-    const clippedChildComponent = (scene.components as unknown as Record<string, unknown>[]).find(
-      component => component['id'] === clippedChildItem?.components?.[0]?.id,
-    );
-
-    expect(maskComponent?.['width']).toBeCloseTo(referencedRatio * 200, 4);
-    expect(maskComponent?.['height']).toBeCloseTo(referencedRatio * 100, 4);
-    expect(maskItem?.transform?.position.x).toBe(0);
-    expect(maskItem?.transform?.position.y).toBe(0);
-    expect(maskItem?.parentId).toBe(precompItem?.id);
-    expect(orderedNames).not.toContain('clipped-precomp_mask');
-    expect(getMaskReferenceIds(clippedChildComponent)).toEqual([maskComponent?.['id']]);
+    expect(precompItem?.refId).toBe(referencedComposition.id);
+    expect(points?.[0]?.x).toBeCloseTo(-referencedRatio * 100, 4);
+    expect(points?.[0]?.y).toBeCloseTo(referencedRatio * 50, 4);
+    expect(points?.[2]?.x).toBeCloseTo(referencedRatio * 100, 4);
+    expect(points?.[2]?.y).toBeCloseTo(-referencedRatio * 50, 4);
   });
 
-  it('propagates a smaller automatic Precomp window across a nested Composition boundary', () => {
+  it('attaches independent MaskComponents across nested Precomp boundaries', () => {
     const outer = createMinimalLayer({
       orderIndex: 0,
       name: 'outer-clipped-precomp',
@@ -1132,32 +1170,14 @@ describe('convertIRToGE', () => {
     });
 
     const scene = convertIRSceneToGE(document).scene;
-    const reachableItemIds = collectReachableItemIds(scene);
-    const outerMaskComponentId = scene.items
-      .find(item => item.name === 'outer-clipped-precomp_mask')
-      ?.components?.[0]?.id;
-    const nestedChildComponentIds = new Set(scene.items
-      .filter(item => item.name === 'nested-child-solid' && reachableItemIds.has(item.id))
-      .flatMap(item => item.components ?? [])
-      .map(component => component.id));
-    const nestedChildMaskIds = (scene.components as unknown as Record<string, unknown>[])
-      .filter(component => nestedChildComponentIds.has(String(component['id'])))
-      .flatMap(component => getMaskReferenceIds(component));
-    const nestedChildMaskItemNames = nestedChildMaskIds.map(maskComponentId => {
-      const maskComponent = scene.components.find(component => component.id === maskComponentId);
-      const maskItem = scene.items.find(item => item.id === maskComponent?.item.id);
+    const outerItem = scene.items.find(item => item.name === 'outer-clipped-precomp');
+    const nestedItem = scene.items.find(item => item.name === 'nested-clipped-precomp');
 
-      return maskItem?.name;
-    });
-
-    expect(outerMaskComponentId).toBeDefined();
-    expect(nestedChildMaskIds.length).toBeGreaterThan(0);
-    expect(nestedChildMaskIds).toContain(outerMaskComponentId);
-    expect(nestedChildMaskItemNames).toContain('outer-clipped-precomp_mask');
-    expect(nestedChildMaskItemNames).toContain('nested-clipped-precomp_mask');
+    expect(findItemMaskComponent(scene, outerItem)).toBeDefined();
+    expect(findItemMaskComponent(scene, nestedItem)).toBeDefined();
   });
 
-  it('keeps an authored boundary that is inside a full-canvas automatic clip', () => {
+  it('keeps an authored Precomp MaskComponent separate from a nested automatic clip', () => {
     const outer = createMinimalLayer({
       orderIndex: 0,
       name: 'outer-authored-mask',
@@ -1221,31 +1241,14 @@ describe('convertIRToGE', () => {
     });
 
     const scene = convertIRSceneToGE(document).scene;
-    const reachableItemIds = collectReachableItemIds(scene);
-    const outerMaskComponentId = scene.items
-      .find(item => item.name === 'outer-authored-mask_mask' && reachableItemIds.has(item.id))
-      ?.components?.[0]?.id;
-    const nestedRendererComponentIds = new Set(scene.items
-      .filter(item => item.name === 'nested-clipped-renderer' && reachableItemIds.has(item.id))
-      .flatMap(item => item.components ?? [])
-      .map(component => component.id));
-    const nestedMaskComponentIds = (scene.components as unknown as Record<string, unknown>[])
-      .filter(component => nestedRendererComponentIds.has(String(component['id'])))
-      .flatMap(component => getMaskReferenceIds(component));
-    const nestedMaskItemNames = nestedMaskComponentIds.map(maskComponentId => {
-      const maskComponent = scene.components.find(component => component.id === maskComponentId);
-      const maskItem = scene.items.find(item => item.id === maskComponent?.item.id);
+    const outerMask = findItemMaskComponent(scene, scene.items.find(item => item.name === 'outer-authored-mask'));
+    const nestedMask = findItemMaskComponent(scene, scene.items.find(item => item.name === 'nested-local-clip'));
 
-      return maskItem?.name;
-    });
-
-    expect(outerMaskComponentId).toBeDefined();
-    expect(nestedMaskComponentIds.length).toBeGreaterThan(0);
-    expect(nestedMaskComponentIds.every(id => id === outerMaskComponentId)).toBe(true);
-    expect(nestedMaskItemNames.every(name => name === 'outer-authored-mask_mask')).toBe(true);
+    expect(((outerMask?.['masks'] as Array<{ path: { points: unknown[] } }>)?.[0])?.path.points).toHaveLength(7);
+    expect(((nestedMask?.['masks'] as Array<{ path: { points: unknown[] } }>)?.[0])?.path.points).toHaveLength(4);
   });
 
-  it('keeps a nested automatic clip that is inside an outer authored boundary', () => {
+  it('keeps a nested automatic clip alongside an outer authored Precomp mask', () => {
     const outer = createMinimalLayer({
       orderIndex: 0,
       name: 'outer-authored-boundary',
@@ -1300,24 +1303,12 @@ describe('convertIRToGE', () => {
     });
 
     const scene = convertIRSceneToGE(document).scene;
-    const reachableItemIds = collectReachableItemIds(scene);
-    const nestedMaskComponentId = scene.items
-      .find(item => item.name === 'nested-small-clip_mask' && reachableItemIds.has(item.id))
-      ?.components?.[0]?.id;
-    const nestedRendererComponentIds = new Set(scene.items
-      .filter(item => item.name === 'nested-small-renderer' && reachableItemIds.has(item.id))
-      .flatMap(item => item.components ?? [])
-      .map(component => component.id));
-    const nestedRendererMaskIds = (scene.components as unknown as Record<string, unknown>[])
-      .filter(component => nestedRendererComponentIds.has(String(component['id'])))
-      .flatMap(component => getMaskReferenceIds(component));
 
-    expect(nestedMaskComponentId).toBeDefined();
-    expect(nestedRendererMaskIds.length).toBeGreaterThan(0);
-    expect(nestedRendererMaskIds.every(id => id === nestedMaskComponentId)).toBe(true);
+    expect(findItemMaskComponent(scene, scene.items.find(item => item.name === 'outer-authored-boundary'))).toBeDefined();
+    expect(findItemMaskComponent(scene, scene.items.find(item => item.name === 'nested-small-clip'))).toBeDefined();
   });
 
-  it('keeps a propagated mask attached to its source hierarchy across nested transforms', () => {
+  it('keeps an outer Precomp MaskComponent on its placement item across nested transforms', () => {
     const outer = createMinimalLayer({
       orderIndex: 0,
       name: 'outer-hierarchy-mask',
@@ -1394,37 +1385,21 @@ describe('convertIRToGE', () => {
     const scene = convertIRSceneToGE(document).scene;
     const itemById = new Map(scene.items.map(item => [item.id, item] as const));
     const rootPrecompItem = scene.items.find(item => item.name === 'outer-hierarchy-mask');
-    const childOutputId = (rootPrecompItem?.content?.options as { refId?: string } | undefined)?.refId;
+    const childOutputId = rootPrecompItem?.refId;
     const childComponent = scene.components.find(component =>
       component.dataType === DataType.CompositionComponent && component.item.id === childOutputId,
-    ) as (typeof scene.components[number] & { items: Array<{ id: string }> }) | undefined;
-    const childItems = getCompositionItemIds(scene as unknown as Record<string, unknown>, childComponent?.item.id).map(id => ({ id })).map(reference => itemById.get(reference.id));
+    );
+    const childItems = getCompositionItemIds(scene as unknown as Record<string, unknown>, childComponent?.item.id)
+      .map(id => itemById.get(id));
     const parentItem = childItems.find(item => item?.name === 'nested-transform-parent');
     const nestedItem = childItems.find(item => item?.name === 'nested-parented-precomp');
-    const sourceMaskItem = scene.items.find(item => item.name === 'outer-hierarchy-mask_mask');
-    const nestedOutputId = (nestedItem?.content?.options as { refId?: string } | undefined)?.refId;
-    const nestedComponent = scene.components.find(component =>
-      component.dataType === DataType.CompositionComponent && component.item.id === nestedOutputId,
-    ) as (typeof scene.components[number] & { items: Array<{ id: string }> }) | undefined;
-    const nestedItems = getCompositionItemIds(scene as unknown as Record<string, unknown>, nestedComponent?.item.id).map(id => ({ id }))
-      .map(reference => itemById.get(reference.id))
-      .filter((item): item is NonNullable<typeof item> => item != null);
-    const nestedRendererItem = nestedItems.find(item => item.name === 'nested-parented-renderer');
-    const nestedRendererComponent = scene.components.find(
-      component => component.id === nestedRendererItem?.components?.[0]?.id,
-    ) as Record<string, unknown> | undefined;
-    const sourceMaskComponentId = sourceMaskItem?.components?.[0]?.id;
 
-    expect(sourceMaskItem).toBeDefined();
+    expect(findItemMaskComponent(scene, rootPrecompItem)).toBeDefined();
     expect(parentItem).toBeDefined();
-    expect(nestedItem).toBeDefined();
-    expect(sourceMaskItem?.parentId).toBe(rootPrecompItem?.id);
-    expect(childItems).not.toContain(sourceMaskItem);
-    expect(nestedItems).not.toContain(sourceMaskItem);
-    expect(getMaskReferenceIds(nestedRendererComponent)).toEqual([sourceMaskComponentId]);
+    expect(nestedItem?.refId).toBe(nested.content.compositionId);
   });
 
-  it('keeps nested authored masks when cross-composition containment cannot be proven', () => {
+  it('keeps nested authored MaskComponents on both outer Precomp and inner layer', () => {
     const outerMask: IRMask = {
       mode: IRMaskMode.Add,
       path: {
@@ -1465,33 +1440,9 @@ describe('convertIRToGE', () => {
     })];
 
     const scene = convertIRSceneToGE(document).scene;
-    const reachableItemIds = collectReachableItemIds(scene);
-    const childComponentIds = new Set(
-      scene.items
-        .filter(item => item.name === 'inner-masked-solid' && reachableItemIds.has(item.id))
-        .map(item => item.components?.[0]?.id)
-        .filter(id => id != null),
-    );
-    const childComponents = (scene.components as unknown as Record<string, unknown>[]).filter(component =>
-      childComponentIds.has(component['id'] as string),
-    );
-    const outerMaskComponentIds = new Set(scene.items
-      .filter(item => item.name === 'outer-masked-precomp_mask' && reachableItemIds.has(item.id))
-      .flatMap(item => item.components ?? [])
-      .map(component => component.id));
-    const innerMaskComponentIds = new Set(scene.items
-      .filter(item => item.name === 'inner-masked-solid_mask' && reachableItemIds.has(item.id))
-      .flatMap(item => item.components ?? [])
-      .map(component => component.id));
-    const masks = childComponents.map(component => component['mask'] as Record<string, unknown> | undefined);
 
-    expect(innerMaskComponentIds.size).toBeGreaterThan(0);
-    expect(masks.every(mask => {
-      const referenceIds = getMaskReferenceIds({ mask });
-
-      return referenceIds.some(id => innerMaskComponentIds.has(id)) &&
-        referenceIds.some(id => outerMaskComponentIds.has(id));
-    })).toBe(true);
+    expect(findItemMaskComponent(scene, scene.items.find(item => item.name === 'outer-masked-precomp'))).toBeDefined();
+    expect(findItemMaskComponent(scene, scene.items.find(item => item.name === 'inner-masked-solid'))).toBeDefined();
   });
 
   it('combines an authored Precomp mask with clipToBounds', () => {
@@ -1526,15 +1477,16 @@ describe('convertIRToGE', () => {
       localBounds: { x: 0, y: 0, width: 200, height: 100 },
     })];
     const result = convertIRSceneToGE(document);
-    const targetMasks = (result.scene.components as unknown as Record<string, unknown>[])
-      .map(component => component['mask'] as Record<string, unknown> | undefined)
-      .filter(mask => mask?.['isMask'] === false);
+    const precompItem = result.scene.items.find(item => item.name === 'authored-and-clipped');
+    const maskComponent = findItemMaskComponent(result.scene, precompItem);
 
     expect(result.diagnostics).not.toContainEqual(expect.objectContaining({
       code: 'GE_PRECOMP_CLIP_MASK_CONFLICT',
     }));
-    expect(targetMasks.length).toBeGreaterThan(0);
-    expect(targetMasks.every(mask => Array.isArray(mask?.['references']) && mask.references.length === 2)).toBe(true);
+    expect((maskComponent?.['masks'] as Array<{ operation?: number }> | undefined)?.map(m => m.operation)).toEqual([
+      0,
+      2,
+    ]);
   });
 
   it('combines an authored path mask with a Layer matte reference', () => {
@@ -1563,20 +1515,28 @@ describe('convertIRToGE', () => {
       matte: { sourceLayerId: source.id, mode: IRMatteMode.Geometry, inverted: true },
     });
     const result = convertIRSceneToGE(createTestIRScene(createMinimalIR([source, target])));
-    const itemById = new Map(result.scene.items.map(item => [item.id, item] as const));
-    const findComponentByItemName = (name: string) => result.scene.components.find(component =>
-      itemById.get(component.item.id)?.name === name,
-    ) as unknown as Record<string, unknown> | undefined;
-    const sourceComponent = findComponentByItemName(source.name ?? source.id);
-    const targetComponent = findComponentByItemName(target.name ?? target.id);
-    const pathMaskComponent = findComponentByItemName(`${target.name ?? target.id}_mask`);
-    const targetMask = targetComponent?.['mask'] as Record<string, unknown> | undefined;
+    const sourceItem = result.scene.items.find(item => item.name === (source.name ?? source.id));
+    const targetItem = result.scene.items.find(item => item.name === (target.name ?? target.id));
+    const sourceComponent = (result.scene.components as unknown as Record<string, unknown>[]).find(
+      component => component['item'] != null &&
+        (component['item'] as { id?: string }).id === sourceItem?.id &&
+        component['dataType'] === DataType.SpriteComponent,
+    );
+    const targetComponent = (result.scene.components as unknown as Record<string, unknown>[]).find(
+      component => component['item'] != null &&
+        (component['item'] as { id?: string }).id === targetItem?.id &&
+        component['dataType'] === DataType.SpriteComponent,
+    );
+    const pathMaskComponent = findItemMaskComponent(result.scene, targetItem);
 
-    expect(sourceComponent?.['mask']).toEqual({ isMask: true, alphaMaskEnabled: false });
-    expect(targetMask?.['references']).toEqual([
-      { mask: { id: pathMaskComponent?.['id'] }, inverted: false },
-      { mask: { id: sourceComponent?.['id'] }, inverted: true },
-    ]);
+    expect(sourceComponent?.['trackMatte']).toEqual({
+      isTrackMatte: true,
+      sourceVisible: true,
+    });
+    expect(targetComponent?.['trackMatte']).toEqual({
+      references: [{ source: { id: sourceComponent?.['id'] }, inverted: true }],
+    });
+    expect(pathMaskComponent?.['masks']).toHaveLength(1);
     expect(result.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'GE_MASK_MATTE_CONFLICT' }));
   });
 
@@ -1618,22 +1578,16 @@ describe('convertIRToGE', () => {
     const entryComponent = scene.components.find(component =>
       component.dataType === DataType.CompositionComponent && component.item.id === document.entryCompositionId,
     ) as (typeof scene.components[number] & {
-      items: Array<{ id: string }>;
       sceneBindings: Array<{ value: { id: string } }>;
     }) | undefined;
-    const orderedNames = getCompositionItemIds(scene as unknown as Record<string, unknown>, entryComponent?.item.id).map(id => ({ id })).map(reference => itemById.get(reference.id)?.name);
+    const orderedNames = getCompositionItemIds(scene as unknown as Record<string, unknown>, entryComponent?.item.id)
+      .map(id => itemById.get(id)?.name);
     const timelineNames = entryComponent?.sceneBindings.map(binding => itemById.get(binding.value.id)?.name);
-
     const precompItem = scene.items.find(item => item.name === 'masked-precomp');
-    const outputCompositionId = (precompItem?.content?.options as { refId?: string } | undefined)?.refId;
-    const outputComponent = scene.components.find(component =>
-      component.dataType === DataType.CompositionComponent && component.item.id === outputCompositionId,
-    ) as (typeof scene.components[number] & { items: Array<{ id: string }> }) | undefined;
-    const outputNames = getCompositionItemIds(scene as unknown as Record<string, unknown>, outputComponent?.item.id).map(id => ({ id })).map(reference => itemById.get(reference.id)?.name);
 
-    expect(orderedNames).toEqual(['bottom', 'masked-precomp', 'masked-precomp_mask', 'top']);
+    expect(orderedNames).toEqual(['bottom', 'masked-precomp', 'top']);
     expect(timelineNames).toEqual(['bottom', 'masked-precomp', 'top']);
-    expect(outputNames).not.toContain('masked-precomp_mask');
+    expect(findItemMaskComponent(scene, precompItem)).toBeDefined();
   });
 
   it('lowers instance-local Precomp opacity through a generated Composition variant', () => {
@@ -1661,7 +1615,7 @@ describe('convertIRToGE', () => {
 
     const result = convertIRSceneToGE(document);
     const precompItem = result.scene.items.find(item => item.name === 'transparent-precomp');
-    const outputCompositionId = (precompItem?.content?.options as Record<string, unknown>)['refId'];
+    const outputCompositionId = precompItem?.refId;
     const opacityAsset = (result.scene.miscs as unknown as Array<Record<string, unknown>>).find(misc => {
       const color = misc['colorOverLifetime'] as Record<string, unknown> | undefined;
 
@@ -1775,11 +1729,15 @@ describe('convertIRToGE', () => {
       }),
     ]);
     const scene = convertIRToGE(ir);
+    const miscById = new Map(scene.miscs.map(misc => [misc.id, misc] as const));
     const textureIds = scene.components
       .filter(component => component.dataType === DataType.SpriteComponent)
-      .map(component => (
-        component as unknown as { renderer: { texture?: { id: string } } }
-      ).renderer.texture?.id);
+      .map(component => {
+        const spriteId = (component as unknown as { sprite?: { id: string } }).sprite?.id;
+        const sprite = spriteId == null ? undefined : miscById.get(spriteId);
+
+        return (sprite as unknown as { texture?: { id: string } } | undefined)?.texture?.id;
+      });
 
     expect(scene.images).toHaveLength(1);
     expect(scene.textures).toHaveLength(1);
@@ -2021,18 +1979,21 @@ describe('convertIRToGE', () => {
     expect(orderedComponents[1]?.['strokeWidth']).toBeCloseTo(6 * ratio, 4);
   });
 
-  it('maps visibility.visible directly to the GE item', () => {
+  it('maps visibility.visible=false onto GE 3.10 ComponentData.enabled=false', () => {
     const ir = createMinimalIR([
       createMinimalLayer({
         orderIndex: 0,
         name: 'hidden',
-        type: 'null',
+        type: 'solid',
+        content: { color: [1, 0, 0, 1] },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
         visible: false,
       }),
     ]);
     const scene = convertIRToGE(ir);
 
-    expect(scene.items[0]?.visible).toBe(false);
+    expect(scene.items[0]).not.toHaveProperty('visible');
+    expect(scene.components.find(c => c.dataType === DataType.SpriteComponent)?.enabled).toBe(false);
   });
 
   it('generates a null layer', () => {
@@ -2209,8 +2170,8 @@ describe('convertIRToGE', () => {
       y: convert2dTo3dPoint(440, 650, 0, 720, 1280)[1],
     });
     const expectedPathPoints = [
-      convert2dTo3dPoint(300, 500, 0, 720, 1280),
-      convert2dTo3dPoint(420, 620, 0, 720, 1280),
+      convert2dTo3dPoint(380, 510, 0, 720, 1280),
+      convert2dTo3dPoint(500, 630, 0, 720, 1280),
     ];
 
     expect(pathPoints).toHaveLength(expectedPathPoints.length);
@@ -2403,7 +2364,7 @@ describe('GE layer generation', () => {
       }),
     ]);
     const scene = convertIRWithPreservedData(ir, {
-      'layer-0': { mask: { isMask: true, alphaMaskEnabled: false } },
+      'layer-0': { mask: { isTrackMatte: true, alphaMaskEnabled: false } },
     }).scene;
     const item = scene.items[0] as unknown as {
       transform: { position: { x: number; y: number; z: number } };
@@ -2673,8 +2634,8 @@ describe('parent-child relationship', () => {
     const childItem = scene.items.find(item => item.name === 'child');
     const parentItem = scene.items.find(item => item.name === 'parent');
 
-    expect(childItem).toMatchObject({ delay: 0, duration: 1, visible: true, parentId: parentItem?.id });
-    expect(parentItem).toMatchObject({ delay: 0, duration: 3, visible: false });
+    expect(childItem).toMatchObject({ delay: 0, duration: 1, parentId: parentItem?.id });
+    expect(parentItem).toMatchObject({ delay: 0, duration: 3 });
   });
 
   it('establishes parentId from normalized IR hierarchy', () => {

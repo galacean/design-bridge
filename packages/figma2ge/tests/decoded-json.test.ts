@@ -86,7 +86,7 @@ describe('decoded message (string enums)', () => {
   it('produces a valid GE scene with blob URLs (not figma protocol)', () => {
     const result = convertFigmaToEffects(decoded);
 
-    expect(result.scene.version).toBe(spec.JSONSceneVersion['3_7']);
+    expect(result.scene.version).toBe(spec.JSONSceneVersion.LATEST);
     expect(result.scene.items.length).toBeGreaterThan(0);
     expect(result.scene.components.length).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);

@@ -20,7 +20,6 @@ export function appendTimelineTracks(
   endBehavior: EndBehavior,
   animation: TransformAnimation,
   itemType: ItemType,
-  precompTimeOffset = 0,
 ): string {
   const objectBindingTrackId = createId();
   const childTrackIds: DataPath[] = [];
@@ -29,20 +28,12 @@ export function appendTimelineTracks(
   childTrackIds.push(toDataPath(appendTransformTrack(collector, delay, duration, endBehavior, animation)));
 
   if (isPrecompItemType(itemType)) {
-    const sourceOffset = Math.max(precompTimeOffset, 0);
-
     childTrackIds.push(toDataPath(appendSubCompositionTrack(
       collector,
-      delay - sourceOffset,
-      duration + sourceOffset,
+      delay,
+      duration,
       endBehavior,
     )));
-    // GE 2.9's SubComposition mixer writes the same Item active state as Activation.
-    // When source time starts early, repeat Activation last so it remains the final
-    // visibility decision while the nested Composition clock continues advancing.
-    if (sourceOffset > 0) {
-      childTrackIds.push(toDataPath(appendActivationTrack(collector, delay, duration, endBehavior)));
-    }
   }
 
   if (shouldAppendSpriteColorTrack(itemType)) {
@@ -155,27 +146,23 @@ function appendPlayableTrack(
 ): string {
   const assetId = createId();
 
-  const playableAsset: GeneratedMiscData = {
+  const playableAsset: TimelineClipData & GeneratedMiscData = {
     id: assetId,
     dataType: spec.assetDataType,
+    start: roundNumber(delay, 4),
+    duration: roundNumber(duration, 4),
+    endBehavior,
     ...spec.assetFields,
   };
 
   collector.miscs.push(playableAsset);
 
   const trackId = createId();
-  const clip: TimelineClipData = {
-    start: roundNumber(delay, 4),
-    duration: roundNumber(duration, 4),
-    endBehavior,
-    asset: toDataPath(assetId),
-  };
-
   const track: TrackAssetData & GeneratedMiscData = {
     id: trackId,
     dataType: spec.trackDataType,
     children: [],
-    clips: [clip],
+    clips: [toDataPath(assetId)],
   };
 
   collector.miscs.push(track);
@@ -226,9 +213,12 @@ export function restoreComponentTimelines(
     for (const object of timeline.objects) {
       const copy = remap(object);
 
-      const dataType = isRecord(copy) ? Object.values(DataType).find(type => type === copy['dataType']) : undefined;
+      if (!isRecord(copy)) {
+        continue;
+      }
+      const dataType = Object.values(DataType).find(type => type === copy['dataType']);
 
-      if (isRecord(copy) && typeof copy['id'] === 'string' && dataType != null) {
+      if (typeof copy['id'] === 'string' && dataType != null) {
         collector.miscs.push({ ...copy, id: copy['id'], dataType });
       }
     }

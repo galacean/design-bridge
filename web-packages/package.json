@@ -20,7 +20,7 @@
     "@galacean/dsl-ir": "workspace:*",
     "@galacean/ge-ir": "workspace:*",
     "@galacean/html2figma": "workspace:*",
-    "@galacean/lottie2ir": "workspace:*",
+    "@galacean/lottie-ir": "workspace:*",
     "@galacean/shader2ge": "workspace:*",
     "@galacean/svg2ir": "workspace:*",
     "adm-zip": "^0.5.16",

@@ -40,6 +40,19 @@ export function computeStaticPosition(
   anchorOffsetX = 0,
   anchorOffsetY = 0,
 ): [number, number, number] {
+  const layerData = ctx.layerDataById[layer.id];
+  const preservedBase = layerData?.positionOverLifetime != null ? layerData.transformBasePosition : undefined;
+
+  if (preservedBase != null) {
+    return convert2dTo3dPoint(
+      preservedBase[0] + anchorOffsetX,
+      preservedBase[1] + anchorOffsetY,
+      preservedBase[2],
+      ctx.width,
+      ctx.height,
+    );
+  }
+
   const transform = layer.transform;
 
   if (transform?.position?.type === 'keyframed' && transform.position.keyframes.length !== 1) {

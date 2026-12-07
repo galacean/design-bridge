@@ -25,7 +25,7 @@ const KEYS_BY_INVALIDATION_TARGET: Record<
   EffectsLayerPreservedDataInvalidationTarget,
   readonly (keyof EffectsLayerPreservedData)[]
 > = {
-  position: ['positionOverLifetime'],
+  position: ['positionOverLifetime', 'transformBasePosition'],
   rotation: ['rotationOverLifetime', 'itemEulerHintById', 'sourceHierarchy'],
   scale: ['sizeOverLifetime', 'transformBaseScale', 'sourceHierarchy'],
   color: ['colorOverLifetime', 'spriteStartColor'],

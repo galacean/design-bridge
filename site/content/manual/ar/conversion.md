@@ -8,7 +8,7 @@
 | الحزمة | الاتجاه | الغرض |
 | --- | --- | --- |
 | `@galacean/animation-ir` | نموذج تحريك ثنائي الأبعاد مستقل عن المصدر | الأنواع والإطارات المفتاحية والتحقق؛ مرجع IR الوحيد |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | استيراد طبقات وتحريك Lottie المدعومة |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | استيراد طبقات وتحريك Lottie المدعومة |
 | `@galacean/svg2ir` | SVG → IR / GE / طبقات ثابتة | استيراد متجهات ومشاهد وطبقات نصوص وصور |
 | `@galacean/ge-ir` | GE ↔ IR | تحليل وإنشاء Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | تمثيل قابل للتحرير وتحقق وإعادة تركيب محافظة |
@@ -20,7 +20,7 @@
 
 ## المدخل إلى IR
 
-يستخدم Lottie الدالة [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/)، وSVG الدالة [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)، وGE الدالة [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). تصف تشخيصات كل نتيجة الدلالات الموحدة أو المحذوفة أو غير المدعومة.
+يستخدم Lottie الدالة [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/)، وSVG الدالة [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)، وGE الدالة [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). تصف تشخيصات كل نتيجة الدلالات الموحدة أو المحذوفة أو غير المدعومة.
 
 ## تحرير ثنائي الاتجاه بين GE وIR وDSL
 

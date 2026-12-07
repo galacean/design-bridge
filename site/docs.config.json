@@ -105,9 +105,9 @@
         }
       },
       {
-        "key": "lottie2ir",
-        "name": "@galacean/lottie2ir",
-        "directory": "packages/lottie2ir",
+        "key": "lottie-ir",
+        "name": "@galacean/lottie-ir",
+        "directory": "packages/lottie-ir",
         "tsconfig": "tsconfig.json",
         "entries": [
           { "key": "root", "source": "src/index.ts", "types": "dist/index.d.ts" }

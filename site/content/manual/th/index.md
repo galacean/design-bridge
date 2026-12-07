@@ -12,7 +12,7 @@
 
 | สิ่งที่ต้องการทำ | เส้นทางแนะนำ | อ่าน |
 | --- | --- | --- |
-| นำแอนิเมชัน Lottie เข้า Galacean Effects | `lottie2ir` → `ge-ir` | [การนำเข้า Lottie และ SVG](./import-animation/) |
+| นำแอนิเมชัน Lottie เข้า Galacean Effects | `lottie-ir` → `ge-ir` | [การนำเข้า Lottie และ SVG](./import-animation/) |
 | แปลง SVG เป็นฉากแอนิเมชันหรือภาพคงที่แยกเลเยอร์ | `svg2ir` | [การนำเข้า Lottie และ SVG](./import-animation/) |
 | สร้างหรือแก้แอนิเมชันด้วยโปรแกรม | `animation-ir` | [สร้าง Animation IR](./author-animation-ir/) |
 | ให้ผู้ใช้หรือ AI แก้แอนิเมชัน GE เดิมผ่าน DSL | `ge-ir` + `dsl-ir` | [คู่มือแก้ไข DSL](./dsl-editing/), [การแก้ไขโดยรักษาความเที่ยงตรง](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 หลังติดตั้ง เรียกเพียงสองครั้งก็แปลง Lottie เป็น GE ได้:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

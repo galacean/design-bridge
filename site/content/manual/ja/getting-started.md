@@ -7,13 +7,13 @@ Design Bridge は組み合わせ可能な TypeScript 変換ライブラリーで
 Node.js 24 以上が必要です。必要なパッケージだけを導入できます。このリポジトリの開発には pnpm 10 を使用します。
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## 最初の変換
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | 入力 | 目的 | パッケージ |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE、IR または静的レイヤー | `@galacean/svg2ir` |
 | 既存 GE | 編集可能な DSL / IR | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [ベストプラクティス](../best-practices/)、[トラブルシューティング](../troubleshooting/)：推奨手順を適用し、現象から問題を特定します。
 6. [ローカルワークベンチ](../playground/)、[実行環境と制限](../runtime-and-limits/)：実際にデバッグし、実行境界を把握します。
 
-[convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) の入力契約も直接参照できます。
+[convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) の入力契約も直接参照できます。

@@ -74,7 +74,7 @@ file APIs on your development machine.
 
 - After editing `packages/*/src`, the dev server uses workspace sources, so no build is needed first.
 - Reproduce the problem in a page, then save the smallest input as a test fixture of the owning package.
-- Run one package's tests: `pnpm --filter @galacean/lottie2ir test`.
+- Run one package's tests: `pnpm --filter @galacean/lottie-ir test`.
 - Page details, batch APIs, and directory conventions are in the
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README.md).
 

@@ -8,7 +8,7 @@ her varlığı önce Animation IR'ye dönüştürmek gerekmez.
 | Paket | Yön | Amaç |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Kaynaktan bağımsız 2B animasyon modeli | Türler, anahtar kareler ve doğrulama; IR'nin tek kaynağı |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | Desteklenen Lottie katman ve animasyonları |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Desteklenen Lottie katman ve animasyonları |
 | `@galacean/svg2ir` | SVG → IR / GE / statik katmanlar | Vektör, sahne ve metin/resim katmanları |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene ayrıştırma ve üretme |
 | `@galacean/dsl-ir` | DSL ↔ IR | Düzenlenebilir ifade, doğrulama, koruyarak birleştirme |
@@ -20,7 +20,7 @@ Oklar mevcut yönleri gösterir, kayıpsızlığı garanti etmez. Sonuç tanıla
 
 ## Girdiden IR'ye
 
-Lottie için [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/), SVG için [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE için [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) kullanın. Tanılar normalize edilen, atılan veya desteklenmeyen anlamları bildirir.
+Lottie için [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/), SVG için [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/), GE için [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) kullanın. Tanılar normalize edilen, atılan veya desteklenmeyen anlamları bildirir.
 
 ## GE, IR ve DSL ile çift yönlü düzenleme
 

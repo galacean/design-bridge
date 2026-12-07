@@ -14,7 +14,7 @@ Web Packages 使用柔和的 Lab Theme 工作台。视觉基线为 `/ge2dsl-bund
 | 转换验证 | `/ge2ir`、`/ge2dsl` | 输入与验证模式、双侧预览、诊断与统计 |
 | 格式校验 | `/dsl-validator` | 筛选与执行、统计、文件结果与问题详情；版本信息按需展开 |
 | 帧对比 | `/frame-test`、`/svg-frame-test` | 文件列表、输入、原始 / 转换 / Diff、时间轴与报告 |
-| 批量回归 | `/auto-frame-test`、`/ge-auto-frame-test`、`/svg-auto-frame-test` | 执行状态、Mocha 报告、按文件分组的帧画廊 |
+| 批量回归 | `/auto-frame-test`、`/ge-auto-frame-test`、`/ge-lottie-auto-frame-test`、`/svg-auto-frame-test` | 执行状态、Mocha 报告、按文件分组的帧画廊 |
 
 `/html2figma` 与 `/figma2ge` 使用各自现有布局。柔和主题限定在 `.ui-soft-workbench` 内。
 

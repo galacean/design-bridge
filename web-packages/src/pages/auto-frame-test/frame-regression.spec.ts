@@ -7,7 +7,7 @@ import { renderFrameGallery } from '../../features/frame-comparison/regression/r
  * 从 fixtures URL 列表加载 Lottie JSON → convertLottie → 双侧渲染 → 帧对比 → 断言。
  * 每帧的 Lottie 截图、GE 截图、差异热力图会插入到 Mocha 测试结果中。
  */
-import type { LottieJSON } from '@galacean/lottie2ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import {
   FRAME_SAMPLE_COUNT,
   isFramePass,
@@ -92,7 +92,7 @@ export async function registerFrameRegressionSuite(
     return 0;
   }
 
-  describe(`Lottie→GE 帧回归测试 (${fixtures.length} files)`, function () {
+  describe(`Lottie → GE 批量帧回归 (${fixtures.length} files)`, function () {
     for (const fileName of fixtures) {
       it(fileName, async function () {
         if (isAborted(signal)) {

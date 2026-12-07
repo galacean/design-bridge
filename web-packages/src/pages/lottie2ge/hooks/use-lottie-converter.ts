@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { LottieJSON, LottieToIRResult } from '@galacean/lottie2ir';
+import type { LottieJSON, LottieToIRResult } from '@galacean/lottie-ir';
 import { convertLottieTextToGE } from '../../../features/lottie-conversion/convert-lottie-to-ge';
 import { readInputText } from '../../../features/local-inputs/input-api';
 import { useInputRequest } from '../../../features/local-inputs/use-input-request';

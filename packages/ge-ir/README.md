@@ -148,7 +148,7 @@ original GE import at that index. `convertIRToGE` restores and namespaces GE pay
 reconciles edited fields, and exports once. The assembled preserved data is used internally during export.
 Inputs are not mutated.
 
-Sources require trusted GE 3.6 data and self-contained compositions. Coupled systems must stay in one instance.
+Sources require trusted GE 3.6–3.10 data and self-contained compositions. Coupled systems must stay in one instance.
 DSL and GE adapters remain independent; source selection and paired sidecars belong to the application.
 
 ### Convert Animation IR to GE
@@ -164,11 +164,13 @@ console.info(exported.diagnostics);
 
 `convertIRToGE` validates the IR scene before conversion. `options.duration` can override the exported duration.
 
-Exports use GE JSONScene **3.7**, with `children` on compositions and items instead of
-`CompositionComponent.items`. Timeline assets and scene bindings retain playback and painter order.
-Text uses `autoResize` and separates glyph size from item scale. Output is verified with GE Player `2.11.0-alpha.1`.
-Consumers that read the former flat item list must traverse `children`; timeline-bound items use Timeline track
-order for rendering. GE import continues to accept 3.6 input and also reads the exported 3.7 hierarchy and text units.
+Exports use GE JSONScene **3.10** (`playerVersion.web: '2.11.0'`), with `children` on compositions and items,
+reference-based Timeline `clips` (`DataPath` references to playable assets), top-level `VFXItemData.refId`,
+`ComponentData.enabled`, `Sprite` assets, absolute `TransformPlayableAsset` curves, `MaskComponent`, and `trackMatte`.
+Timeline assets and scene bindings retain playback and painter order. Text uses `autoResize` and separates glyph size
+from item scale. Output is verified with GE Player `2.11.0`. Consumers that read the former flat item list must
+traverse `children`; timeline-bound items use Timeline track order for rendering. GE import accepts JSONScene **3.6**
+through **3.10**.
 
 ### Preserve GE-only data across a round trip
 
@@ -256,25 +258,23 @@ The converter does not guarantee arbitrary plugin payloads or every GE runtime v
 
 `convertIRToGE` generates the selected `entryCompositionId` and its reachable Precomp graph. Unreferenced IR
 compositions and their items, components, and timelines are not generated. Shared references reuse a composition
-unless clipping, masks, or inherited opacity require an instance-specific variant; unused originals are not emitted
-alongside those variants. To export another root, set `entryCompositionId` to that composition before conversion.
+unless inherited opacity or hidden placement requires an instance-specific variant; Precomp clipping and masks attach
+`MaskComponent` to the placement item without cloning the referenced composition, and unused originals are not emitted
+alongside variants. To export another root, set `entryCompositionId` to that composition before conversion.
 GE-owned resources retained through `preservedData` continue to follow the preservation rules below.
 
-### Mask export
+### Mask and track matte export
 
-Authored `layer.masks[]`, Precomp clipping, and Layer mattes compose into GE `mask.references[]` entries shaped as
-`{ mask: { id: componentId }, inverted: boolean }`. Mask sources retain their hierarchy across compositions.
-Redundant positive masks are removed only when their geometry shares the same coordinate space.
+Authored `layer.masks[]` and Precomp `clipToBounds` lower to GE 3.10 `MaskComponent` path masks (`MaskOperation.Add`,
+`Subtract`, and `Intersect`). Layer mattes (`layer.matte`) lower to component `trackMatte` options
+(`{ isTrackMatte: true, sourceVisible?, alphaMaskEnabled? }` on sources and
+`{ references: [{ source: { id: componentId }, inverted? }] }` on targets, omitting `false` defaults).
+Redundant Precomp clip masks are removed when an authored positive mask already contains or matches the viewport.
 
-This is a breaking contract change: replace IR `mask: value` with `masks: [value]` and GE
-`mask: { reference, inverted }` with `mask: { references: [{ mask: reference, inverted }] }`.
-Import accepts legacy singular references and converts them to `references[]`; existing array references take precedence.
-Export emits only array references, without modifying caller-owned input JSON. Playback requires a Runtime that reads
-`mask.references[]`; the workbench uses GE `2.11.0-alpha.1` with matching plugins.
-
-Positive references intersect and inverted references subtract. Multiple positive Add masks require a union, which
-this Runtime model cannot express: additional positive Add entries are omitted with `GE_MASK_ADD_UNION_UNSUPPORTED`.
-GE import still keeps multiple references in the paired preserved data instead of reconstructing an authored stack.
+Import reads GE 3.10 `MaskComponent` path masks directly into `layer.masks[]` and normalizes single `trackMatte`
+references (as well as legacy `< 3.10` `mask.reference` and `mask.references[]`) into `layer.matte` or `layer.masks[]`.
+Multiple `trackMatte` references remain in the paired preserved data instead of entering V1 IR. Playback targets
+GE `2.11.0` with matching plugins.
 
 ## Preserved data
 

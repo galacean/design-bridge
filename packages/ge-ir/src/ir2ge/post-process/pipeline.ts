@@ -4,7 +4,7 @@ import { roundNumber } from '../../common/math';
 import type { ECSCollector, GeneratedItemBinding } from '../types';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
 import { applyParenting } from './parenting';
-import { applyMasks, type MaskLayerLookup, type RuntimeMaskState } from './mask';
+import { applyMasks, type MaskLayerLookup } from './mask';
 import { applyLayerMattes } from './matte';
 import { applyGEMaskRemap } from './ge-mask-remap';
 import { normalizeHierarchyActivationIntervals } from './normalize-activation-intervals';
@@ -16,13 +16,11 @@ interface PostProcessState {
   compositionById: ReadonlyMap<string, IRComposition>;
   /** Per-layer lookups used during mask generation. */
   maskLookup: MaskLayerLookup;
-  runtimeMaskState: RuntimeMaskState;
   layerToItemId: Record<string, string>;
   layerToComponentId: Record<string, string>;
   ratio: number;
   width: number;
   height: number;
-  frameRate: number;
   /** Remaps preserved mask references. */
   geComponentIdToNewId: Record<string, string>;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
@@ -33,21 +31,30 @@ interface PostProcessState {
 export function applyPostProcess(ir: IRComposition, state: PostProcessState): void {
   const { collector, itemBindings, layerToItemId, ratio, width, height } = state;
 
-  applyParenting(ir.layers, collector.items, layerToItemId, ratio, width, height);
-  applyMasks(
-    ir,
-    collector,
-    itemBindings,
+  applyParenting(
+    ir.layers,
+    collector.items,
+    layerToItemId,
     ratio,
     width,
     height,
-    state.frameRate,
+    itemBindings,
+    collector.miscs,
+    state.layerDataById,
+  );
+  applyMasks(
+    ir,
+    collector,
+    ratio,
     state.maskLookup,
     state.compositionById,
-    state.runtimeMaskState,
+  );
+  applyLayerMattes(
+    ir,
+    collector,
+    state.layerToComponentId,
     state.diagnostics,
   );
-  applyLayerMattes(ir, collector, state.layerToComponentId, state.runtimeMaskState, state.diagnostics);
   // Generated IR masks already use regenerated IDs; only preserved Effects masks need remapping.
   if (Object.values(state.layerDataById).some(layerData => layerData.mask != null)) {
     applyGEMaskRemap(collector, state.geComponentIdToNewId);

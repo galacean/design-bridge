@@ -136,7 +136,7 @@ const exported = convertIRToGE(converted.scene, {
 `convertIRToGE` 通过 `options.sources` 恢复和隔离 GE payload、协调编辑字段，再一次导出。
 组装后的保真数据仅在导出内部使用，输入不会被修改。
 
-来源需要可信的 GE 3.6 保真数据和不含嵌套合成的自包含 Composition；互相引用的系统必须放在同一实例中。
+来源需要可信的 GE 3.6–3.10 保真数据和不含嵌套合成的自包含 Composition；互相引用的系统必须放在同一实例中。
 DSL 与 GE adapter 不相互依赖，来源选择与两份 sidecar 的配对由应用负责。
 
 ### Animation IR 转 GE
@@ -152,11 +152,13 @@ console.info(exported.diagnostics);
 
 `convertIRToGE` 会在转换前校验 IR Scene。`options.duration` 可以覆盖导出时长。
 
-输出采用 GE JSONScene **3.7**：合成和元素通过 `children` 表达层级，不再输出
-`CompositionComponent.items`。Timeline 资产和场景绑定继续负责播放与绘制顺序。
-文本使用 `autoResize`，字形尺寸与元素缩放分离；输出已使用 GE Player `2.11.0-alpha.1` 验证。
+输出采用 GE JSONScene **3.10**（`playerVersion.web: '2.11.0'`）：合成和元素通过 `children` 表达层级，Timeline
+`clips` 使用指向 playable asset 的 `DataPath` 引用，预合成引用提升为 `VFXItemData.refId`，隐藏图层通过
+`ComponentData.enabled`（或轨道遮罩源的 `trackMatte.sourceVisible`）表达，Sprite 纹理引用 `Sprite` 资产，
+`TransformPlayableAsset` 使用绝对曲线，路径蒙版与轨道遮罩分别导出为 `MaskComponent` 和 `trackMatte`。
+文本使用 `autoResize`，字形尺寸与元素缩放分离；输出已使用 GE Player `2.11.0` 验证。
 读取旧版平铺元素列表的调用方需要改为遍历 `children`；有 Timeline 绑定的元素按轨道顺序绘制。
-GE 导入仍接受 3.6 输入，同时支持导出的 3.7 层级和文本单位。
+GE 导入兼容 JSONScene **3.6** 至 **3.10**。
 
 ### 在 GE 往返中保留 GE-only 数据
 
@@ -241,25 +243,20 @@ const exported = convertIRToGE(updatedScene, {
 ### Composition 导出
 
 `convertIRToGE` 生成选定的 `entryCompositionId` 及其可达 Precomp 引用链，不生成未引用的 IR 合成及其
-图层、组件和时间轴。普通引用复用同一合成；裁剪、蒙版或继承透明度需要实例专属副本时，只生成需要的副本，
-不附带未使用的原始合成。导出其他根合成时，先将 `entryCompositionId` 设为目标合成。
-通过 `preservedData` 保留的 GE 专属资源仍遵循下文的保真规则。
+图层、组件和时间轴。普通引用复用同一合成；Precomp 裁剪和路径蒙版直接挂在预合成实例的 `MaskComponent` 上，
+无需复制被引用合成；仅在继承透明度或隐藏祖先需要实例专属变体时才生成对应副本，且不附带未使用的原始合成。
+导出其他根合成时，先将 `entryCompositionId` 设为目标合成。通过 `preservedData` 保留的 GE 专属资源仍遵循下文的保真规则。
 
-### Mask 导出
+### Mask 与 TrackMatte 导出
 
-`layer.masks[]`、Precomp 画布裁剪和 Layer matte 组合为 GE `mask.references[]`，每项为
-`{ mask: { id: componentId }, inverted: boolean }`。跨 Composition 的 Mask source 保留原层级；
-仅在相同坐标空间内消除包含关系明确的冗余正向 Mask。
+`layer.masks[]` 与 Precomp `clipToBounds` 导出为 GE 3.10 的 `MaskComponent` 路径蒙版（支持 `Add`、`Subtract`、
+`Intersect` 操作）；`layer.matte` 导出为组件的 `trackMatte` 配置（来源端 `{ isTrackMatte: true, sourceVisible?, alphaMaskEnabled? }`，
+目标端 `{ references: [{ source: { id: componentId }, inverted? }] }`，默认 `false` 字段省略）。
+当单个正向 authored Mask 已包含或等于 Precomp 画布边界时，冗余裁剪路径会被消除。
 
-这是破坏性契约调整：IR 的 `mask: value` 改为 `masks: [value]`，GE 的
-`mask: { reference, inverted }` 改为 `mask: { references: [{ mask: reference, inverted }] }`。
-导入时兼容旧版单数引用，并转换为 `references[]`；已有的数组引用优先。
-导出只生成数组引用，不修改调用方的输入 JSON。播放需要读取 `mask.references[]` 的 Runtime；
-工作台使用 GE `2.11.0-alpha.1` 及同版本插件。
-
-正向引用取交集，反向引用扣除。多个正向 Add 需要并集，当前 Runtime 模型无法表达，
-额外正向 Add 会被丢弃并报告 `GE_MASK_ADD_UNION_UNSUPPORTED`。
-GE 导入仍将多个 references 保存在配对保真数据中，不重建 authored Mask 栈。
+导入时直接将 GE 3.10 `MaskComponent` 解析为 `layer.masks[]`，并将单个 `trackMatte` 引用（以及 `< 3.10` 旧版
+`mask.reference` / `mask.references[]`）规范化为 `layer.matte` 或 `layer.masks[]`；多个 `trackMatte` 引用保留在
+配对保真数据中。播放面向 GE `2.11.0` 及同版本插件。
 
 ## 保真数据
 

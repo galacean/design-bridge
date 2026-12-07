@@ -8,7 +8,7 @@ Design Bridge はアニメーションモデル、デザインファイル、Sha
 | パッケージ | 変換方向 | 主な用途 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | ソース非依存の 2D アニメーションモデル | 型、キーフレーム、モデル検証。IR の唯一の正本 |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | 対応 Lottie レイヤーとアニメーションの取り込み |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 対応 Lottie レイヤーとアニメーションの取り込み |
 | `@galacean/svg2ir` | SVG → IR / GE / 静的レイヤー | ベクトル入力、シーン出力、画像・テキスト分離 |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene の解析と生成 |
 | `@galacean/dsl-ir` | DSL ↔ IR | 編集可能表現、検証、忠実な再構築 |
@@ -20,7 +20,7 @@ Design Bridge はアニメーションモデル、デザインファイル、Sha
 
 ## 入力から IR へ
 
-Lottie は [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/)、SVG は [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)、GE は [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) を使用します。各結果の診断は正規化、破棄、非対応とした意味を示します。
+Lottie は [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/)、SVG は [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)、GE は [convertGEToIR](../../api/ge-ir/current/convertGEToIR/) を使用します。各結果の診断は正規化、破棄、非対応とした意味を示します。
 
 ## GE、IR、DSL の双方向編集
 

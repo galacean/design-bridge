@@ -6,7 +6,7 @@
 
 | 來源 | 位置 | 要看什麼 |
 | --- | --- | --- |
-| `lottie2ir`、`ge-ir`、`dsl-ir` | `diagnostics[]` | `severity`、`action`（`normalized` / `approximated` / `dropped` / `unsupported`）、`path` |
+| `lottie-ir`、`ge-ir`、`dsl-ir` | `diagnostics[]` | `severity`、`action`（`normalized` / `approximated` / `dropped` / `unsupported`）、`path` |
 | `svg2ir` | `warnings[]` | 被降級或丟棄的 SVG 特性 |
 | `shader2ge` | `diagnostics[]` | `code` 與 `severity`；**error 必須先處理** |
 | `figma2ge` | `issues[]` | warning 與 error，另有 `debugMap` 用於定位節點 |

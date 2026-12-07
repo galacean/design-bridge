@@ -7,13 +7,13 @@
 يلزم Node.js 24 أو أحدث. يمكن تثبيت الحزم المطلوبة منفردة؛ يستخدم تطوير المستودع pnpm 10.
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 ## التحويل الأول
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);
@@ -27,7 +27,7 @@ console.info(result.diagnostics, effects.scene);
 
 | المدخل | الهدف | الحزمة |
 | --- | --- | --- |
-| Lottie JSON / ZIP | GE | `@galacean/lottie2ir` + `@galacean/ge-ir` |
+| Lottie JSON / ZIP | GE | `@galacean/lottie-ir` + `@galacean/ge-ir` |
 | SVG | GE أو IR أو طبقات ثابتة | `@galacean/svg2ir` |
 | GE موجود | DSL / IR قابل للتحرير | `@galacean/ge-ir` + `@galacean/dsl-ir` |
 | HTML / CSS | Figma | `@galacean/html2figma` |
@@ -43,4 +43,4 @@ console.info(result.diagnostics, effects.scene);
 5. [أفضل الممارسات](../best-practices/)، [استكشاف الأخطاء](../troubleshooting/): طبق التوصيات وحدد المشكلات حسب أعراضها.
 6. [مساحة العمل المحلية](../playground/)، [البيئات والقيود](../runtime-and-limits/): جرب التصحيح المباشر وافهم حدود التشغيل.
 
-يمكنك أيضاً مراجعة عقد مدخل [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/) مباشرةً.
+يمكنك أيضاً مراجعة عقد مدخل [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/) مباشرةً.

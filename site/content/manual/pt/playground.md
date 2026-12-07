@@ -69,7 +69,7 @@ defina `CHROME_EXECUTABLE` se a detecção automática falhar. Use o ambiente e 
 
 - Após modificar `packages/*/src`, o servidor usa fontes do workspace sem build prévio.
 - Reproduza o problema na página e salve a entrada mínima como fixture de teste do pacote correspondente.
-- Execute testes de um único pacote: `pnpm --filter @galacean/lottie2ir test`.
+- Execute testes de um único pacote: `pnpm --filter @galacean/lottie-ir test`.
 - Detalhes de páginas, interfaces em lote e convenções de diretórios estão no
   [README do web-packages](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md) do repositório.
 

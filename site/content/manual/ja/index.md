@@ -12,7 +12,7 @@
 
 | 目的 | 推奨経路 | 参照 |
 | --- | --- | --- |
-| Lottie を Galacean Effects で使用 | `lottie2ir` → `ge-ir` | [Lottie と SVG の取り込み](./import-animation/) |
+| Lottie を Galacean Effects で使用 | `lottie-ir` → `ge-ir` | [Lottie と SVG の取り込み](./import-animation/) |
 | SVG をアニメーションシーンや静的レイヤーに変換 | `svg2ir` | [Lottie と SVG の取り込み](./import-animation/) |
 | コードでアニメーションを生成・編集 | `animation-ir` | [Animation IR の作成](./author-animation-ir/) |
 | ユーザーや AI が DSL で既存 GE を変更 | `ge-ir` + `dsl-ir` | [DSL 編集ガイド](./dsl-editing/)、[忠実な編集](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 インストール後は 2 回の呼び出しで Lottie → GE を変換できます。
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

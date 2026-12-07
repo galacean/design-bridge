@@ -5,10 +5,10 @@ Galacean Effects (GE) sahnesine dönüştürüp tanıları okuyabileceksiniz.
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` Lottie JSON nesnesi veya serileştirilmiş dize alır. Dönüşüm senkrondur; başarısızlıkta `LottieConverterError` fırlatır.
+`@galacean/lottie-ir` Lottie JSON nesnesi veya serileştirilmiş dize alır. Dönüşüm senkrondur; başarısızlıkta `LottieConverterError` fırlatır.
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 Varlıklar genellikle ZIP gelir. Önce JSON ve kaynakları çıkarın; sonra dönüştürün. ZIP kaynakları Data URL olur.
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

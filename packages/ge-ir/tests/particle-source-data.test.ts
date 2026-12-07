@@ -352,4 +352,109 @@ describe('GE particle source data', () => {
       /does not reference an IR Particle Layer/,
     );
   });
+
+  it('extracts and places GE 3.10 particle sources with hierarchy children and rejects unsupported versions', () => {
+    const source310: Record<string, unknown> = {
+      version: '3.10', type: 'ge', compositionId: 'burst-comp',
+      compositions: [{
+        id: 'burst-comp', name: 'Burst 3.10', duration: 2, startTime: 0, endBehavior: 5,
+        previewSize: [640, 480], components: [{ id: 'burst-runtime' }], children: [{ id: 'carrier-null' }],
+      }],
+      items: [
+        {
+          id: 'carrier-null', name: 'Carrier', type: ItemType.null, duration: 2, delay: 0,
+          components: [], children: [{ id: 'spark-item' }],
+          transform: { position: { x: 0, y: 0, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'spark-item', name: 'Sparks', type: ItemType.particle, parentId: 'carrier-null', duration: 2, delay: 0,
+          components: [{ id: 'spark-system' }], children: [],
+          transform: {
+            position: { x: 0.5, y: -0.25, z: 0 }, eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+          },
+        },
+      ],
+      components: [
+        {
+          id: 'burst-runtime', dataType: DataType.CompositionComponent, item: { id: 'burst-comp' },
+          timelineAsset: { id: 'burst-timeline' },
+          sceneBindings: [
+            { key: { id: 'carrier-track' }, value: { id: 'carrier-null' } },
+            { key: { id: 'spark-track' }, value: { id: 'spark-item' } },
+          ],
+        },
+        {
+          id: 'spark-system', dataType: DataType.ParticleSystem, item: { id: 'spark-item' },
+          shape: { type: 2, shape: 'Cone', arcMode: ShapeArcMode.RANDOM, angle: 20, radius: 0.2, arc: 360 },
+          options: { maxCount: 64, startLifetime: [ValueType.CONSTANT, 1.5] },
+          emission: { rateOverTime: [ValueType.CONSTANT, 16] },
+          positionOverLifetime: { startSpeed: [ValueType.CONSTANT, 3] },
+        },
+      ],
+      images: [], textures: [], fonts: [], plugins: [],
+      geometries: [], materials: [], shaders: [], bins: [], animations: [],
+      miscs: [
+        {
+          id: 'burst-timeline', dataType: DataType.TimelineAsset,
+          tracks: [{ id: 'carrier-track' }, { id: 'spark-track' }],
+        },
+        { id: 'carrier-track', dataType: DataType.ObjectBindingTrack, children: [{ id: 'carrier-act' }], clips: [] },
+        { id: 'carrier-act', dataType: DataType.ActivationTrack, children: [], clips: [{ id: 'carrier-clip' }] },
+        { id: 'carrier-clip', dataType: DataType.ActivationPlayableAsset, start: 0, duration: 2, endBehavior: 4 },
+        { id: 'spark-track', dataType: DataType.ObjectBindingTrack, children: [{ id: 'spark-act' }], clips: [] },
+        { id: 'spark-act', dataType: DataType.ActivationTrack, children: [], clips: [{ id: 'spark-clip' }] },
+        { id: 'spark-clip', dataType: DataType.ActivationPlayableAsset, start: 0, duration: 2, endBehavior: 5 },
+      ],
+    };
+
+    const imported = convertGEToIR(source310, { frameRate: 30 });
+    const entry = getIRSceneEntryComposition(imported.scene);
+    const hostScene = {
+      ...imported.scene,
+      entryCompositionId: 'host-comp',
+      compositions: [
+        {
+          id: 'host-comp', name: 'Host', width: 720, height: 1280, frameRate: 30, inPoint: 0, outPoint: 60,
+          endBehavior: entry.endBehavior,
+          layers: [{
+            id: 'placed-burst', name: 'Placed Burst', type: 'precomp' as const, visible: true,
+            time: { inFrame: 0, outFrame: 60 }, localBounds: { x: 0, y: 0, width: 640, height: 480 },
+            content: { compositionId: 'mapped-burst-comp', clipToBounds: false },
+            transform: {
+              position: { type: 'static' as const, value: [360, 640, 0] as [number, number, number] },
+              scale: { type: 'static' as const, value: [0.5, 0.5, 0.5] as [number, number, number] },
+            },
+          }],
+        },
+        {
+          ...entry,
+          id: 'mapped-burst-comp',
+          layers: entry.layers.map(layer => ({
+            ...layer,
+            id: `mapped-${layer.id}`,
+            ...(layer.parentId != null && { parentId: `mapped-${layer.parentId}` }),
+          })),
+        },
+      ],
+    };
+    const idMap: Record<string, string> = {
+      'burst-comp': 'mapped-burst-comp',
+      ...Object.fromEntries(entry.layers.map(layer => [layer.id, `mapped-${layer.id}`])),
+    };
+
+    const exported = convertIRToGE(hostScene, {
+      sources: [{ scene: imported.scene, preservedData: imported.preservedData, idMap }],
+    });
+
+    expect(exported.scene.version).toBe('3.10');
+    expect(exported.scene.items.find(item => item.name === 'Placed Burst')?.refId).toBe('mapped-burst-comp');
+    expect(exported.scene.components.some(component => component.dataType === DataType.ParticleSystem)).toBe(true);
+    expect(() => convertIRToGE(hostScene, {
+      sources: [{
+        scene: imported.scene,
+        preservedData: { ...imported.preservedData, sourceScene: { ...source310, version: '3.0' } },
+        idMap,
+      }],
+    })).toThrow(/Particle sources require preserved GE 3\.10 data/);
+  });
 });

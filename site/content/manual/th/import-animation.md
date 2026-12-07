@@ -5,10 +5,10 @@
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` รับออบเจ็กต์ Lottie JSON หรือสตริงที่ซีเรียลไลซ์ การแปลงเป็นแบบซิงโครนัส และโยน `LottieConverterError` เมื่อล้มเหลว
+`@galacean/lottie-ir` รับออบเจ็กต์ Lottie JSON หรือสตริงที่ซีเรียลไลซ์ การแปลงเป็นแบบซิงโครนัส และโยน `LottieConverterError` เมื่อล้มเหลว
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 ไฟล์มักส่งมอบเป็น ZIP ให้แยก JSON และทรัพยากรก่อนส่งเข้าตัวแปลง ทรัพยากรใน ZIP จะถูกแปลงเป็น Data URL
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

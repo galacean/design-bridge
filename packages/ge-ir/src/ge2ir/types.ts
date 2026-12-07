@@ -33,13 +33,13 @@ export interface GESceneContext {
   irCompositionId: string;
   compositionIdBySourceId: ReadonlyMap<string, string>;
   compositionStartFrameBySourceId: ReadonlyMap<string, number>;
+  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number }>;
   compositionStartTime: number;
   resourceBaseUrl?: string;
   width: number;
   height: number;
   frameRate: number;
   ratio: number;
-  textScaleIncludesSize?: boolean;
   duration: number;
   inPoint: number;
   outPoint: number;

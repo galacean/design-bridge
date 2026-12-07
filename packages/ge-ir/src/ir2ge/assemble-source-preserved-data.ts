@@ -1,4 +1,5 @@
 import type { IRScene } from '@galacean/animation-ir';
+import { JSONSceneVersion } from '@galacean/effects-specification';
 import type { IRToGEOptions } from '../conversion';
 import { isRecord } from '../common/json-normalization';
 import {
@@ -20,8 +21,8 @@ export function assembleSourcePreservedData(scene: IRScene, options: IRToGEOptio
     const source = input.preservedData;
     const raw = source.sourceScene;
 
-    if (raw == null || raw['version'] !== '3.6') {
-      throw new TypeError('[ge-ir:sources] Particle sources require preserved GE 3.6 data.');
+    if (raw == null || raw['version'] !== JSONSceneVersion.LATEST) {
+      throw new TypeError(`[ge-ir:sources] Particle sources require preserved GE ${JSONSceneVersion.LATEST} data.`);
     }
     const groups = source.particleSourceData.particleEffectGroups.filter(group =>
       scene.compositions.some(composition => composition.id === input.idMap[group.irCompositionId]),

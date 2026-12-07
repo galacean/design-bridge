@@ -86,10 +86,8 @@ describe('supported GE fidelity', () => {
       { key: { id: 'component-track' }, value: { id: 'renderer' } },
     ]) });
     expect(result.miscs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'color-asset' }),
-      expect.objectContaining({ id: 'color-track', clips: [{
-        start: 0.25, duration: 1.5, endBehavior: 4, asset: { id: 'color-asset' },
-      }] }),
+      expect.objectContaining({ id: 'color-asset', start: 0.25, duration: 1.5, endBehavior: 4 }),
+      expect.objectContaining({ id: 'color-track', clips: [{ id: 'color-asset' }] }),
       expect.objectContaining({ children: expect.arrayContaining([{ id: 'component-track' }]) }),
     ]));
   });
@@ -147,7 +145,7 @@ describe('supported GE fidelity', () => {
 
     expect(result.items.find(item => item.id === 'sprite')).toMatchObject({ duration: 0.5, endBehavior: 5 });
     expect(result.miscs).toContainEqual(expect.objectContaining({
-      dataType: DataType.ActivationTrack, clips: [expect.objectContaining({ duration: 2 })],
+      dataType: DataType.ActivationPlayableAsset, duration: 2,
     }));
     const edited = structuredClone(imported.scene);
 
@@ -205,9 +203,36 @@ describe('supported GE fidelity', () => {
       content: { options: { refId: 'nested' } },
       transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } });
     const imported = convertGEToIR(source, { frameRate: 30 });
-    const result = convertIRToGE(imported.scene, { preservedData: imported.preservedData }).scene;
+    const precompLayer = imported.scene.compositions[0].layers[0];
 
-    expect(result.items.find(item => item.id === 'precomp')?.transform?.scale).toEqual({ x: 1, y: 1, z: 1 });
+    expect(precompLayer.localBounds).toEqual({ x: 0, y: 0, width: 320, height: 240 });
+    expect(precompLayer.transform?.anchor).toEqual({ type: 'static', value: [160, 120, 0] });
+    expect(precompLayer.transform?.position).toEqual({ type: 'static', value: [320, 240, 0] });
+    expect(precompLayer.transform?.scale?.type).toBe('static');
+    if (precompLayer.transform?.scale?.type !== 'static') {
+      throw new Error('expected normalized static precomp scale');
+    }
+    expect(precompLayer.transform.scale.value[0]).toBeCloseTo(2, 3);
+    expect(precompLayer.transform.scale.value[1]).toBeCloseTo(2, 3);
+    expect(precompLayer.transform.scale.value[2]).toBe(1);
+
+    for (const exported of [
+      convertIRToGE(imported.scene, { preservedData: imported.preservedData }).scene,
+      convertIRToGE(imported.scene).scene,
+    ]) {
+      const precompItem = exported.items.find(item => item.id === 'precomp' || item.name === 'precomp');
+      const transformAsset = exported.miscs.find(misc => misc.dataType === DataType.TransformPlayableAsset) as
+        | { sizeOverLifetime?: { x?: [number, number]; y?: [number, number]; z?: [number, number] } }
+        | undefined;
+      const baseScale = precompItem?.transform?.scale;
+      const sizeOverLifetime = transformAsset?.sizeOverLifetime;
+
+      expect(baseScale?.x).toBeCloseTo(0.5, 4);
+      expect(baseScale?.y).toBeCloseTo(0.5, 4);
+      expect(sizeOverLifetime?.x?.[1]).toBeCloseTo(1, 10);
+      expect(sizeOverLifetime?.y?.[1]).toBeCloseTo(1, 10);
+      expect(sizeOverLifetime?.z?.[1]).toBeCloseTo(1, 10);
+    }
   });
 
   it('uses Item timing when its binding track has no Activation clip', () => {

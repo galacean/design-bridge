@@ -12,7 +12,7 @@ Her paket tek adımı üstlenir; uygulama gerektiğinde birleştirir. Yeni anima
 
 | Amaç | Önerilen yol | Okuma |
 | --- | --- | --- |
-| Lottie'yi Galacean Effects'te oynatma | `lottie2ir` → `ge-ir` | [Lottie ve SVG](./import-animation/) |
+| Lottie'yi Galacean Effects'te oynatma | `lottie-ir` → `ge-ir` | [Lottie ve SVG](./import-animation/) |
 | SVG'den sahne veya statik katmanlar | `svg2ir` | [Lottie ve SVG](./import-animation/) |
 | Kodla animasyon üretme/düzenleme | `animation-ir` | [Animation IR yazımı](./author-animation-ir/) |
 | Kullanıcı/AI ile mevcut GE'yi DSL'den düzenleme | `ge-ir` + `dsl-ir` | [DSL düzenleme](./dsl-editing/), [Koruma](./fidelity-editing/) |
@@ -26,7 +26,7 @@ Her paket tek adımı üstlenir; uygulama gerektiğinde birleştirir. Yeni anima
 Kurulumdan sonra iki çağrı Lottie'yi GE'ye dönüştürür:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

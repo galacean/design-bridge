@@ -10,7 +10,7 @@
 | แพ็กเกจ | จุดเข้าและสภาพแวดล้อม |
 | --- | --- |
 | `animation-ir` | จุดเข้าราก ESM ให้ชนิดข้อมูล ส่วน `/validator`, `/adapter` ให้เครื่องมือตรวจสอบและปรับรูปแบบร่วม |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | จุดเข้ารากสาธารณะ มีบิลด์ ESM และ CommonJS |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | จุดเข้ารากสาธารณะ มีบิลด์ ESM และ CommonJS |
 | `svg2ir` | conditional exports ที่รากเลือกการเริ่ม `svgdom` ใน Node หรือจุดเข้าเบราว์เซอร์อัตโนมัติ ไม่มีพาธย่อย `/node` |
 | `html2figma` | รากและ `/node` ใช้ Playwright Chromium ส่วน `/browser` และจุดเข้า `/zip`, `/file`, `/clipboard` ใช้ API เบราว์เซอร์ |
 

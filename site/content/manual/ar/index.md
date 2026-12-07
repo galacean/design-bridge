@@ -12,7 +12,7 @@
 
 | الهدف | المسار المقترح | القراءة |
 | --- | --- | --- |
-| إدخال تحريك Lottie إلى Galacean Effects | `lottie2ir` → `ge-ir` | [Lottie وSVG](./import-animation/) |
+| إدخال تحريك Lottie إلى Galacean Effects | `lottie-ir` → `ge-ir` | [Lottie وSVG](./import-animation/) |
 | تحويل SVG لمشهد أو طبقات ثابتة | `svg2ir` | [Lottie وSVG](./import-animation/) |
 | إنشاء التحريك أو تحريره برمجياً | `animation-ir` | [إنشاء Animation IR](./author-animation-ir/) |
 | تعديل GE موجود عبر DSL بواسطة المستخدم أو الذكاء الاصطناعي | `ge-ir` + `dsl-ir` | [تحرير DSL](./dsl-editing/)، [التحرير المحافظ](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 بعد التثبيت يكفي استدعاءان للتحويل من Lottie إلى GE:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

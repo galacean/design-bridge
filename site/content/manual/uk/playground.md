@@ -69,7 +69,7 @@ pnpm --filter @galacean/html2figma exec playwright install chromium
 
 - Після правок `packages/*/src` dev-сервер бере джерела workspace без попередньої збірки.
 - Відтворіть проблему на сторінці, збережіть мінімальний вхід як fixture потрібного пакета.
-- Тести одного пакета: `pnpm --filter @galacean/lottie2ir test`.
+- Тести одного пакета: `pnpm --filter @galacean/lottie-ir test`.
 - Подробиці сторінок, пакетних API й каталогів див. у репозиторії:
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md).
 

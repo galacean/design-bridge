@@ -6,7 +6,7 @@
 
 | المصدر | المكان | ما يفحص |
 | --- | --- | --- |
-| `lottie2ir`، `ge-ir`، `dsl-ir` | `diagnostics[]` | `severity`، `action`(`normalized` / `approximated` / `dropped` / `unsupported`)، `path` |
+| `lottie-ir`، `ge-ir`، `dsl-ir` | `diagnostics[]` | `severity`، `action`(`normalized` / `approximated` / `dropped` / `unsupported`)، `path` |
 | `svg2ir` | `warnings[]` | ميزات SVG المخفضة أو المحذوفة |
 | `shader2ge` | `diagnostics[]` | `code` و`severity`؛ **عالج error أولاً** |
 | `figma2ge` | `issues[]` | تحذيرات وأخطاء و`debugMap` لتحديد العقد |

@@ -5,10 +5,10 @@ Galacean Effects（GE）场景，并知道如何读取诊断。
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` 接受 Lottie JSON 对象或序列化字符串。转换是同步的，失败时抛出 `LottieConverterError`。
+`@galacean/lottie-ir` 接受 Lottie JSON 对象或序列化字符串。转换是同步的，失败时抛出 `LottieConverterError`。
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 素材通常以 ZIP 交付。先提取 JSON 和资源，再交给转换器；ZIP 内资源会被转为 Data URL。
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

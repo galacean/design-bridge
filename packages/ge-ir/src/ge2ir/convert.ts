@@ -7,6 +7,7 @@ import { assertIRScene, isIRId } from '@galacean/animation-ir/validator';
 import { DataType, ItemType } from '@galacean/effects-specification';
 import { assembleIRComposition } from './assemble';
 import { extractGEParticleSourceData } from './extract-particle-source-data';
+import { migrateGEScene } from './migration/migrate-scene';
 import { preserveSourceScene } from './preserve-scene';
 import { resolveDataPathId } from '../common/data-path';
 import { createId } from '../common/id';
@@ -33,7 +34,8 @@ import {
  * @param options - Frame rate, resource resolution, and optional particle activity bounds.
  * @returns The IR scene, its GE sidecar, and conversion diagnostics.
  */
-export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROptions): GEToIRResult {
+export function convertGEToIR(rawScene: Record<string, unknown>, options: GEToIROptions): GEToIRResult {
+  const scene = migrateGEScene(rawScene);
   const sourceCompositions = Array.isArray(scene['compositions'])
     ? scene['compositions'].filter(
         (value): value is Record<string, unknown> => value != null && typeof value === 'object' && !Array.isArray(value),
@@ -41,6 +43,7 @@ export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROpt
     : [];
   const compositionIdBySourceId = new Map<string, string>();
   const compositionStartFrameBySourceId = new Map<string, number>();
+  const compositionSizeBySourceId = new Map<string, { width: number; height: number }>();
 
   for (const [index, composition] of sourceCompositions.entries()) {
     const sourceId = typeof composition['id'] === 'string' ? composition['id'] : `composition-${index}`;
@@ -50,9 +53,17 @@ export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROpt
     const startTime = typeof composition['startTime'] === 'number' && Number.isFinite(composition['startTime'])
       ? composition['startTime']
       : 0;
+    const previewSize = Array.isArray(composition['previewSize']) ? composition['previewSize'] : undefined;
+    const width = typeof previewSize?.[0] === 'number' && Number.isFinite(previewSize[0]) && previewSize[0] > 0
+      ? previewSize[0]
+      : 512;
+    const height = typeof previewSize?.[1] === 'number' && Number.isFinite(previewSize[1]) && previewSize[1] > 0
+      ? previewSize[1]
+      : 512;
 
     compositionIdBySourceId.set(sourceId, compositionId);
     compositionStartFrameBySourceId.set(sourceId, startTime * options.frameRate);
+    compositionSizeBySourceId.set(sourceId, { width, height });
   }
 
   const diagnostics: ConversionDiagnostic[] = [];
@@ -83,6 +94,7 @@ export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROpt
       compositionStartFrameBySourceId,
       assetRegistry,
       diagnostics,
+      compositionSizeBySourceId,
     );
     const itemIds = getCompositionItemIds(scene, sourceCompositionId);
 
@@ -92,8 +104,8 @@ export function convertGEToIR(scene: Record<string, unknown>, options: GEToIROpt
         const item = ctx.itemById.get(itemId);
         const itemType = item?.['type'];
 
-        return itemType === ItemType.composition || itemType === ItemType.particle ||
-          referencesParticleSystem(item, ctx.componentById);
+        return itemType === ItemType.composition || typeof item?.['refId'] === 'string' ||
+          itemType === ItemType.particle || referencesParticleSystem(item, ctx.componentById);
       },
     );
     const descriptors: RawLayerDescriptor[] = [];

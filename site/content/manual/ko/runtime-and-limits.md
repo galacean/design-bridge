@@ -10,7 +10,7 @@
 | 패키지 | 진입점과 실행 환경 |
 | --- | --- |
 | `animation-ir` | ESM 루트는 형식, `/validator`, `/adapter`는 검증과 공유 어댑터 도구 제공 |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | 공개 루트에서 ESM과 CommonJS 빌드 제공 |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | 공개 루트에서 ESM과 CommonJS 빌드 제공 |
 | `svg2ir` | 루트 조건부 내보내기로 Node `svgdom` 초기화 또는 브라우저 진입점 선택. `/node` 하위 경로 없음 |
 | `html2figma` | 루트와 `/node`는 Playwright Chromium, `/browser` 및 `/zip`, `/file`, `/clipboard`는 브라우저 API |
 

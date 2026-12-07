@@ -69,7 +69,7 @@ otomatik keşif başarısızsa `CHROME_EXECUTABLE` ayarlayın. Tezgâh ve yerel 
 
 - `packages/*/src` değişince sunucu çalışma alanı kaynaklarını kullanır; önceden derleme gerekmez.
 - Sorunu sayfada üretin, en küçük girdiyi ilgili pakete test verisi olarak kaydedin.
-- Tek paket testi: `pnpm --filter @galacean/lottie2ir test`.
+- Tek paket testi: `pnpm --filter @galacean/lottie-ir test`.
 - Sayfa, toplu API ve dizin ayrıntıları depodaki şu belgede:
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md).
 

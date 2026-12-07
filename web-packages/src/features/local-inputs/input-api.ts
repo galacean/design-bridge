@@ -1,5 +1,6 @@
 const inputRoutes = {
   ge: '/api/ge2ir',
+  'ge-from-lottie': '/api/ge2lottie',
   dsl: '/api/dsl2ge',
   lottie: '/api/lottie2ge',
 };

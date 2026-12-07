@@ -69,7 +69,7 @@ pnpm --filter @galacean/html2figma exec playwright install chromium
 
 - หลังแก้ `packages/*/src` เซิร์ฟเวอร์พัฒนาจะใช้ซอร์ส workspace ไม่ต้องบิลด์ก่อน
 - ทำซ้ำปัญหาในหน้า แล้วบันทึกอินพุตขั้นต่ำเป็น fixture ทดสอบของแพ็กเกจที่เกี่ยวข้อง
-- รันทดสอบเฉพาะแพ็กเกจ: `pnpm --filter @galacean/lottie2ir test`
+- รันทดสอบเฉพาะแพ็กเกจ: `pnpm --filter @galacean/lottie-ir test`
 - ดูรายละเอียดหน้า อินเทอร์เฟซประมวลผลชุด และข้อตกลงไดเรกทอรีของเวิร์กเบนช์ใน
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md)
 

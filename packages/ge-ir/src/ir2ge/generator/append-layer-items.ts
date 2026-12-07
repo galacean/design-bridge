@@ -1,11 +1,6 @@
 import type { IRLayer, IRPrecompLayer, IRShapeLayer, IRVec3 } from '@galacean/animation-ir';
 import {
-  DataType,
-  EndBehavior,
-  ItemType,
-  RenderLevel,
-  RenderMode,
-  type TransformData,
+  DataType, EndBehavior, ItemType, RenderLevel, RenderMode, type TransformData,
 } from '@galacean/effects-specification';
 import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { toDataPath } from '../../common/data-path';
@@ -15,10 +10,13 @@ import { roundNumber } from '../../common/math';
 import { appendTimelineTracks } from './append-timeline-tracks';
 import { computeLayerTiming } from '../converter/timing';
 import { buildColorAnimation, buildTransformAnimation } from '../converter/animation';
+import { scaleSizeOverLifetime, translatePositionOverLifetime } from '../converter/normalized-animation';
 import {
   appendComponent, buildShapeOptions, buildShapeRenderStyles, readStaticShapeProperty,
 } from './append-component';
-import { copyPreservedMaskToComponent, restoreComponentRenderData } from './component-preservation';
+import {
+  copyPreservedMaskToComponent, restoreComponentRenderData, shouldDisableComponent,
+} from './component-preservation';
 import {
   mapBlendModeToGE, mapEndBehaviorToGE, mapLayerTypeToGETimelineItemType, mapLayerTypeToGEVFXItemType,
 } from '../mapping';
@@ -104,8 +102,7 @@ export function appendNullLayer(layer: IRLayer, ctx: LayerGenerationContext): vo
   const itemAnchor = resolvePreservedItemAnchor(layer, itemId, ctx);
 
   ctx.layerToItemId[layerId] = itemId;
-  ctx.layerToMaskParentItemId[layerId] = itemId;
-  ctx.layerToMaskCoordinateOrigin[layerId] = getStaticAnchor(layer);
+  ctx.layerToMaskTargets[layerId] = [];
 
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
   const animation = buildTransformAnimation(layer, ctx);
@@ -127,11 +124,9 @@ export function appendNullLayer(layer: IRLayer, ctx: LayerGenerationContext): vo
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: ItemType.null,
-    visible: layer.visible,
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    content: { options: { startColor: [1, 1, 1, 1] } },
     components: [],
     transform: {
       ...buildGETransform(
@@ -152,7 +147,6 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   const layerId = layer.id;
 
   ctx.layerToItemId[layerId] = itemId;
-  ctx.layerToMaskParentItemId[layerId] = itemId;
 
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
   const animation = buildTransformAnimation(layer, ctx);
@@ -177,25 +171,20 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     position[1] - localAnchorY,
     position[2],
   ];
-  const intrinsicScale = ctx.layerDataById[layer.id]?.precompContent != null ? 1 : ctx.ratio / referencedRatio;
-  const sourceStartFrame = layer.time.sourceStartFrame ?? referencedComposition?.inPoint ?? 0;
-  const referencedInPoint = referencedComposition?.inPoint ?? 0;
-  const referencedFrameRate = referencedComposition?.frameRate ?? ctx.frameRate;
-  const precompTimeOffset = (sourceStartFrame - referencedInPoint) / referencedFrameRate;
+  const intrinsicScale = ctx.ratio / referencedRatio;
   const endBehavior = mapEndBehaviorToGE(
     layer.content.endBehavior ?? referencedComposition?.endBehavior ?? ctx.ir.endBehavior,
   );
   const layerData = ctx.layerDataById[layer.id];
   const outputCompositionId = ctx.precompOutputIdByLayerId.get(layer.id) ?? layer.content.compositionId;
-  const content = buildPrecompContent(layerData?.precompContent, outputCompositionId);
-
-  ctx.layerToMaskCoordinateOrigin[layerId] = [
+  const content = buildPrecompContent(layerData?.precompContent);
+  const maskOrigin: [number, number] = [
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,
   ];
 
   if (isTransformParent) {
-    appendParentPrecompItems({
+    const compositionItemId = appendParentPrecompItems({
       layer,
       ctx,
       itemId,
@@ -207,33 +196,29 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
       localAnchorX,
       localAnchorY,
       intrinsicScale,
-      precompTimeOffset,
       endBehavior,
+      outputCompositionId,
       content,
     });
+
+    ctx.layerToMaskTargets[layerId] = [{ itemId: compositionItemId, origin: maskOrigin, ratio: referencedRatio }];
 
     return;
   }
 
-  const scale = layer.transform?.scale;
+  ctx.layerToMaskTargets[layerId] = [{ itemId, origin: maskOrigin, ratio: referencedRatio }];
 
-  if (animation.sizeOverLifetime != null && layerData?.sizeOverLifetime == null && scale != null) {
-    // GE TransformPlayable uses initial scale.x for Z, including the canvas conversion factor.
-    const compensateDepth = (value: IRVec3): IRVec3 => [value[0], value[1], value[2] / intrinsicScale];
-    const compensatedScale = scale.type === 'static'
-      ? { ...scale, value: compensateDepth(scale.value) }
-      : {
-        ...scale,
-        keyframes: scale.keyframes.map(keyframe => ({
-          ...keyframe,
-          value: compensateDepth(keyframe.value),
-          ...(keyframe.endValue != null && { endValue: compensateDepth(keyframe.endValue) }),
-        })),
-      };
-
-    animation.sizeOverLifetime = buildTransformAnimation({
-      ...layer, transform: { ...layer.transform, scale: compensatedScale },
-    }, ctx).sizeOverLifetime;
+  if (layerData?.positionOverLifetime == null && animation.positionOverLifetime != null) {
+    animation.positionOverLifetime = translatePositionOverLifetime(
+      animation.positionOverLifetime,
+      [-localAnchorX, -localAnchorY, 0],
+    );
+  }
+  if (layerData?.sizeOverLifetime == null && animation.sizeOverLifetime != null) {
+    animation.sizeOverLifetime = scaleSizeOverLifetime(
+      animation.sizeOverLifetime,
+      [intrinsicScale, intrinsicScale, 1],
+    );
   }
 
   const objectBindingTrackId = appendTimelineTracks(
@@ -243,7 +228,6 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     endBehavior,
     animation,
     ItemType.composition,
-    precompTimeOffset,
   );
 
   const item: GeneratedVFXItemData = {
@@ -252,11 +236,11 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: ItemType.composition,
-    visible: layer.visible,
+    refId: outputCompositionId,
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    content,
+    ...(content != null && { content }),
     components: [],
     transform: {
       ...buildGETransform(
@@ -284,9 +268,9 @@ interface ParentPrecompItemsOptions {
   localAnchorX: number;
   localAnchorY: number;
   intrinsicScale: number;
-  precompTimeOffset: number;
   endBehavior: EndBehavior;
-  content: Record<string, unknown>;
+  outputCompositionId: string;
+  content: Record<string, unknown> | undefined;
 }
 
 /**
@@ -295,11 +279,11 @@ interface ParentPrecompItemsOptions {
  * content inherits both nodes. The wrapper stays at the authored Position;
  * both content and external children are offset from the authored Anchor.
  */
-function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
+function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   const {
     layer, ctx, itemId, layerId, delay,
     layerDuration, animation, position, localAnchorX, localAnchorY,
-    intrinsicScale, precompTimeOffset, endBehavior, content,
+    intrinsicScale, endBehavior, outputCompositionId, content,
   } = options;
   const layerTrackId = appendTimelineTracks(
     ctx.collector,
@@ -315,11 +299,9 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: ItemType.null,
-    visible: layer.visible,
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    content: { options: { startColor: [1, 1, 1, 1] } },
     components: [],
     transform: {
       ...buildGETransform(
@@ -330,8 +312,6 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
   };
 
   const compositionItemId = createItemId(layer, ctx);
-
-  ctx.layerToMaskParentItemId[layerId] = compositionItemId;
   const compositionTrackId = appendTimelineTracks(
     ctx.collector,
     delay,
@@ -339,7 +319,6 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
     endBehavior,
     {},
     ItemType.composition,
-    precompTimeOffset,
   );
   const compositionItem: GeneratedVFXItemData = {
     id: compositionItemId,
@@ -347,11 +326,11 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
     name: `${layer.name ?? layer.id} content`,
     duration: layerDuration,
     type: ItemType.composition,
-    visible: true,
+    refId: outputCompositionId,
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    content,
+    ...(content != null && { content }),
     components: [],
     transform: {
       ...buildGETransform(
@@ -369,23 +348,31 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): void {
     { itemId, objectBindingTrackId: layerTrackId, layerId },
     { itemId: compositionItemId, objectBindingTrackId: compositionTrackId },
   );
+
+  return compositionItemId;
 }
 
 function buildPrecompContent(
   rawContent: Record<string, unknown> | undefined,
-  refId: string | undefined,
-): Record<string, unknown> {
-  const content = rawContent != null ? normalizeJSONValue(rawContent) : {};
+): Record<string, unknown> | undefined {
+  if (rawContent == null) {
+    return undefined;
+  }
+  const content = normalizeJSONValue(rawContent);
   const rawOptions = content['options'];
-  const options = isRecord(rawOptions) ? { ...rawOptions } : {};
 
-  if (refId != null) {
-    options['refId'] = refId;
+  if (isRecord(rawOptions)) {
+    const options = { ...rawOptions };
+
+    delete options['refId'];
+    if (Object.keys(options).length > 0) {
+      content['options'] = options;
+    } else {
+      delete content['options'];
+    }
   }
 
-  content['options'] = options;
-
-  return content;
+  return Object.keys(content).length > 0 ? content : undefined;
 }
 
 /**
@@ -421,11 +408,9 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: ItemType.null,
-    visible: true,
     endBehavior: EndBehavior.freeze,
     delay,
     renderLevel: RenderLevel.BPlus,
-    content: { options: { startColor: [1, 1, 1, 1] } },
     components: [],
     transform: {
       ...buildGETransform(
@@ -449,8 +434,6 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
     ctx.ratio * (anchor[1] - centerY),
     0,
   ];
-
-  ctx.layerToMaskCoordinateOrigin[layerId] = anchor;
 
   const childColorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
@@ -476,6 +459,9 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
     ? roundNumber(ctx.ratio * layerWidth, 4) / (layerWidth * TEXT_WORLD_UNITS_PER_PIXEL)
     : ctx.ratio / TEXT_WORLD_UNITS_PER_PIXEL;
   const childScale: [number, number, number] = layer.type === 'text' ? [textScale, textScale, textScale] : [1, 1, 1];
+  const maskRatio = layer.type === 'text' ? ctx.ratio / childScale[0] : ctx.ratio;
+
+  ctx.layerToMaskTargets[layerId] = [{ itemId: childItemId, origin: [centerX, centerY], ratio: maskRatio }];
 
   const childItem: GeneratedVFXItemData = {
     id: childItemId,
@@ -483,7 +469,6 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: mapLayerTypeToGEVFXItemType(layer.type),
-    visible: layer.visible,
     endBehavior: itemEndBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
@@ -543,6 +528,20 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   const rawPosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
   // Particle bounds describe the effect region; scaling the emitter must not translate it like a sprite rectangle.
   const position = layer.type === 'particle' ? rawPosition : applyScalePositionAdjust(rawPosition, layer, bounds, ctx.ratio);
+  const unshiftedPosition = computeStaticPosition(layer, ctx, 0, 0);
+  const textScale = ctx.ratio / TEXT_WORLD_UNITS_PER_PIXEL;
+  const itemScale: [number, number, number] = layer.type === 'text' ? [textScale, textScale, textScale] : [1, 1, 1];
+  const layerData = ctx.layerDataById[layer.id];
+
+  if (layerData?.positionOverLifetime == null && fullAnimation.positionOverLifetime != null) {
+    fullAnimation.positionOverLifetime = translatePositionOverLifetime(
+      fullAnimation.positionOverLifetime,
+      [position[0] - unshiftedPosition[0], position[1] - unshiftedPosition[1], position[2] - unshiftedPosition[2]],
+    );
+  }
+  if (layerData?.sizeOverLifetime == null && fullAnimation.sizeOverLifetime != null) {
+    fullAnimation.sizeOverLifetime = scaleSizeOverLifetime(fullAnimation.sizeOverLifetime, itemScale);
+  }
 
   const timelineItemType = mapLayerTypeToGETimelineItemType(layer.type);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
@@ -558,17 +557,15 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
 
   const componentId = appendComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
 
-  ctx.layerToMaskCoordinateOrigin[layerId] = [
-    bounds.x + layerWidth / 2,
-    bounds.y + layerHeight / 2,
-  ];
+  ctx.layerToMaskTargets[layerId] = [{
+    itemId,
+    origin: [bounds.x + layerWidth / 2, bounds.y + layerHeight / 2],
+    ratio: sizeRatio,
+  }];
 
   if (componentId != null) {
     ctx.layerToComponentId[layerId] = componentId;
   }
-
-  const textScale = ctx.ratio / TEXT_WORLD_UNITS_PER_PIXEL;
-  const itemScale: [number, number, number] = layer.type === 'text' ? [textScale, textScale, textScale] : [1, 1, 1];
 
   const item: GeneratedVFXItemData = {
     id: itemId,
@@ -576,7 +573,6 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
     name: layer.name ?? layer.id,
     duration: layerDuration,
     type: mapLayerTypeToGEVFXItemType(layer.type),
-    visible: layer.visible,
     endBehavior: itemEndBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
@@ -586,7 +582,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
         position, resolvePreservedItemEulerHint(layer, itemId, ctx), resolveTransformBaseScale(layer, ctx, itemScale),
       ),
       anchor: resolvePreservedItemAnchor(layer, itemId, ctx) ?? { x: 0, y: 0 },
-      ...(layer.type !== 'text' || ctx.layerDataById[layer.id]?.textSizeMode !== 'auto-width'
+      ...(layer.type !== 'text' || layerData?.textSizeMode !== 'auto-width'
         ? { size: { x: roundNumber(sizeRatio * layerWidth, 4), y: roundNumber(sizeRatio * layerHeight, 4) } }
         : {}),
     },
@@ -608,12 +604,14 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
   const colorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
   const fullAnimation: TransformAnimation = { ...animation, colorOverLifetime: colorAnimation };
   const basePosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
+  const unshiftedBasePosition = computeStaticPosition(layer, ctx, 0, 0);
   const blending = mapBlendModeToGE(layer.blendMode);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
   const timelineEndBehavior = resolveTimelineEndBehavior(layer, ctx, itemEndBehavior);
+  const disableComponent = shouldDisableComponent(layer, ctx);
   let renderIndex = 0;
 
-  ctx.layerToMaskCoordinateOrigin[layerId] = anchor;
+  ctx.layerToMaskTargets[layerId] = [];
 
   // Composition assembly reverses generated Items once. Generate the Shape-local
   // stack top-first so the final GE Item order remains IR bottom-first.
@@ -631,6 +629,11 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
       if (currentRenderIndex === 0) {
         ctx.layerToItemId[layerId] = shapeItemId;
       }
+      ctx.layerToMaskTargets[layerId].push({
+        itemId: shapeItemId,
+        origin: [position[0], position[1]],
+        ratio: ctx.ratio,
+      });
 
       const shapeOffsetX = ctx.ratio * (position[0] - anchor[0]);
       const shapeOffsetY = -ctx.ratio * (position[1] - anchor[1]);
@@ -652,6 +655,7 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
         id: shapeComponentId,
         dataType: DataType.ShapeComponent,
         item: toDataPath(shapeItemId),
+        ...(disableComponent && { enabled: false }),
         ...buildShapeOptions(shapeData, ctx.ratio, ctx, renderStyle),
         renderer: {
           renderMode: RenderMode.MESH,
@@ -670,12 +674,26 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
         ctx.layerToComponentId[layerId] = shapeComponentId;
       }
 
+      const shapeAnimation: TransformAnimation =
+        ctx.layerDataById[layer.id]?.positionOverLifetime == null && fullAnimation.positionOverLifetime != null
+          ? {
+            ...fullAnimation,
+            positionOverLifetime: translatePositionOverLifetime(
+              fullAnimation.positionOverLifetime,
+              [
+                shapePosition[0] - unshiftedBasePosition[0],
+                shapePosition[1] - unshiftedBasePosition[1],
+                shapePosition[2] - unshiftedBasePosition[2],
+              ],
+            ),
+          }
+          : fullAnimation;
       const objectBindingTrackId = appendTimelineTracks(
         ctx.collector,
         delay,
         layerDuration,
         timelineEndBehavior,
-        fullAnimation,
+        shapeAnimation,
         ItemType.shape,
       );
 
@@ -687,7 +705,6 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
           : `${layer.name ?? layer.id}_shape_${currentRenderIndex}`,
         duration: layerDuration,
         type: ItemType.shape,
-        visible: layer.visible,
         endBehavior: itemEndBehavior,
         delay,
         renderLevel: RenderLevel.BPlus,

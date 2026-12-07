@@ -20,7 +20,7 @@ Design Bridge 是一个用于转换、校验和编辑设计与动画数据的 Ty
 按应用需要安装对应的包，例如：
 
 ```bash
-pnpm add @galacean/lottie2ir @galacean/ge-ir
+pnpm add @galacean/lottie-ir @galacean/ge-ir
 ```
 
 各个包可以单独安装，其 README 会说明公开入口和运行环境要求。
@@ -28,8 +28,8 @@ pnpm add @galacean/lottie2ir @galacean/ge-ir
 
 ## 使用
 
-按应用需要组合转换阶段。例如，使用 `@galacean/lottie2ir` 导入 Lottie，再通过 `@galacean/ge-ir` 转为
-Galacean Effects；可编辑工作流则结合 `@galacean/dsl-ir` 和同一套 IR。
+按应用需要组合转换阶段。例如，通过 `@galacean/lottie-ir` 与 `@galacean/ge-ir` 在 Lottie 和
+Galacean Effects 之间双向转换；可编辑工作流则结合 `@galacean/dsl-ir` 和同一套 IR。
 支持的输入、公开 API、调用示例和保真数据要求见下方各包 README。
 
 ## 包
@@ -41,7 +41,7 @@ Galacean Effects；可编辑工作流则结合 `@galacean/dsl-ir` 和同一套 I
 | [`@galacean/figma2ge`](./packages/figma2ge/README-zh_CN.md) | Figma `.fig`/Kiwi 数据转换为 Galacean Effects JSONScene | [README](./packages/figma2ge/README-zh_CN.md) |
 | [`@galacean/ge-ir`](./packages/ge-ir/README-zh_CN.md) | Galacean Effects JSONScene 与 Animation IR 转换 | [README](./packages/ge-ir/README-zh_CN.md) |
 | [`@galacean/html2figma`](./packages/html2figma/README-zh_CN.md) | HTML/CSS 提取为 Figma Scene、剪贴板数据和 `.fig` 文件 | [README](./packages/html2figma/README-zh_CN.md) |
-| [`@galacean/lottie2ir`](./packages/lottie2ir/README-zh_CN.md) | 将 Lottie JSON 和 ZIP 导入 Animation IR | [README](./packages/lottie2ir/README-zh_CN.md) |
+| [`@galacean/lottie-ir`](./packages/lottie-ir/README-zh_CN.md) | Lottie（JSON/ZIP）与 Animation IR 双向转换 | [README](./packages/lottie-ir/README-zh_CN.md) |
 | [`@galacean/shader2ge`](./packages/shader2ge/README-zh_CN.md) | 将 GLSL Fragment Shader 转换为 Galacean Effects JSONScene | [README](./packages/shader2ge/README-zh_CN.md) |
 | [`@galacean/svg2ir`](./packages/svg2ir/README-zh_CN.md) | 将 SVG 导入 Animation IR、GE 场景或静态图片与文字图层 | [README](./packages/svg2ir/README-zh_CN.md) |
 
@@ -53,7 +53,7 @@ Galacean Effects；可编辑工作流则结合 `@galacean/dsl-ir` 和同一套 I
 | 包 | 运行环境与入口说明 |
 | --- | --- |
 | `@galacean/animation-ir` | Node.js 24+；仅 ESM，提供根入口和 `/adapter` ESM 入口 |
-| `@galacean/dsl-ir`、`@galacean/ge-ir`、`@galacean/lottie2ir`、`@galacean/shader2ge`、`@galacean/figma2ge` | Node.js 24+；提供 ESM 和 CommonJS 构建 |
+| `@galacean/dsl-ir`、`@galacean/ge-ir`、`@galacean/lottie-ir`、`@galacean/shader2ge`、`@galacean/figma2ge` | Node.js 24+；提供 ESM 和 CommonJS 构建 |
 | `@galacean/svg2ir` | Node.js 24+；提供浏览器和 Node 条件入口，Node 入口使用 `svgdom` |
 | `@galacean/html2figma` | 根入口和 `node` 入口需要 Node.js 24+；浏览器 bundle 使用包 README 中说明的子路径 |
 

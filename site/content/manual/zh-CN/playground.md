@@ -69,7 +69,7 @@ SVG 对比使用 `tmp/svg_input`、`tmp/svg_dynamic_tests/` 下的本地样例�
 
 - 修改 `packages/*/src` 后，开发服务会使用 workspace 源码，无需先构建。
 - 在页面里复现问题，再把最小输入保存为对应包的测试 fixture。
-- 运行单个包的测试：`pnpm --filter @galacean/lottie2ir test`。
+- 运行单个包的测试：`pnpm --filter @galacean/lottie-ir test`。
 - 工作台的详细页面、批处理接口和目录约定见仓库中的
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md)。
 

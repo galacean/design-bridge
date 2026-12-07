@@ -6,7 +6,7 @@ Nedeni belirtiye göre arayın. Önce tanıları okuyun: dönüştürücü neyin
 
 | Kaynak | Konum | İncelenecek |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | Düşürülen veya atılan SVG özellikleri |
 | `shader2ge` | `diagnostics[]` | `code` ve `severity`; **önce error çözün** |
 | `figma2ge` | `issues[]` | warning/error, düğüm bulmak için `debugMap` |

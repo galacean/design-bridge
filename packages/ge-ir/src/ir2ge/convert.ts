@@ -10,10 +10,14 @@ import { assembleGEScene } from './assemble';
 import { buildCompositionGenerationPlan, collectPrecompExportDiagnostics } from './converter/precomp';
 import { appendNullLayer, appendParentLayer, appendPrecompLayer, appendVisualLayer } from './generator/append-layer-items';
 import { applyPostProcess } from './post-process/pipeline';
-import { applyCrossCompositionMasks } from './post-process/cross-composition-mask';
 import { adaptParticleSources } from './post-process/adapt-particle-sources';
-import { createRuntimeMaskState } from './post-process/mask';
-import type { ECSCollector, GeneratedCompositionData, GeneratedItemBinding, LayerGenerationContext } from './types';
+import type {
+  ECSCollector,
+  GeneratedCompositionData,
+  GeneratedItemBinding,
+  LayerGenerationContext,
+  MaskTargetItemBinding,
+} from './types';
 import type { IRToGEOptions, IRToGEResult } from '../conversion';
 import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from '../preserved-data';
 
@@ -85,7 +89,6 @@ function convertIRToGEInternal(
   );
   const fontAssetById = new Map(fontAssets.map(asset => [asset.id, asset] as const));
   const diagnostics: ConversionDiagnostic[] = [];
-  const runtimeMaskState = createRuntimeMaskState();
   const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(irScene, diagnostics);
   const generatedCompositions: GeneratedCompositionData[] = [];
   const diagnosedCompositionIds = new Set<string>();
@@ -98,8 +101,7 @@ function convertIRToGEInternal(
     const itemBindings: GeneratedItemBinding[] = [];
     const layerToItemId: Record<string, string> = {};
     const layerToComponentId: Record<string, string> = {};
-    const layerToMaskParentItemId: Record<string, string> = {};
-    const layerToMaskCoordinateOrigin: Record<string, [number, number]> = {};
+    const layerToMaskTargets: Record<string, MaskTargetItemBinding[]> = {};
     const parentLayerIdSet = new Set<string>();
     const itemStartIndex = collector.items.length;
 
@@ -114,13 +116,13 @@ function convertIRToGEInternal(
       layerDataById: preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
       compositionById,
       inheritedOpacity: request.inheritedOpacity,
+      inheritedHidden: request.inheritedHidden,
       precompOutputIdByLayerId: request.precompOutputIdByLayerId,
       collector,
       itemBindings,
       layerToItemId,
       layerToComponentId,
-      layerToMaskParentItemId,
-      layerToMaskCoordinateOrigin,
+      layerToMaskTargets,
       textureCache,
       imageAssetById,
       fontAssetById,
@@ -163,17 +165,12 @@ function convertIRToGEInternal(
       ratio,
       width,
       height,
-      frameRate,
       geComponentIdToNewId,
       layerDataById: ctx.layerDataById,
-      runtimeMaskState,
       diagnostics,
       maskLookup: {
         getItemId: layerId => layerToItemId[layerId],
-        getMaskParentItemId: layerId => layerToMaskParentItemId[layerId],
-        getMaskCoordinateOrigin: layerId => layerToMaskCoordinateOrigin[layerId],
-        getComponentId: layerId => layerToComponentId[layerId],
-        isParentLayer: layerId => parentLayerIdSet.has(layerId),
+        getMaskTargets: layerId => layerToMaskTargets[layerId],
       },
     });
 
@@ -199,10 +196,9 @@ function convertIRToGEInternal(
       itemBindings,
       items: generatedItems,
       precompOutputIdByLayerId: request.precompOutputIdByLayerId,
+      ...(request.inheritedHidden === true && { inheritedHidden: true }),
     });
   }
-
-  applyCrossCompositionMasks(generatedCompositions, collector, runtimeMaskState);
 
   return {
     itemLayerIds: Object.fromEntries(itemLayerIds),

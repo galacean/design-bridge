@@ -12,7 +12,7 @@ Diese Seite empfiehlt Vorgehensweisen nach Anwendungsfall. Die statischen Beispi
 
 ```ts
 import { validateIRScene } from '@galacean/animation-ir/validator';
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 
 const { scene, diagnostics } = convertLottieToIR(lottieJSON, { resourceBaseUrl });
 const report = validateIRScene(scene);

@@ -2,7 +2,7 @@ import { useInputFiles } from '../../../features/local-inputs/use-input-files';
 import { readInputText } from '../../../features/local-inputs/input-api';
 import { useInputRequest } from '../../../features/local-inputs/use-input-request';
 import { useCallback, useEffect, useState } from 'react';
-import type { LottieJSON } from '@galacean/lottie2ir';
+import type { LottieJSON } from '@galacean/lottie-ir';
 import { runFrameComparison } from '../../../features/frame-comparison/core/run-frame-comparison';
 import type { FrameResult } from '../../../features/frame-comparison/core/types';
 import { FRAME_SAMPLE_COUNT, isFramePass } from '../../../features/frame-comparison/core/frame-comparison-config';

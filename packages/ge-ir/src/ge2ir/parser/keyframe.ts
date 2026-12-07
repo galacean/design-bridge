@@ -203,16 +203,17 @@ export function parsePositionTimingKeyframes(
   endFrame: number,
 ): Array<{ frame: number; outTangent?: IRBezierHandle; inTangent?: IRBezierHandle }> {
   const segments = extractSegments(curves);
+  const resolvedSegments = segments.length > 0 ? segments : extractHermiteTimingSegments(curves);
 
-  if (segments.length === 0) {
+  if (resolvedSegments.length === 0) {
     return [];
   }
 
   const frames = endFrame - startFrame;
   const result: Array<{ frame: number; outTangent?: IRBezierHandle; inTangent?: IRBezierHandle }> = [];
 
-  for (let i = 0; i < segments.length; i++) {
-    const segment = segments[i];
+  for (let i = 0; i < resolvedSegments.length; i++) {
+    const segment = resolvedSegments[i];
     const t0 = segment[0];
 
     const frameTime = t0 * frames + startFrame;
@@ -222,14 +223,14 @@ export function parsePositionTimingKeyframes(
     if (i === 0) {
       result.push({ frame: frameTime, outTangent });
     } else {
-      const previousSegment = segments[i - 1];
+      const previousSegment = resolvedSegments[i - 1];
       const inTangent = parseSegmentTangent(previousSegment, 'in', 'time');
 
       result.push({ frame: frameTime, outTangent, inTangent });
     }
   }
 
-  const lastSegment = segments[segments.length - 1];
+  const lastSegment = resolvedSegments[resolvedSegments.length - 1];
   const lastFrameTime = lastSegment[6] * frames + startFrame;
 
   const lastInTangent = parseSegmentTangent(lastSegment, 'in', 'time');
@@ -237,6 +238,44 @@ export function parsePositionTimingKeyframes(
   result.push({ frame: lastFrameTime, inTangent: lastInTangent });
 
   return result;
+}
+
+function extractHermiteTimingSegments(curves: unknown[]): BezierSegment[] {
+  if (
+    curves.length < 2 ||
+    !curves.every(
+      (entry): entry is [number, number, number, number] =>
+        Array.isArray(entry) &&
+        entry.length >= 4 &&
+        entry.slice(0, 4).every(value => typeof value === 'number' && Number.isFinite(value)),
+    )
+  ) {
+    return [];
+  }
+
+  const segments: BezierSegment[] = [];
+
+  for (let index = 0; index + 1 < curves.length; index++) {
+    const [t0, v0, , outSlope] = curves[index];
+    const [t1, v1, inSlope] = curves[index + 1];
+    const dt = t1 - t0;
+
+    if (dt <= TIME_EPSILON) {
+      continue;
+    }
+    segments.push([
+      t0,
+      v0,
+      t0 + dt / 3,
+      v0 + (outSlope * dt) / 3,
+      t1 - dt / 3,
+      v1 - (inSlope * dt) / 3,
+      t1,
+      v1,
+    ]);
+  }
+
+  return segments;
 }
 
 function parseSegmentTangent(

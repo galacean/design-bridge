@@ -26,7 +26,7 @@ beforeEach(async () => {
     await copyFile(new URL(`../../${name}`, import.meta.url), path.join(root, name));
   }
   const modules = {
-    'lottie2ir': `export async function convertLottieToIR(text, options) {
+    'lottie-ir': `export async function convertLottieToIR(text, options) {
       const input = JSON.parse(text);
       if (input.mustNotBeLoaded) throw new Error('Local input was read');
       return { scene: { images: input.images.map(url => ({ url: new URL(url, options.resourceBaseUrl).href })) },

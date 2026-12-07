@@ -14,7 +14,7 @@ shader and design-file conversion use their own direct paths.
 
 | What you want to do | Recommended path | Read |
 | --- | --- | --- |
-| Play a Lottie animation in Galacean Effects | `lottie2ir` → `ge-ir` | [Importing Lottie and SVG](./import-animation/) |
+| Play a Lottie animation in Galacean Effects | `lottie-ir` → `ge-ir` | [Importing Lottie and SVG](./import-animation/) |
 | Turn SVG into an animated scene or layered static image | `svg2ir` | [Importing Lottie and SVG](./import-animation/) |
 | Generate or edit animation programmatically | `animation-ir` | [Authoring Animation IR](./author-animation-ir/) |
 | Let users or AI modify an existing GE animation through DSL | `ge-ir` + `dsl-ir` | [DSL editing guide](./dsl-editing/), [Fidelity editing](./fidelity-editing/) |
@@ -28,7 +28,7 @@ shader and design-file conversion use their own direct paths.
 After installing, two calls convert Lottie to GE:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

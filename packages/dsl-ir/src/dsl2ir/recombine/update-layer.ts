@@ -476,6 +476,8 @@ function updateIRAsset(
       irLayer.content.assetId = clonedAssetId;
     }
     imageAsset.source = editedSource;
+    delete irLayer.content.sourceRect;
+    delete irLayer.content.spriteSheet;
     reportChange({
       kind: 'asset',
       op: 'set',

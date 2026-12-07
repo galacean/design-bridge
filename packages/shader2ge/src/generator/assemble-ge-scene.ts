@@ -112,7 +112,6 @@ export function assembleGEScene(
     name: `${sceneName}_CompComp`,
     dataType: spec.DataType.CompositionComponent,
     item: { id: compositionId },
-    items: [{ id: itemId }],
     timelineAsset: { id: timeline.timelineAssetId },
     sceneBindings: [
       {
@@ -143,7 +142,7 @@ export function assembleGEScene(
 
   return {
     version: spec.JSONSceneVersion.LATEST,
-    playerVersion: { web: '2.9.0', native: '0.0.1.202311221223' },
+    playerVersion: { web: '2.11.0', native: '0.0.1.202311221223' },
     type: 'ge',
     compositionId,
     compositions: [composition],

@@ -1,15 +1,18 @@
 import type {
-  IRBlendMode, IRColor, IRBezierPath, IRStaticProperty,
-  IRFontAsset, IRLocalBounds, IRParticleContent, IRShape, IRShapePaint, IRShapeStyle, IRTextContent,
+  IRBlendMode, IRColor, IRBezierPath, IRImageSourceRect, IRMask, IRStaticProperty,
+  IRFontAsset, IRLocalBounds, IRParticleContent, IRShape, IRShapePaint,
+  IRShapeStyle, IRSpriteSheetAnimation, IRTextContent,
 } from '@galacean/animation-ir';
-import { IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode } from '@galacean/animation-ir';
+import {
+  IRMaskMode, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode,
+} from '@galacean/animation-ir';
 import {
   createIRResourceSource, resolveIRResourceUrl,
 } from '@galacean/animation-ir/adapter';
 import { isIRId } from '@galacean/animation-ir/validator';
 import {
   DataType, type DataPath, FillType, LineCap, LineJoin,
-  ItemType, ShapePrimitiveType, TextAlignment, TextSizeMode, TexturePaintScaleMode,
+  ItemType, MaskOperation, ShapePrimitiveType, TextAlignment, TextSizeMode, TexturePaintScaleMode,
 } from '@galacean/effects-specification';
 import { resolveDataPath, resolveDataPathId } from '../../common/data-path';
 import { createId } from '../../common/id';
@@ -23,7 +26,11 @@ import { parseParticleComponent } from './parse-particle-component';
 
 interface ParsedComponentData {
   type: 'image' | 'solid' | 'text' | 'shape' | 'particle';
+  enabled?: boolean;
   imageAssetId?: string;
+  imageSourceRect?: IRImageSourceRect;
+  imageSpriteSheet?: IRSpriteSheetAnimation;
+  componentDuration?: number;
   spriteStartColor?: IRColor;
   text?: IRTextContent;
   textBounds?: IRLocalBounds;
@@ -106,24 +113,28 @@ export function parseComponent(item: Record<string, unknown>, ctx: GESceneContex
       result.textureSheetAnimation = parseTextureSheetAnimation(component['textureSheetAnimation']);
     }
     if (result.type === 'image') {
-      result.spriteTexture = parseSpriteTexture(component['renderer'], ctx);
+      const spriteAsset = dataType === DataType.SpriteComponent
+        ? resolveDataPath(ctx.miscById, component['sprite'])
+        : undefined;
+
+      result.spriteTexture = parseSpriteTexture(component['renderer'], spriteAsset, ctx);
+      if (result.textureSheetAnimation != null) {
+        result.imageSpriteSheet = mapTextureSheetAnimationToIR(result.textureSheetAnimation);
+      }
+      if (typeof component['duration'] === 'number' && Number.isFinite(component['duration']) &&
+        component['duration'] > 0) {
+        result.componentDuration = component['duration'];
+      }
     }
     result.GEComponentId = component['id'] as string;
+    result.enabled = component['enabled'] !== false;
 
-    const mask = component['mask'];
+    const trackMatte = component['trackMatte'];
 
-    if (isRecord(mask)) {
-      result.rawMask = mask;
-      // Normalize the legacy single-mask contract before IR parsing and preserved-data export.
-      if (mask['references'] == null && isRecord(mask['reference'])) {
-        const { reference, inverted, ...remaining } = mask;
-
-        result.rawMask = {
-          ...remaining,
-          isMask: mask['isMask'] ?? false,
-          alphaMaskEnabled: mask['alphaMaskEnabled'] ?? false,
-          references: [{ mask: reference, inverted: inverted ?? false }],
-        };
+    if (isRecord(trackMatte)) {
+      result.rawMask = trackMatte;
+      if (trackMatte['isTrackMatte'] === true) {
+        result.enabled = result.enabled && trackMatte['sourceVisible'] === true;
       }
     }
 
@@ -136,15 +147,27 @@ export function parseComponent(item: Record<string, unknown>, ctx: GESceneContex
 function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneContext): ParsedComponentData {
   const renderer = component['renderer'] as Record<string, unknown> | undefined;
   const options = component['options'] as Record<string, unknown> | undefined;
+  const spriteAsset = resolveDataPath(ctx.miscById, component['sprite']);
 
   let imageAssetId: string | undefined;
   let spriteStartColor: IRColor | undefined;
-  const spriteSplits = parseSpriteSplits(component['splits']);
+  const rawSplits = parseSpriteSplits(component['splits']);
   const rendererLayerProperties = parseRendererLayerProperties(renderer);
 
   if (renderer != null) {
     imageAssetId = resolveImageAssetIdFromTexture(renderer['texture'], ctx);
   }
+  if (imageAssetId == null && spriteAsset != null) {
+    imageAssetId = resolveImageAssetIdFromTexture(spriteAsset['texture'], ctx);
+  }
+
+  const singleSplit = rawSplits?.length === 1
+    ? rawSplits[0]
+    : rawSplits == null
+      ? parseSpriteAssetSplit(spriteAsset)
+      : undefined;
+  const spriteSplits = rawSplits ?? (singleSplit != null ? [singleSplit] : undefined);
+  const imageSourceRect = singleSplit != null ? mapGESplitToSourceRect(singleSplit) : undefined;
 
   if (options != null) {
     const startColor = options['startColor'] as number[] | undefined;
@@ -167,9 +190,77 @@ function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneCo
   return {
     type,
     imageAssetId,
+    ...(type === 'image' && imageSourceRect != null && { imageSourceRect }),
     spriteStartColor,
     ...rendererLayerProperties,
     spriteSplits,
+  };
+}
+
+function parseSpriteAssetSplit(spriteAsset: Record<string, unknown> | undefined): EffectsSpriteSplit | undefined {
+  if (spriteAsset == null || spriteAsset['dataType'] !== DataType.Sprite) {
+    return undefined;
+  }
+  const rect = spriteAsset['rect'];
+  const rotation = spriteAsset['rotation'] === 1 ? 1 : 0;
+
+  if (!Array.isArray(rect) || rect.length < 4 || rect.slice(0, 4).some(entry => typeof entry !== 'number' ||
+    !Number.isFinite(entry))) {
+    return rotation === 1 ? [0, 0, 1, 1, 1] : undefined;
+  }
+
+  return [rect[0] as number, rect[1] as number, rect[2] as number, rect[3] as number, rotation];
+}
+
+function cleanNormalizedCoordinate(value: number): number {
+  const rounded = Math.round(value * 1e6) / 1e6;
+
+  return Math.abs(rounded - value) < 1e-9 ? rounded : value;
+}
+
+function mapGESplitToSourceRect(split: EffectsSpriteSplit): IRImageSourceRect | undefined {
+  const [sx, sy, sw, sh, flip] = split;
+  const rotated = flip === 1;
+  const width = cleanNormalizedCoordinate(rotated ? sh : sw);
+  const height = cleanNormalizedCoordinate(rotated ? sw : sh);
+  const u = cleanNormalizedCoordinate(sx);
+  const rawV = 1 - sy - height;
+  const v = cleanNormalizedCoordinate(Math.abs(rawV) < 1e-9 ? 0 : rawV);
+
+  if (
+    u < 0 || u >= 1 || v < 0 || v >= 1 ||
+    width <= 0 || width > 1 || height <= 0 || height > 1 ||
+    u + width > 1 + 1e-6 || v + height > 1 + 1e-6
+  ) {
+    return undefined;
+  }
+  if (!rotated && u === 0 && v === 0 && width === 1 && height === 1) {
+    return undefined;
+  }
+
+  return {
+    u,
+    v,
+    width,
+    height,
+    ...(rotated && { rotated: true }),
+  };
+}
+
+function mapTextureSheetAnimationToIR(
+  sheet: EffectsTextureSheetAnimation,
+): IRSpriteSheetAnimation | undefined {
+  const maxFrames = sheet.row * sheet.col;
+  const totalFrames = sheet.total != null
+    ? Math.min(sheet.total, maxFrames)
+    : undefined;
+
+  return {
+    rows: sheet.row,
+    columns: sheet.col,
+    ...(totalFrames != null && totalFrames !== maxFrames && { totalFrames }),
+    ...(sheet.animate === false && { animate: false }),
+    ...(sheet.loop === false && { loop: false }),
   };
 }
 
@@ -755,8 +846,15 @@ function mapTextureScaleModeToIR(value: unknown): IRTextureScaleMode | undefined
   }
 }
 
-function parseSpriteTexture(renderer: unknown, ctx: GESceneContext): EffectsLayerPreservedData['spriteTexture'] {
-  const texture = isRecord(renderer) ? resolveDataPath(ctx.textureById, renderer['texture']) : undefined;
+function parseSpriteTexture(
+  renderer: unknown,
+  spriteAsset: Record<string, unknown> | undefined,
+  ctx: GESceneContext,
+): EffectsLayerPreservedData['spriteTexture'] {
+  const textureRef = isRecord(renderer) && renderer['texture'] != null
+    ? renderer['texture']
+    : spriteAsset?.['texture'];
+  const texture = textureRef == null ? undefined : resolveDataPath(ctx.textureById, textureRef);
   const image = texture == null ? undefined : resolveDataPath(ctx.imageById, texture['source']);
 
   if (texture == null || image == null) {
@@ -778,4 +876,192 @@ function parseSpriteTexture(renderer: unknown, ctx: GESceneContext): EffectsLaye
   }
 
   return { texture: textureData, image: imageData };
+}
+
+export interface ParsedItemMaskComponentResult {
+  masks?: IRMask[];
+  normalizedComponentIds: string[];
+}
+
+export function parseItemMaskComponent(
+  item: Record<string, unknown>,
+  itemId: string,
+  origin: [number, number],
+  ratio: number,
+  ctx: GESceneContext,
+): ParsedItemMaskComponentResult {
+  const componentRefs = item['components'];
+
+  if (!Array.isArray(componentRefs) || ratio <= 0) {
+    return { normalizedComponentIds: [] };
+  }
+  const normalizedComponentIds: string[] = [];
+  const masks: IRMask[] = [];
+
+  for (const ref of componentRefs) {
+    const componentId = resolveDataPathId(ref);
+    const component = componentId == null ? undefined : ctx.componentById.get(componentId);
+
+    if (componentId == null || component?.['dataType'] !== DataType.MaskComponent) {
+      continue;
+    }
+    if (ctx.itemIdToTrackId.has(componentId) || component['enabled'] === false) {
+      ctx.diagnostics.push({
+        code: 'GE_MASK_UNSUPPORTED',
+        severity: 'warning',
+        action: 'unsupported',
+        path: `$.components[id=${JSON.stringify(componentId)}]`,
+        sourceId: itemId,
+        feature: 'mask-component',
+        message: 'Animated or disabled GE MaskComponent data was retained in preservedData.',
+      });
+      continue;
+    }
+    const rawMasks = component['masks'];
+
+    if (!Array.isArray(rawMasks)) {
+      continue;
+    }
+    const parsedComponentMasks = parsePathMaskEntries(rawMasks, origin, ratio);
+
+    if (parsedComponentMasks == null) {
+      ctx.diagnostics.push({
+        code: 'GE_MASK_UNSUPPORTED',
+        severity: 'warning',
+        action: 'unsupported',
+        path: `$.components[id=${JSON.stringify(componentId)}].masks`,
+        sourceId: itemId,
+        feature: 'mask-component',
+        message: 'GE MaskComponent contains unsupported contour topology and was retained in preservedData.',
+      });
+      continue;
+    }
+    normalizedComponentIds.push(componentId);
+    masks.push(...parsedComponentMasks);
+  }
+
+  return {
+    ...(masks.length > 0 && { masks }),
+    normalizedComponentIds,
+  };
+}
+
+function parsePathMaskEntries(
+  rawMasks: unknown[],
+  origin: [number, number],
+  ratio: number,
+): IRMask[] | undefined {
+  const result: IRMask[] = [];
+
+  for (const entry of rawMasks) {
+    if (!isRecord(entry)) {
+      return undefined;
+    }
+    if (entry['enabled'] === false) {
+      continue;
+    }
+    const mode = mapGEMaskOperationToIR(entry['operation']);
+    const path = parseMaskPathData(entry['path'], origin, ratio);
+
+    if (mode == null || path == null) {
+      return undefined;
+    }
+    result.push({
+      mode,
+      path,
+      ...(entry['inverted'] === true && { inverted: true }),
+    });
+  }
+
+  return result;
+}
+
+function mapGEMaskOperationToIR(value: unknown): IRMaskMode | undefined {
+  if (value === undefined || value === MaskOperation.Add) {
+    return IRMaskMode.Add;
+  }
+  if (value === MaskOperation.Subtract) {
+    return IRMaskMode.Subtract;
+  }
+  if (value === MaskOperation.Intersect) {
+    return IRMaskMode.Intersect;
+  }
+
+  return undefined;
+}
+
+function parseMaskPathData(
+  rawPath: unknown,
+  origin: [number, number],
+  ratio: number,
+): IRBezierPath | undefined {
+  if (!isRecord(rawPath)) {
+    return undefined;
+  }
+  const pointsRaw = rawPath['points'];
+  const easingInsRaw = rawPath['easingIns'];
+  const easingOutsRaw = rawPath['easingOuts'];
+  const shapesRaw = rawPath['shapes'];
+
+  if (
+    !Array.isArray(pointsRaw) ||
+    !Array.isArray(easingInsRaw) ||
+    !Array.isArray(easingOutsRaw) ||
+    !Array.isArray(shapesRaw) ||
+    shapesRaw.length !== 1
+  ) {
+    return undefined;
+  }
+  const contour: unknown = shapesRaw[0];
+
+  if (!isRecord(contour) || contour['close'] !== true || !Array.isArray(contour['indexes'])) {
+    return undefined;
+  }
+  const indexes = contour['indexes'];
+
+  if (indexes.length < 3) {
+    return undefined;
+  }
+  const points: IRBezierPath['points'] = [];
+  const inTangents: IRBezierPath['inTangents'] = [];
+  const outTangents: IRBezierPath['outTangents'] = [];
+
+  for (const indexEntry of indexes) {
+    if (!isRecord(indexEntry)) {
+      return undefined;
+    }
+    const point = readVector2Record(pointsRaw[indexEntry['point'] as number]);
+    const inTangent = readVector2Record(easingInsRaw[indexEntry['easingIn'] as number]) ?? { x: 0, y: 0 };
+    const outTangent = readVector2Record(easingOutsRaw[indexEntry['easingOut'] as number]) ?? { x: 0, y: 0 };
+
+    if (point == null) {
+      return undefined;
+    }
+    points.push({
+      x: cleanNormalizedCoordinate(origin[0] + point.x / ratio),
+      y: cleanNormalizedCoordinate(origin[1] - point.y / ratio),
+    });
+    inTangents.push({
+      x: cleanNormalizedCoordinate(inTangent.x / ratio),
+      y: cleanNormalizedCoordinate(-inTangent.y / ratio),
+    });
+    outTangents.push({
+      x: cleanNormalizedCoordinate(outTangent.x / ratio),
+      y: cleanNormalizedCoordinate(-outTangent.y / ratio),
+    });
+  }
+
+  return { points, inTangents, outTangents, closed: true };
+}
+
+function readVector2Record(value: unknown): { x: number; y: number } | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const x = value['x'];
+  const y = value['y'];
+
+  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
+    ? { x, y }
+    : undefined;
 }

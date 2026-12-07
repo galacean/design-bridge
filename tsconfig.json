@@ -4,7 +4,7 @@
       "path": "./packages/figma2ge"
     },
     {
-      "path": "./packages/lottie2ir"
+      "path": "./packages/lottie-ir"
     }
   ],
   "files": []

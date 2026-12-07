@@ -10,7 +10,7 @@ Browseranwendungen sollten kompatible öffentliche Einstiegspunkte verwenden:
 | Paket | Einstieg und Laufzeitumgebung |
 | --- | --- |
 | `animation-ir` | ESM-Wurzeleinstieg für Typen; `/validator` und `/adapter` für Validierung und gemeinsame Adapterwerkzeuge |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | Öffentlicher Wurzeleinstieg mit ESM- und CommonJS-Builds |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | Öffentlicher Wurzeleinstieg mit ESM- und CommonJS-Builds |
 | `svg2ir` | Bedingte Wurzelexporte wählen automatisch die Node-Initialisierung mit `svgdom` oder den Browsereinstieg; kein Unterpfad `/node` |
 | `html2figma` | Wurzel und `/node` verwenden Playwright Chromium; `/browser` sowie `/zip`, `/file` und `/clipboard` verwenden Browser-APIs |
 

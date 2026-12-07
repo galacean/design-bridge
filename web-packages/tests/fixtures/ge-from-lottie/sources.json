@@ -1,0 +1,1173 @@
+{
+  "pipeline": "Lottie → IR → GE",
+  "sourceRevision": "4d5c21d649278ceabce0a1a93c803c5d5566302d",
+  "spaceId": "S_BeUHb0",
+  "dimensionId": "SD_vKUDm4pPW0yc9",
+  "tagId": "ST_bcpPb6y8T5g8K",
+  "tagName": "Lottie→GE（GE→Lottie 输入）",
+  "inputs": [
+    {
+      "name": "抽奖机弹窗",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*31CrToX2dBsAAAAAQGAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*A3skQbdA6VYAAAAAd2AAAAgAehL7AQ",
+      "assetId": "AA_hR6bHrsv00nth",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "红包券1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*2oobQ7H6R8EAAAAAQMAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*ORj0RpxjXx4AAAAAS5AAAAgAehL7AQ",
+      "assetId": "AA_gCduoRPNLSrNF",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "9",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 9 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房-生活1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*LwuNQ7zkRUcAAAAAQJAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*FpetT5hUkQwAAAAAReAAAAgAehL7AQ",
+      "assetId": "AA_SSxoxWsdpq85k",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*iMwxQJ4SknUAAAAAQJAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*tfpXS79c7wwAAAAATMAAAAgAehL7AQ",
+      "assetId": "AA_UetLSdkfAmKPB",
+      "sourceFrameRate": 25,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "对照",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*qWq0QbHI_PcAAAAARlAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*aO2-QIRxLr4AAAAAgBAAAAgAehL7AQ",
+      "assetId": "AA_GXKftYpNRqPjX",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"56c394d6c5fa42be80ba2e9182a389b5\"].transform.opacity",
+          "sourceId": "56c394d6c5fa42be80ba2e9182a389b5",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"ab75ecfda1af442eaffd2e7d401c920c\"].transform.opacity",
+          "sourceId": "ab75ecfda1af442eaffd2e7d401c920c",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"020177745920490ca5b50e1f0a7f09a9\"].transform.opacity",
+          "sourceId": "020177745920490ca5b50e1f0a7f09a9",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"88430afb4e48450bac7b142547f32231\"].transform.opacity",
+          "sourceId": "88430afb4e48450bac7b142547f32231",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"63a7978ecdac4c5e8e89428669e45cea\"].transform.opacity",
+          "sourceId": "63a7978ecdac4c5e8e89428669e45cea",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"a7aa06fcde6d4d76a60c25ce49017f5c\"].transform.opacity",
+          "sourceId": "a7aa06fcde6d4d76a60c25ce49017f5c",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"06a93e05116a4b6e8c79e6514b181f16\"].layers[id=\"312e69c531fe46f49513f0a432db94be\"].transform.opacity",
+          "sourceId": "312e69c531fe46f49513f0a432db94be",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房11",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*cyqoQqPcZWYAAAAAQOAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*gLfwQoYDi_oAAAAASUAAAAgAehL7AQ",
+      "assetId": "AA_HAEYLQagHRHLy",
+      "sourceFrameRate": 30,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景橙色电视",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*xMtDTYnoovAAAAAAQjAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*D_qvT5DFq-YAAAAAUBAAAAgAehL7AQ",
+      "assetId": "AA_9eBeZpedA5exc",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "功能性海景房(1)",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*4JcVQZB6EjEAAAAAQfAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*qiG5SrMsYpgAAAAAULAAAAgAehL7AQ",
+      "assetId": "AA_mPdyC5XAj8Abb",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*DolAQqEm_AkAAAAAQFAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*QM45TajCmC0AAAAARpAAAAgAehL7AQ",
+      "assetId": "AA_CH9FLcpZIjKek",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "04碰一下-FINAL",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*HFBgQ6VWztQAAAAAQOAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*dT8BSJJQesMAAAAAS2AAAAgAehL7AQ",
+      "assetId": "AA_rFIuO6jWvkI2C",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"dbb5059065ee4146a7fdb1942d20f5f6\"].layers[id=\"61464ab99eb64a4ca78ffe3ea00dc8ab\"].transform.opacity",
+          "sourceId": "61464ab99eb64a4ca78ffe3ea00dc8ab",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*j6kwQ7FkZrQAAAAAQGAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*XxtRTKyH4IIAAAAATYAAAAgAehL7AQ",
+      "assetId": "AA_K3VxZ1EQoZSeK",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*70o1TLziz_8AAAAAQmAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*DLRgQaAP-2IAAAAAT8AAAAgAehL7AQ",
+      "assetId": "AA_UCDRyZkHKOZBx",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "a",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*kf1HRq-itJIAAAAAQFAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*q4poR6t_k8UAAAAAUIAAAAgAehL7AQ",
+      "assetId": "AA_SWhT9MlmirsAg",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "邀你参与亚运开幕式1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Ji88RqudF9gAAAAARTAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*vHsyQ4QywrsAAAAAakAAAAgAehL7AQ",
+      "assetId": "AA_Tlt5cSLrexUNz",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "5",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 5 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"ee3df767df454db8ad7ea9a1a15cb20a\"].layers[id=\"9d5c27a91b17421a9ec5a9f7d6619dbe\"].transform.opacity",
+          "sourceId": "9d5c27a91b17421a9ec5a9f7d6619dbe",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"ee3df767df454db8ad7ea9a1a15cb20a\"].layers[id=\"fb1ea8663a364b4d9db06f5a3f79fa53\"].transform.opacity",
+          "sourceId": "fb1ea8663a364b4d9db06f5a3f79fa53",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "春促-常规-蓝",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*XkgPTaswy8YAAAAAQbAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*WnDBQaBLs-AAAAAAULAAAAgAehL7AQ",
+      "assetId": "AA_Xr7iraFGNJVrD",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "9",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 9 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*L4TESLyZDZIAAAAAQoAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*agBHS7HjNR8AAAAAT0AAAAgAehL7AQ",
+      "assetId": "AA_8P7QHLIS0sTfA",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "礼盒-3",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*ZRGwS4LQBWEAAAAAQYAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*05ElTpWcHdkAAAAAS6AAAAgAehL7AQ",
+      "assetId": "AA_NUIVBoHsvltlu",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "亚运最新开售日历-1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*UxGXSrT4DJUAAAAAQXAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*tI-qQ6XpZ0IAAAAATQAAAAgAehL7AQ",
+      "assetId": "AA_XFxzvfxHKuzfQ",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "完整 2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*2G38SKZQDRkAAAAAQmAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*WQRPR6uKszgAAAAAUvAAAAgAehL7AQ",
+      "assetId": "AA_ljOlYuRfp4QY1",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "22",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 22 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "双11-常规4",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*mEHcRrUsOYgAAAAAQaAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*oFdUTaNxmscAAAAAUyAAAAgAehL7AQ",
+      "assetId": "AA_PIp5qCImBAEUo",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "7",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 7 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "春促-复访2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*CjVpTpCSVg4AAAAAQrAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*oVnlQJktGzwAAAAAUeAAAAgAehL7AQ",
+      "assetId": "AA_fA5zEZdc5Ym76",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"fafe322f5f3b43e2a5df47bc8d66bd07\"].layers[id=\"ba3b4218c48c4b7ebaa1112812e51b4a\"].transform.opacity",
+          "sourceId": "ba3b4218c48c4b7ebaa1112812e51b4a",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"fafe322f5f3b43e2a5df47bc8d66bd07\"].layers[id=\"ffd838ae1b694aa584f1b60e0ccdd230\"].transform.opacity",
+          "sourceId": "ffd838ae1b694aa584f1b60e0ccdd230",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "0705老乡鸡版02",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*paCYQ5G1HJAAAAAAQIAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*9lyfQrYU5qoAAAAARLAAAAgAehL7AQ",
+      "assetId": "AA_ngfaggf3zx1Vz",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "摇一摇01 背景",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*V8T6RI9_MUwAAAAAQIAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*U8uCQo0YFkgAAAAARJAAAAgAehL7AQ",
+      "assetId": "AA_iES3jb94vnRcw",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "闹钟红包旋转",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*HCg-T5uDnOgAAAAAQ3AAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*l3ekT6HN8sAAAAAAaGAAAAgAehL7AQ",
+      "assetId": "AA_dBu5ZRAO5xciF",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "LOTTIE_UNSUPPORTED_SHAPE_FEATURE",
+          "severity": "warning",
+          "action": "dropped",
+          "path": "$.layers",
+          "sourceId": "1",
+          "feature": "tm",
+          "message": "Layer '形状图层 1' contains unsupported shape features: trim-path. Conversion continued with supported geometry and styles."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "保护古树得证书！",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*KzlWRbPIMx4AAAAAQMAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*E6ghRYNQGl4AAAAAVLAAAAgAehL7AQ",
+      "assetId": "AA_084x9J22368nA",
+      "sourceFrameRate": 20,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "e袋洗banner-1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*X3nzTK2DP70AAAAAQVAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Ka2mSJI0GSYAAAAAa0AAAAgAehL7AQ",
+      "assetId": "AA_LMiQgcLaZIMjh",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "分享备份右侧1.5",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*jll6TJkNIiAAAAAAQBAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*sJobQ5eC5VIAAAAAQwAAAAgAehL7AQ",
+      "assetId": "AA_YtGIhdetWjyre",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*sJzjQYbF4UYAAAAAQGAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*t6k3SpTna9AAAAAATNAAAAgAehL7AQ",
+      "assetId": "AA_Tr2Ta5rUYJsRP",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "7",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 7 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*h1EjQ7dxVX0AAAAAQFAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*VNkeSp0C_SQAAAAAQ0AAAAgAehL7AQ",
+      "assetId": "AA_1ojTVcdyA2dpv",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "双十一渠道换礼品",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*TyjCRa9iwJYAAAAAQ8AAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*1WtxQbP1TksAAAAAccAAAAgAehL7AQ",
+      "assetId": "AA_0r409ITCvoLIM",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "红包喷-报销",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*0xhAS7YY5ngAAAAAQbAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*gb7mS5119TwAAAAASmAAAAgAehL7AQ",
+      "assetId": "AA_OaUCHQHYwDcT7",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*I834QqSTrJsAAAAAQHAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*ya_MRbxv_k8AAAAARaAAAAgAehL7AQ",
+      "assetId": "AA_ilNIdodJ7evgh",
+      "sourceFrameRate": 25,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "6",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*RhQBTLAGr-QAAAAAQUAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*NILuRJS_sqQAAAAATWAAAAgAehL7AQ",
+      "assetId": "AA_ABzDXRp4aqvCb",
+      "sourceFrameRate": 25,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "0808-TAB氛围图",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*sEJCRaRSTLwAAAAAQmAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*XDIgRL_oLiMAAAAAdmAAAAgAehL7AQ",
+      "assetId": "AA_sY2hLDNI3oJBi",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "添加小组件横条-箭头-深色",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*QES9RpyPPtYAAAAAQEAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Oh1oSLSTbMwAAAAAQaAAAAgAehL7AQ",
+      "assetId": "AA_2dbKjqEoQLwuG",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": "GE → IR 转换失败：[animation-ir:validate] IR_KEYFRAME_INVALID at compositions[0].layers[2].transform.position.keyframes[3].frame: must be greater than the previous keyframe frame"
+    },
+    {
+      "name": "春促11",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*zN6RT7Oa4ToAAAAAQkAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*PMKpRYTcDegAAAAAT-AAAAgAehL7AQ",
+      "assetId": "AA_yB69FE3TcZWGz",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "11",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 11 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "红包上飞-报销",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*0cC8TIIm9MsAAAAAQIAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*y34QRZo8bsgAAAAASgAAAAgAehL7AQ",
+      "assetId": "AA_lCzZqtzDYquMY",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "添加小组件横条-手指-浅色",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*44zqT6y1jzAAAAAAQEAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*A7cORqmi6V0AAAAAQnAAAAgAehL7AQ",
+      "assetId": "AA_gBtr1zLy7ZzrR",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": "GE → IR 转换失败：[animation-ir:validate] IR_KEYFRAME_INVALID at compositions[0].layers[3].transform.position.keyframes[3].frame: must be greater than the previous keyframe frame"
+    },
+    {
+      "name": "改5",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*N4hUTJpIEEgAAAAAQKAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*9ovtSp-XaeoAAAAASAAAAAgAehL7AQ",
+      "assetId": "AA_VPYZORwqr3Oqa",
+      "sourceFrameRate": 25,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*c-YhRLyueuEAAAAARWAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*1O7NS4x_rjYAAAAAVfAAAAgAehL7AQ",
+      "assetId": "AA_svcSohsXNXicG",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "需求2（腰封2）",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*fV_uSojhMCsAAAAAQLAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*OYyuQ46t_BoAAAAASMAAAAgAehL7AQ",
+      "assetId": "AA_jKHUr60CYn7s7",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "8",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 8 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "第五批亚运门票来啦-1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*KeGzRJcj78oAAAAAQbAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*5qWETZqA28oAAAAAVfAAAAgAehL7AQ",
+      "assetId": "AA_jKuxInG94g331",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "翻一翻 领红包",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*gLV7R7q1bsUAAAAAQBAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*41W_QqbbBcUAAAAAQYAAAAgAehL7AQ",
+      "assetId": "AA_p23fK3a4qqfKS",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "2",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 2 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "e袋洗banner-2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*5mvPQqadhsQAAAAAQVAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*_ev_R4To3SUAAAAAa3AAAAgAehL7AQ",
+      "assetId": "AA_45BGOl3nWQUAd",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "banner上色-2-背景",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*GYR0Ro26HVYAAAAAQnAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*5mjrRKRt12QAAAAAXIAAAAgAehL7AQ",
+      "assetId": "AA_ETAQvdulf5EFi",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "亚运门票已开售 2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Sc8NTYkLvPIAAAAAQeAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*eDe5Q46YA2YAAAAAUgAAAAgAehL7AQ",
+      "assetId": "AA_1WzzOC5E0gbhL",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "5",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 5 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*vlKJT73JidIAAAAAQFAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*sI34RZfjeLoAAAAARhAAAAgAehL7AQ",
+      "assetId": "AA_ruulcgdHseFEh",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房2修改1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*i6PzRr4GDEYAAAAAQnAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*TbH5RLJZkXwAAAAAVAAAAAgAehL7AQ",
+      "assetId": "AA_jW0BUbhnVIl7h",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房4-FINAL",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*6efNSoiP8ssAAAAAQOAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*fJKMQ6UZkGcAAAAAS8AAAAgAehL7AQ",
+      "assetId": "AA_OeKbvTc9PBpmK",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "互动领取大额券",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*Gz56SbzUMhYAAAAAQJAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*4X5xTL2hUboAAAAARkAAAAgAehL7AQ",
+      "assetId": "AA_DwJgfaJgRsOQD",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "3",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 3 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "合成 1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*wKH5Q4HfZJ4AAAAAQGAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*ekL5T5bwLA0AAAAARDAAAAgAehL7AQ",
+      "assetId": "AA_Raceqloqj3INB",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房-9sc",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*FXKRTpEJOa8AAAAAQQAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*LQjWQ7txElAAAAAAUdAAAAgAehL7AQ",
+      "assetId": "AA_3uC0YjaUrNpDt",
+      "sourceFrameRate": 30,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "2",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*ZWdOTKk5umYAAAAAQdAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*qSfgRYQTu0QAAAAATqAAAAgAehL7AQ",
+      "assetId": "AA_kJgK8IyqpgpfN",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "5",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 5 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "海景房11",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*szFxTpxQi1gAAAAAQGAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*efYvTISPM00AAAAARrAAAAgAehL7AQ",
+      "assetId": "AA_UL2ULoGlScXgX",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "13",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*wZnRTr_jJeMAAAAAQLAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*gT9mR7oUuxAAAAAAR6AAAAgAehL7AQ",
+      "assetId": "AA_gRmOHm7FBS0Sz",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "动效",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*DqbrTLePhIQAAAAAQNAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*V2c2QK6eLuoAAAAAR4AAAAgAehL7AQ",
+      "assetId": "AA_WgFq95OTqO8R2",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "4",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 4 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "春促6",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*gJ6lRrGqEvoAAAAAQiAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*B6I4QqEJAaoAAAAATKAAAAgAehL7AQ",
+      "assetId": "AA_UuVd04oozKUgB",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "7",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 7 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "场景1",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*QBwCQbiis-0AAAAAQhAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*VfBqToQ7n44AAAAAU_AAAAgAehL7AQ",
+      "assetId": "AA_tUnY41V3ULkDO",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "6",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 6 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        }
+      ],
+      "geToLottieError": null
+    },
+    {
+      "name": "改6",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*GZMERZOTDrUAAAAAQOAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*dsV8QasJjT4AAAAASiAAAAgAehL7AQ",
+      "assetId": "AA_myXI5J9C48JkS",
+      "sourceFrameRate": 25,
+      "conversionDiagnostics": [],
+      "geToLottieError": null
+    },
+    {
+      "name": "85-FINAL",
+      "lottieUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*20dgTLMXv00AAAAARIAAAAgAehL7AQ",
+      "geUrl": "https://mdn.alipayobjects.com/huamei_zuduvv/afts/file/A*XbvCQ5SfCVgAAAAAgJAAAAgAehL7AQ",
+      "assetId": "AA_zL6uD2ZnbMExV",
+      "sourceFrameRate": 24,
+      "conversionDiagnostics": [
+        {
+          "code": "LOTTIE_DUPLICATE_LAYER_INDEX",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.layers",
+          "sourceId": "9",
+          "feature": "duplicate-layer-index",
+          "message": "Layer index 9 is duplicated; parent transforms follow lottie-web's source-order hierarchy."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"7d3650487c024917aaaea45dc6011d00\"].layers[id=\"1ce941b013404e3384608f37f4687436\"].transform.opacity",
+          "sourceId": "1ce941b013404e3384608f37f4687436",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"7d3650487c024917aaaea45dc6011d00\"].layers[id=\"6bf830887546482089a33bff06eadbf5\"].transform.opacity",
+          "sourceId": "6bf830887546482089a33bff06eadbf5",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"7d3650487c024917aaaea45dc6011d00\"].layers[id=\"785cc449916541cab2aa1de8f2e96b26\"].transform.opacity",
+          "sourceId": "785cc449916541cab2aa1de8f2e96b26",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        },
+        {
+          "code": "GE_PRECOMP_OPACITY_APPROXIMATED",
+          "severity": "warning",
+          "action": "approximated",
+          "path": "$.compositions[id=\"7d3650487c024917aaaea45dc6011d00\"].layers[id=\"9742c50e6bd74cb59ea3f75e23a7c6da\"].transform.opacity",
+          "sourceId": "9742c50e6bd74cb59ea3f75e23a7c6da",
+          "feature": "precomp-opacity",
+          "message": "Animated Precomp and child opacity curves were multiplied at their keyframe boundaries."
+        }
+      ],
+      "geToLottieError": null
+    }
+  ]
+}

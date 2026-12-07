@@ -15,6 +15,7 @@ export function buildSceneContext(
   compositionStartFrameBySourceId: ReadonlyMap<string, number> = new Map(),
   assetRegistry: GEAssetRegistry = createGEAssetRegistry(),
   diagnostics: ConversionDiagnostic[] = [],
+  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number }> = new Map(),
 ): GESceneContext {
   const compositions = scene['compositions'] as Record<string, unknown>[];
   const composition = compositions?.find(candidate => candidate['id'] === compositionId);
@@ -65,8 +66,7 @@ export function buildSceneContext(
   const textureById = buildSceneCollectionIndex(textures);
   const fontDefinitionByFamily = buildFontDefinitionIndex(fonts);
 
-  const itemIdToTrackId = buildSceneBindings(componentById, miscById, composition);
-  const [majorVersion, minorVersion] = String(scene['version'] ?? '3.6').split('.').map(Number);
+  const itemIdToTrackId = buildSceneBindings(componentById, composition);
 
   for (const [parentId, parent] of itemById) {
     const children = parent['children'];
@@ -90,6 +90,7 @@ export function buildSceneContext(
     irCompositionId: compositionIdBySourceId.get(compositionId) ?? compositionId,
     compositionIdBySourceId,
     compositionStartFrameBySourceId,
+    compositionSizeBySourceId,
     compositionStartTime,
     resourceBaseUrl: options.resourceBaseUrl == null
       ? undefined
@@ -98,7 +99,6 @@ export function buildSceneContext(
     height,
     frameRate,
     ratio,
-    textScaleIncludesSize: majorVersion < 3 || (majorVersion === 3 && minorVersion < 7),
     duration,
     inPoint,
     outPoint,
@@ -145,7 +145,6 @@ function buildFontDefinitionIndex(fonts: Record<string, unknown>[] | undefined):
 
 function buildSceneBindings(
   componentById: Map<string, Record<string, unknown>>,
-  miscById: Map<string, Record<string, unknown>>,
   composition: Record<string, unknown>,
 ): Map<string, string> {
   const trackIdByItemId = new Map<string, string>();
@@ -205,57 +204,46 @@ export function getCompositionItemIds(
     return [];
   }
 
+  if (!Array.isArray(composition['children'])) {
+    return [];
+  }
+
   const componentById = buildSceneCollectionIndex(scene['components'] as Record<string, unknown>[] | undefined);
   const compositionComponent = findCompositionComponent(componentById, composition);
+  const itemById = buildSceneCollectionIndex(scene['items'] as Record<string, unknown>[] | undefined);
+  const ids: string[] = [];
+  const visited = new Set<string>();
+  const pending: unknown[] = (composition['children'] as unknown[]).toReversed();
 
-  if (Array.isArray(composition['children'])) {
-    const itemById = buildSceneCollectionIndex(scene['items'] as Record<string, unknown>[] | undefined);
-    const ids: string[] = [];
-    const visited = new Set<string>();
-    const pending: unknown[] = (composition['children'] as unknown[]).toReversed();
+  while (pending.length > 0) {
+    const id = resolveDataPathId(pending.pop());
 
-    while (pending.length > 0) {
-      const id = resolveDataPathId(pending.pop());
-
-      if (id == null || visited.has(id)) {
-        continue;
-      }
-      visited.add(id);
-      ids.push(id);
-      const children = itemById.get(id)?.['children'];
-
-      if (Array.isArray(children)) {
-        pending.push(...(children as unknown[]).toReversed());
-      }
+    if (id == null || visited.has(id)) {
+      continue;
     }
+    visited.add(id);
+    ids.push(id);
+    const children = itemById.get(id)?.['children'];
 
-    const bindings = compositionComponent?.['sceneBindings'] as SceneBindingData[] | undefined;
-    const itemIdByTrackId = new Map((bindings ?? []).map(binding => [binding.key.id, binding.value.id]));
-    const miscs = buildSceneCollectionIndex(scene['miscs'] as Record<string, unknown>[] | undefined);
-    const timeline = resolveDataPath(miscs, compositionComponent?.['timelineAsset']);
-    const tracks = timeline?.['tracks'];
-    const orderedIds = Array.isArray(tracks) ? tracks.flatMap(reference => {
-      const trackId = resolveDataPathId(reference);
-      const itemId = trackId == null ? undefined : itemIdByTrackId.get(trackId);
-
-      return itemId != null && visited.has(itemId) ? [itemId] : [];
-    }) : [];
-    const trackedIds = new Set(orderedIds);
-    let trackedIndex = 0;
-
-    // Timeline-bound Items keep painter order even when parenting groups their tree nodes.
-    return ids.map(id => trackedIds.has(id) ? orderedIds[trackedIndex++] : id);
+    if (Array.isArray(children)) {
+      pending.push(...(children as unknown[]).toReversed());
+    }
   }
 
-  if (compositionComponent == null) {
-    return [];
-  }
+  const bindings = compositionComponent?.['sceneBindings'] as SceneBindingData[] | undefined;
+  const itemIdByTrackId = new Map((bindings ?? []).map(binding => [binding.key.id, binding.value.id]));
+  const miscs = buildSceneCollectionIndex(scene['miscs'] as Record<string, unknown>[] | undefined);
+  const timeline = resolveDataPath(miscs, compositionComponent?.['timelineAsset']);
+  const tracks = timeline?.['tracks'];
+  const orderedIds = Array.isArray(tracks) ? tracks.flatMap(reference => {
+    const trackId = resolveDataPathId(reference);
+    const itemId = trackId == null ? undefined : itemIdByTrackId.get(trackId);
 
-  const itemReferences = compositionComponent['items'] as DataPath[] | undefined;
+    return itemId != null && visited.has(itemId) ? [itemId] : [];
+  }) : [];
+  const trackedIds = new Set(orderedIds);
+  let trackedIndex = 0;
 
-  if (itemReferences == null) {
-    return [];
-  }
-
-  return itemReferences.map(itemReference => itemReference.id).filter((id): id is string => typeof id === 'string');
+  // Timeline-bound Items keep painter order even when parenting groups their tree nodes.
+  return ids.map(id => trackedIds.has(id) ? orderedIds[trackedIndex++] : id);
 }

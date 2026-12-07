@@ -5,10 +5,10 @@
 
 ## Lottie → IR → GE
 
-`@galacean/lottie2ir` принимает JSON-объект Lottie или сериализованную строку. Преобразование синхронное; при ошибке бросается `LottieConverterError`.
+`@galacean/lottie-ir` принимает JSON-объект Lottie или сериализованную строку. Преобразование синхронное; при ошибке бросается `LottieConverterError`.
 
 ```ts
-import { convertLottieToIR, LottieConverterError } from '@galacean/lottie2ir';
+import { convertLottieToIR, LottieConverterError } from '@galacean/lottie-ir';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { convertIRToGE } from '@galacean/ge-ir';
 
@@ -38,7 +38,7 @@ try {
 Ресурсы часто поставляются ZIP-архивом. Сначала извлеките JSON и ресурсы, затем конвертируйте; ресурсы архива становятся Data URL.
 
 ```ts
-import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie2ir';
+import { convertLottieToIR, extractLottieFromZip } from '@galacean/lottie-ir';
 
 const extracted = await extractLottieFromZip(zipArrayBuffer);
 const { scene } = convertLottieToIR(extracted.json, { zipResources: extracted });

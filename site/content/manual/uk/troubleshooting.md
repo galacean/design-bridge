@@ -6,7 +6,7 @@
 
 | Джерело | Де | Що дивитися |
 | --- | --- | --- |
-| `lottie2ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
+| `lottie-ir`, `ge-ir`, `dsl-ir` | `diagnostics[]` | `severity`, `action`(`normalized` / `approximated` / `dropped` / `unsupported`), `path` |
 | `svg2ir` | `warnings[]` | Спрощені або відкинуті SVG-можливості |
 | `shader2ge` | `diagnostics[]` | `code` і `severity`; **спершу обробіть error** |
 | `figma2ge` | `issues[]` | warning/error, `debugMap` для пошуку вузлів |

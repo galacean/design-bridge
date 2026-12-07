@@ -9,7 +9,7 @@
   "packages.ge-ir.description": "แปลงสองทางระหว่าง Galacean Effects JSONScene กับ Animation IR",
   "packages.html2figma.description": "สกัดเลย์เอาต์ ข้อความ และรูปภาพ HTML / CSS เป็นข้อมูล Figma Scene คลิปบอร์ด หรือไฟล์ .fig",
   "packages.figma2ge.description": "ถอดรหัสไฟล์ Figma .fig เป็นฉาก GE อยู่ระหว่างพัฒนา บางฟีเจอร์ถูกประมาณหรือละ",
-  "packages.lottie2ir.description": "แปลงเลเยอร์และแอนิเมชันที่รองรับจาก Lottie JSON / ZIP เป็น Animation IR",
+  "packages.lottie-ir.description": "แปลงสองทางสำหรับเลเยอร์และแอนิเมชันที่รองรับระหว่าง Lottie JSON / ZIP กับ Animation IR",
   "packages.shader2ge.description": "ห่อแฟรกเมนต์เชดเดอร์ main() / mainImage เป็นฉาก GE พร้อมวัสดุ เท็กซ์เจอร์ และไทม์ไลน์",
   "packages.svg2ir.description": "แปลง SVG เป็น IR ฉาก GE หรือเลเยอร์ข้อความ/ภาพคงที่ พร้อมเลือกเก็บข้อมูลเฉพาะ SVG",
   "heroArtworkLabel": "แผนที่การแปลง: Lottie และ SVG ไป IR; GE กับ IR และ DSL กับ IR แปลงสองทาง; HTML / CSS ไป Figma แล้ว Figma ไป GE; GLSL Shader ไป GE แต่ละตัวรองรับฟีเจอร์ที่กำหนด",

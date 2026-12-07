@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerInputRoutes } from './lottie2ge-input-routes.js';
 import { registerOutputRoutes } from './lottie2ge-output-routes.js';
 import { registerDSL2GEInputRoutes } from './dsl2ge-input-routes.js';
+import { registerGE2LottieInputRoutes } from './ge2lottie-input-routes.js';
 import { registerGE2IRInputRoutes } from './ge2ir-input-routes.js';
 import { registerGE2DSLBatchRoutes } from './ge2dsl-batch-routes.js';
 import { registerDSLValidatorRoutes } from './dsl-validator-routes.js';
@@ -29,6 +30,7 @@ describe('page URL inputs and local outputs', () => {
   describe.each([
     { format: 'lottie', route: 'lottie2ge', register: registerInputRoutes },
     { format: 'ge', route: 'ge2ir', register: registerGE2IRInputRoutes },
+    { format: 'ge-from-lottie', route: 'ge2lottie', register: registerGE2LottieInputRoutes },
     { format: 'dsl', route: 'dsl2ge', register: registerDSL2GEInputRoutes },
   ])('$format shared CDN inputs', ({ format, route, register }) => {
     it.each([true, false])('lists URLs with local inputs present: %s', async withLocalInputs => {
@@ -67,6 +69,30 @@ describe('page URL inputs and local outputs', () => {
       expect(response.statusCode).toBe(500);
       expect(JSON.parse(response.end.mock.lastCall[0]).error).toContain('urls.txt');
     });
+  });
+
+  it('keeps Lottie-derived GE inputs separate from the original GE collection', async () => {
+    const use = vi.fn();
+    const urls = {
+      ge: 'https://cdn.example.com/ge-roundtrip.json',
+      'ge-from-lottie': 'https://cdn.example.com/lottie-derived.json',
+    };
+
+    for (const [collection, url] of Object.entries(urls)) {
+      const directory = path.join(rootDir, 'tests/fixtures', collection);
+
+      await mkdir(directory, { recursive: true });
+      await writeFile(path.join(directory, 'urls.txt'), url);
+    }
+    registerGE2IRInputRoutes({ middlewares: { use } }, rootDir);
+    registerGE2LottieInputRoutes({ middlewares: { use } }, rootDir);
+    for (const [route, expected] of [['ge2ir', urls.ge], ['ge2lottie', urls['ge-from-lottie']]]) {
+      const handler = use.mock.calls.find(([url]) => url === `/api/${route}/list-input`)[1];
+      const response = { setHeader: vi.fn(), end: vi.fn() };
+
+      await handler({}, response);
+      expect(JSON.parse(response.end.mock.lastCall[0]).files).toEqual([expected]);
+    }
   });
 
   it.each([

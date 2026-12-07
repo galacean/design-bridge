@@ -12,7 +12,7 @@ Senaryoya göre öneriler. Kod statiktir ve sayfada çalışmaz; canlı sonuçla
 
 ```ts
 import { validateIRScene } from '@galacean/animation-ir/validator';
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 
 const { scene, diagnostics } = convertLottieToIR(lottieJSON, { resourceBaseUrl });
 const report = validateIRScene(scene);

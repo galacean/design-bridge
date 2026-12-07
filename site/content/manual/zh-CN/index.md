@@ -12,7 +12,7 @@
 
 | 你想做什么 | 推荐路径 | 阅读 |
 | --- | --- | --- |
-| 把 Lottie 动画放进 Galacean Effects | `lottie2ir` → `ge-ir` | [接入 Lottie 与 SVG](./import-animation/) |
+| 把 Lottie 动画放进 Galacean Effects | `lottie-ir` → `ge-ir` | [接入 Lottie 与 SVG](./import-animation/) |
 | 把 SVG 变成动画场景或分层静态图 | `svg2ir` | [接入 Lottie 与 SVG](./import-animation/) |
 | 用代码生成或程序化编辑动画 | `animation-ir` | [构建 Animation IR](./author-animation-ir/) |
 | 让用户或 AI 通过 DSL 修改已有 GE 动画 | `ge-ir` + `dsl-ir` | [DSL 编辑指南](./dsl-editing/)、[保真编辑](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 安装后只需两次调用，就能完成 Lottie 到 GE 的转换：
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

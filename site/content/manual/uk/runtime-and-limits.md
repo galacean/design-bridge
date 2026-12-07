@@ -10,7 +10,7 @@
 | Пакет | Вхід і середовище |
 | --- | --- |
 | `animation-ir` | ESM-корінь для типів; `/validator`, `/adapter` для валідації й спільних адаптерів |
-| `ge-ir`, `dsl-ir`, `lottie2ir`, `shader2ge`, `figma2ge` | Публічний корінь, збірки ESM і CommonJS |
+| `ge-ir`, `dsl-ir`, `lottie-ir`, `shader2ge`, `figma2ge` | Публічний корінь, збірки ESM і CommonJS |
 | `svg2ir` | Умовний корінь обирає Node `svgdom` або браузер; немає підшляху `/node` |
 | `html2figma` | Корінь і `/node` — Playwright Chromium; `/browser` та `/zip`, `/file`, `/clipboard` — браузерні API |
 

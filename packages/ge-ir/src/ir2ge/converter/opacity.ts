@@ -35,7 +35,7 @@ export function multiplyOpacityProperties(
     frames.add(keyframe.frame);
   }
 
-  const keyframes = [...frames]
+  const keyframes = Array.from(frames)
     .filter(frame => frame >= inFrame && frame <= outFrame)
     .sort((a, b) => a - b)
     .map(frame => ({

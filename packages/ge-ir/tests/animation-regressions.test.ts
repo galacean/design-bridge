@@ -178,9 +178,10 @@ describe('animation export regressions', () => {
     const preservedData = updateGEToIRPreservedData(imported.scene, edited, imported.preservedData);
     const output = convertIRToGE(edited, { preservedData });
 
-    for (const normalizedTime of [0.25, 0.5]) {
+    for (const targetFrame of [15, 30]) {
+      const normalizedTime = targetFrame / (frameRate * 2);
       const actual = positionCurve(output.scene).getValue(normalizedTime).toArray();
-      const expected = positionCurve(source).getValue(normalizedTime * 2).toArray();
+      const expected = positionCurve(source).getValue(targetFrame / 30).toArray();
 
       actual.forEach((value, dimension) => expect(value).toBeCloseTo(expected[dimension], 4));
     }

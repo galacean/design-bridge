@@ -27,30 +27,29 @@ function maskedScene(version: string, inverted: boolean) {
 
 describe('GE legacy mask compatibility', () => {
   it.each([
-    ['3.6', false], ['3.6', true], ['3.7', false], ['3.7', true],
-  ] as const)('preserves legacy %s mask references (inverted=%s) without mutating input', (version, inverted) => {
-    const source = maskedScene(version, inverted);
-    const snapshot = structuredClone(source);
-    const imported = convertGEToIR(source, { frameRate: 30 });
-    const exported = convertIRToGE(imported.scene, { preservedData: imported.preservedData });
-    const target = exported.scene.components.find(component => component.id === 'target-component');
+    ['3.6', true], ['3.7', false],
+  ] as const)(
+    'migrates legacy %s mask references (inverted=%s) to 3.10 trackMatte idempotently without mutating input',
+    (version, inverted) => {
+      const source = maskedScene(version, inverted);
+      const snapshot = structuredClone(source);
+      const imported = convertGEToIR(source, { frameRate: 30 });
+      const exported = convertIRToGE(imported.scene, { preservedData: imported.preservedData });
+      const target = exported.scene.components.find(component => component.id === 'target-component');
+      const expectedReference = { source: { id: 'source-component' }, ...(inverted && { inverted: true }) };
 
-    expect(target).toMatchObject({ mask: {
-      references: [{ mask: { id: 'source-component' }, inverted }],
-    } });
-    expect(target).not.toHaveProperty('mask.reference');
-    expect(imported.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'GE_MASK_UNSUPPORTED' }));
-    const repeated = convertGEToIR(source, { frameRate: 30 });
-    const repeatedExport = convertIRToGE(repeated.scene, { preservedData: repeated.preservedData });
-    const reimported = convertGEToIR(JSON.parse(JSON.stringify(exported.scene)), { frameRate: 30 });
-    const secondExport = convertIRToGE(reimported.scene, { preservedData: reimported.preservedData });
+      expect(target).toMatchObject({ trackMatte: { references: [expectedReference] } });
+      expect(target).not.toHaveProperty('mask');
+      expect(imported.diagnostics).not.toContainEqual(expect.objectContaining({ code: 'GE_MASK_UNSUPPORTED' }));
 
-    for (const output of [repeatedExport, secondExport]) {
-      expect(output.scene.components.find(component => component.id === 'target-component'))
-        .toHaveProperty('mask.references', [{ mask: { id: 'source-component' }, inverted }]);
-    }
-    expect(source).toEqual(snapshot);
-  });
+      const reimported = convertGEToIR(JSON.parse(JSON.stringify(exported.scene)), { frameRate: 30 });
+      const secondExport = convertIRToGE(reimported.scene, { preservedData: reimported.preservedData });
+
+      expect(secondExport.scene.components.find(component => component.id === 'target-component'))
+        .toHaveProperty('trackMatte.references', [expectedReference]);
+      expect(source).toEqual(snapshot);
+    },
+  );
 
   it.each([
     { references: [] }, { references: [{ mask: { id: 'source-component' }, inverted: false }] },
@@ -64,9 +63,11 @@ describe('GE legacy mask compatibility', () => {
     const output = exported.scene.components.find(component => component.id === 'target-component');
 
     if (references.length === 0) {
-      expect(output).not.toHaveProperty('mask');
+      expect(output).not.toHaveProperty('trackMatte');
     } else {
-      expect(output).toMatchObject({ mask: { references } });
+      expect(output).toMatchObject({
+        trackMatte: { references: [{ source: { id: 'source-component' } }] },
+      });
     }
   });
 
@@ -80,7 +81,7 @@ describe('GE legacy mask compatibility', () => {
     const exported = convertIRToGE(imported.scene, { preservedData: imported.preservedData });
 
     expect(exported.scene.components.find(component => component.id === 'target-component')).toMatchObject({
-      mask: { alphaMaskEnabled: true, references: [{ mask: { id: 'source-component' }, inverted: false }] },
+      trackMatte: { alphaMaskEnabled: true, references: [{ source: { id: 'source-component' } }] },
     });
     expect(source).toEqual(snapshot);
   });

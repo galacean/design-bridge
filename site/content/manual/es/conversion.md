@@ -8,7 +8,7 @@ no es necesario convertir primero todos los recursos a Animation IR.
 | Paquete | Dirección | Uso principal |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Modelo de animación 2D independiente del origen | Tipos, fotogramas clave y validación; referencia única de IR |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | Importar capas y animaciones Lottie admitidas |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Importar capas y animaciones Lottie admitidas |
 | `@galacean/svg2ir` | SVG → IR / GE / capas estáticas | Importación vectorial, escenas, capas de texto e imagen |
 | `@galacean/ge-ir` | GE ↔ IR | Leer y generar Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | Representación editable, validación y reconstrucción fiel |
@@ -20,7 +20,7 @@ Las flechas indican direcciones disponibles, sin garantizar que todas las funcio
 
 ## Entradas a IR
 
-Lottie usa [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/), SVG [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/) y GE [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). Los diagnósticos describen la semántica normalizada, descartada o no admitida.
+Lottie usa [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/), SVG [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/) y GE [convertGEToIR](../../api/ge-ir/current/convertGEToIR/). Los diagnósticos describen la semántica normalizada, descartada o no admitida.
 
 ## Edición bidireccional entre GE, IR y DSL
 

@@ -8,7 +8,7 @@ Design Bridge 包含八個獨立套件，覆蓋動畫模型、設計檔案與 Sh
 | 包 | 轉換方向 | 主要用途 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | 來源無關的二維動畫模型 | 型別、關鍵影格與模型驗證，是 IR 的唯一真源 |
-| `@galacean/lottie2ir` | Lottie JSON / ZIP → IR | 接入支援的 Lottie 圖層與動畫 |
+| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 接入支援的 Lottie 圖層與動畫 |
 | `@galacean/svg2ir` | SVG → IR / GE / 靜態分層 | 向量接入、場景輸出與圖文分層 |
 | `@galacean/ge-ir` | GE ↔ IR | 解析與生成 Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | 可編輯表達、驗證與保真重組 |
@@ -20,7 +20,7 @@ Design Bridge 包含八個獨立套件，覆蓋動畫模型、設計檔案與 Sh
 
 ## 輸入到 IR
 
-Lottie 使用 [convertLottieToIR](../../api/lottie2ir/current/convertLottieToIR/)，SVG 使用 [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)，GE 使用 [convertGEToIR](../../api/ge-ir/current/convertGEToIR/)。各自結果中的診斷描述被歸一化、丟棄或不支援的語義。
+Lottie 使用 [convertLottieToIR](../../api/lottie-ir/current/convertLottieToIR/)，SVG 使用 [convertSVGToIR](../../api/svg2ir/current/convertSVGToIR/)，GE 使用 [convertGEToIR](../../api/ge-ir/current/convertGEToIR/)。各自結果中的診斷描述被歸一化、丟棄或不支援的語義。
 
 ## GE、IR 與 DSL 的雙向編輯
 

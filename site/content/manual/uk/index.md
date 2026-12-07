@@ -12,7 +12,7 @@
 
 | Завдання | Рекомендований шлях | Читати |
 | --- | --- | --- |
-| Lottie в Galacean Effects | `lottie2ir` → `ge-ir` | [Lottie та SVG](./import-animation/) |
+| Lottie в Galacean Effects | `lottie-ir` → `ge-ir` | [Lottie та SVG](./import-animation/) |
 | SVG у сцену або статичні шари | `svg2ir` | [Lottie та SVG](./import-animation/) |
 | Програмне створення й редагування | `animation-ir` | [Створення Animation IR](./author-animation-ir/) |
 | Правки GE людиною/ШІ через DSL | `ge-ir` + `dsl-ir` | [Редагування DSL](./dsl-editing/), [Збереження](./fidelity-editing/) |
@@ -26,7 +26,7 @@
 Після встановлення для Lottie → GE потрібні лише два виклики:
 
 ```ts
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { convertIRToGE } from '@galacean/ge-ir';
 
 const result = convertLottieToIR(lottieJSON);

@@ -39,6 +39,7 @@ export interface GEParticleSourceData {
 /** GE Layer payloads that normalized Animation IR cannot represent losslessly. */
 export interface EffectsLayerPreservedData {
   positionOverLifetime?: Record<string, unknown>;
+  transformBasePosition?: [number, number, number];
   rotationOverLifetime?: Record<string, unknown>;
   sizeOverLifetime?: Record<string, unknown>;
   transformBaseScale?: [number, number, number];
@@ -302,6 +303,12 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
     if (value[field] !== undefined && !isRecord(value[field])) {
       throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.${field}' must be an object.`);
     }
+  }
+  const basePosition = value['transformBasePosition'];
+
+  if (basePosition !== undefined && (!Array.isArray(basePosition) || basePosition.length !== 3 ||
+    basePosition.some(axis => typeof axis !== 'number' || !Number.isFinite(axis)))) {
+    throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.transformBasePosition' must be a finite Vec3.`);
   }
   const baseScale = value['transformBaseScale'];
 

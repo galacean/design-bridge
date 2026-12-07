@@ -10,7 +10,7 @@
 | パッケージ | エントリーと実行環境 |
 | --- | --- |
 | `animation-ir` | ESM ルートは型、`/validator`、`/adapter` は検証と共有アダプターツールを提供 |
-| `ge-ir`、`dsl-ir`、`lottie2ir`、`shader2ge`、`figma2ge` | 公開ルートで ESM と CommonJS を提供 |
+| `ge-ir`、`dsl-ir`、`lottie-ir`、`shader2ge`、`figma2ge` | 公開ルートで ESM と CommonJS を提供 |
 | `svg2ir` | ルートの条件付きエクスポートが Node の `svgdom` 初期化かブラウザー入口を選択。`/node` サブパスなし |
 | `html2figma` | ルートと `/node` は Playwright Chromium。`/browser` とその `/zip`、`/file`、`/clipboard` はブラウザー API |
 

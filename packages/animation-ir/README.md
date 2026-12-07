@@ -85,7 +85,7 @@ Pass shared assets as its second argument.
 | `type` | Content | `localBounds` |
 | --- | --- | --- |
 | `solid` | `content.color` in normalized RGBA | Required, defines the rectangle |
-| `image` | `content.assetId` references an image | Required, sets the display size |
+| `image` | `content.assetId` references an image, with optional `sourceRect` and `spriteSheet` | Required, sets the display size |
 | `text` | Text, font, styles, and block layout | Required for fixed or auto-height layout; otherwise optional |
 | `shape` | `content.shapes` holds vector geometry, fills, and strokes | Optional |
 | `particle` | `content` holds capacity, lifetime, and emission parameters | Required, defines the editing area |

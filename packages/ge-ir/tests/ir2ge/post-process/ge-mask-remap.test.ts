@@ -14,112 +14,65 @@ function createCollector(components: Array<Record<string, unknown>>): ECSCollect
 }
 
 describe('applyGEMaskRemap', () => {
-  it('remaps fan-in references while preserving source and target flags', () => {
-    const sourceMask = { isMask: true, alphaMaskEnabled: true };
-    const firstTargetMask = {
-      isMask: false,
-      references: [{ mask: { id: 'source-old' }, inverted: true }],
+  it('remaps single and multi-source trackMatte references and strips default false flags', () => {
+    const sourceA: Record<string, unknown> = {
+      id: 'source-a-new',
+      trackMatte: { isTrackMatte: true, sourceVisible: false, alphaMaskEnabled: true },
     };
-    const secondTargetMask = {
-      isMask: false,
-      references: [{ mask: { id: 'source-old' }, inverted: false }],
+    const sourceB: Record<string, unknown> = {
+      id: 'source-b-new',
+      trackMatte: { isTrackMatte: true },
     };
-    const collector = createCollector([
-      { id: 'source-new', mask: sourceMask },
-      { id: 'target-a', mask: firstTargetMask },
-      { id: 'target-b', mask: secondTargetMask },
-    ]);
-
-    applyGEMaskRemap(collector, { 'source-old': 'source-new' });
-
-    expect(sourceMask).toEqual({ isMask: true, alphaMaskEnabled: true });
-    expect(firstTargetMask).toEqual({
-      isMask: false,
-      references: [{ mask: { id: 'source-new' }, inverted: true }],
-    });
-    expect(secondTargetMask).toEqual({
-      isMask: false,
-      references: [{ mask: { id: 'source-new' }, inverted: false }],
-    });
-  });
-
-  it('removes a target mask when its source ID cannot be resolved', () => {
-    const target = {
+    const target: Record<string, unknown> = {
       id: 'target',
-      mask: {
-        isMask: false,
-        references: [{ mask: { id: 'missing-source' }, inverted: true }],
-      },
-    };
-    const collector = createCollector([target]);
-
-    applyGEMaskRemap(collector, {});
-
-    expect(target).not.toHaveProperty('mask');
-  });
-
-  it('removes an obsolete singular target mask contract', () => {
-    const target = {
-      id: 'target',
-      mask: { isMask: false, reference: { id: 'source-current' }, inverted: true },
-    };
-    const collector = createCollector([
-      { id: 'source-current', mask: { isMask: true } },
-      target,
-    ]);
-
-    applyGEMaskRemap(collector, {});
-
-    expect(target).not.toHaveProperty('mask');
-  });
-
-  it('keeps a mask reference that already targets a generated component', () => {
-    const source = { id: 'source-current', mask: { isMask: true, alphaMaskEnabled: false } };
-    const target = {
-      id: 'target',
-      mask: {
-        isMask: false,
-        references: [{ mask: { id: 'source-current' }, inverted: false }],
-      },
-    };
-    const collector = createCollector([source, target]);
-
-    applyGEMaskRemap(collector, {});
-
-    expect(target.mask).toEqual({
-      isMask: false,
-      references: [{ mask: { id: 'source-current' }, inverted: false }],
-    });
-  });
-
-  it('remaps every multi-mask reference', () => {
-    const target = {
-      id: 'target',
-      mask: {
-        isMask: false,
+      trackMatte: {
+        isTrackMatte: false,
+        alphaMaskEnabled: false,
         references: [
-          { mask: { id: 'source-a-old' }, inverted: false },
-          { mask: { id: 'source-b-old' }, inverted: true },
+          { source: { id: 'source-a-old' }, inverted: false },
+          { source: { id: 'source-b-old' }, inverted: true },
         ],
       },
     };
-    const collector = createCollector([
-      { id: 'source-a-new', mask: { isMask: true } },
-      { id: 'source-b-new', mask: { isMask: true } },
-      target,
-    ]);
+    const collector = createCollector([sourceA, sourceB, target]);
 
-    applyGEMaskRemap(collector, {
-      'source-a-old': 'source-a-new',
-      'source-b-old': 'source-b-new',
-    });
+    applyGEMaskRemap(collector, { 'source-a-old': 'source-a-new', 'source-b-old': 'source-b-new' });
 
-    expect(target.mask).toEqual({
-      isMask: false,
+    expect(sourceA['trackMatte']).toEqual({ isTrackMatte: true, alphaMaskEnabled: true });
+    expect(target['trackMatte']).toEqual({
       references: [
-        { mask: { id: 'source-a-new' }, inverted: false },
-        { mask: { id: 'source-b-new' }, inverted: true },
+        { source: { id: 'source-a-new' } },
+        { source: { id: 'source-b-new' }, inverted: true },
       ],
     });
+  });
+
+  it('keeps a trackMatte reference that already targets a generated component', () => {
+    const source = { id: 'source-current', trackMatte: { isTrackMatte: true, alphaMaskEnabled: false } };
+    const target: Record<string, unknown> = {
+      id: 'target',
+      trackMatte: { isTrackMatte: false, references: [{ source: { id: 'source-current' }, inverted: false }] },
+    };
+
+    applyGEMaskRemap(createCollector([source, target]), {});
+
+    expect(source['trackMatte']).toEqual({ isTrackMatte: true });
+    expect(target['trackMatte']).toEqual({ references: [{ source: { id: 'source-current' } }] });
+  });
+
+  it('removes unresolved or reference-less non-source trackMattes', () => {
+    const unresolved: Record<string, unknown> = {
+      id: 'unresolved',
+      trackMatte: { isTrackMatte: false, references: [{ source: { id: 'missing-source' }, inverted: true }] },
+    };
+    const emptyTarget: Record<string, unknown> = {
+      id: 'empty',
+      trackMatte: { isTrackMatte: false },
+    };
+
+    applyGEMaskRemap(createCollector([unresolved, emptyTarget]), {});
+
+    expect(unresolved).not.toHaveProperty('trackMatte');
+    expect(emptyTarget).not.toHaveProperty('trackMatte');
   });
 });

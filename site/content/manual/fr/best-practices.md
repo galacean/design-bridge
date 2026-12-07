@@ -12,7 +12,7 @@ Cette page propose des pratiques par scénario. Les exemples sont statiques et n
 
 ```ts
 import { validateIRScene } from '@galacean/animation-ir/validator';
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 
 const { scene, diagnostics } = convertLottieToIR(lottieJSON, { resourceBaseUrl });
 const report = validateIRScene(scene);

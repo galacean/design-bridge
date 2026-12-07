@@ -69,7 +69,7 @@ setzen Sie `CHROME_EXECUTABLE`, wenn die automatische Erkennung fehlschlägt. Ve
 
 - Änderungen an `packages/*/src` werden vom Entwicklungsserver direkt als Workspace-Quellen verwendet, ohne vorherigen Build.
 - Reproduzieren Sie Probleme auf der Seite und speichern Sie die minimale Eingabe als Test-Fixture des betroffenen Pakets.
-- Führen Sie Tests eines einzelnen Pakets aus: `pnpm --filter @galacean/lottie2ir test`.
+- Führen Sie Tests eines einzelnen Pakets aus: `pnpm --filter @galacean/lottie-ir test`.
 - Seitenbeschreibungen, Batch-Schnittstellen und Verzeichnisregeln stehen in der
   [web-packages README](https://github.com/galacean/design-bridge/blob/main/web-packages/README-zh_CN.md) im Repository.
 

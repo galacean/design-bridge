@@ -629,6 +629,107 @@ export function validateLocalBounds(
   }
 }
 
+function isPositiveSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+function validateImageSourceRect(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId?: string,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', path, 'must be an object', layerId);
+
+    return;
+  }
+
+  const u = value['u'];
+  const v = value['v'];
+  const width = value['width'];
+  const height = value['height'];
+  const rotated = value['rotated'];
+
+  const uValid = isFiniteNumber(u) && u >= 0 && u < 1;
+  const vValid = isFiniteNumber(v) && v >= 0 && v < 1;
+  const widthValid = isFiniteNumber(width) && width > 0 && width <= 1;
+  const heightValid = isFiniteNumber(height) && height > 0 && height <= 1;
+
+  if (!uValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.u`, 'must be a finite number in [0, 1)', layerId);
+  }
+  if (!vValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.v`, 'must be a finite number in [0, 1)', layerId);
+  }
+  if (!widthValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.width`, 'must be a finite number in (0, 1]', layerId);
+  }
+  if (!heightValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.height`, 'must be a finite number in (0, 1]', layerId);
+  }
+  if (uValid && widthValid && u + width > 1 + 1e-6) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.width`, 'u + width must not exceed 1', layerId);
+  }
+  if (vValid && heightValid && v + height > 1 + 1e-6) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.height`, 'v + height must not exceed 1', layerId);
+  }
+  if (rotated !== undefined && typeof rotated !== 'boolean') {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.rotated`, 'must be boolean when present', layerId);
+  }
+}
+
+function validateSpriteSheetAnimation(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId?: string,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', path, 'must be an object', layerId);
+
+    return;
+  }
+
+  const rows = value['rows'];
+  const columns = value['columns'];
+  const totalFrames = value['totalFrames'];
+  const animate = value['animate'];
+  const loop = value['loop'];
+  const cycleFrames = value['cycleFrames'];
+
+  const rowsValid = isPositiveSafeInteger(rows);
+  const columnsValid = isPositiveSafeInteger(columns);
+
+  if (!rowsValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.rows`, 'must be a positive safe integer', layerId);
+  }
+  if (!columnsValid) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.columns`, 'must be a positive safe integer', layerId);
+  }
+  if (totalFrames !== undefined) {
+    if (!isPositiveSafeInteger(totalFrames)) {
+      ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.totalFrames`, 'must be a positive safe integer', layerId);
+    } else if (rowsValid && columnsValid && totalFrames > rows * columns) {
+      ctx.error(
+        'IR_LAYER_IMAGE_CONTENT_INVALID',
+        `${path}.totalFrames`,
+        'must not exceed rows * columns',
+        layerId,
+      );
+    }
+  }
+  if (animate !== undefined && typeof animate !== 'boolean') {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.animate`, 'must be boolean when present', layerId);
+  }
+  if (loop !== undefined && typeof loop !== 'boolean') {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.loop`, 'must be boolean when present', layerId);
+  }
+  if (cycleFrames !== undefined && (!isFiniteNumber(cycleFrames) || cycleFrames <= 0)) {
+    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.cycleFrames`, 'must be a finite number greater than 0', layerId);
+  }
+}
+
 export function validateImageLayerContent(
   ctx: ValidationContext,
   value: unknown,
@@ -642,6 +743,12 @@ export function validateImageLayerContent(
   }
   if (!isIRId(value['assetId'])) {
     ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.assetId`, 'must be a valid Asset ID', layerId);
+  }
+  if (value['sourceRect'] !== undefined) {
+    validateImageSourceRect(ctx, value['sourceRect'], `${path}.sourceRect`, layerId);
+  }
+  if (value['spriteSheet'] !== undefined) {
+    validateSpriteSheetAnimation(ctx, value['spriteSheet'], `${path}.spriteSheet`, layerId);
   }
 }
 

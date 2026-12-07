@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { listInputFiles, readInputFile } from '../server/file-api/input-sources.js';
 import { convertIRToGE } from '@galacean/ge-ir';
-import { convertLottieToIR } from '@galacean/lottie2ir';
+import { convertLottieToIR } from '@galacean/lottie-ir';
 import { saveGEArtifacts } from './save-ge-artifacts.js';
 
 const SCRIPT_DIR = path.dirname(new URL(import.meta.url).pathname);

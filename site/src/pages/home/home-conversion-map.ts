@@ -28,7 +28,7 @@ export const homeConversionNodes = [
 ] as const;
 
 export const homeConversionEdges = [
-  { from: 'lottie', to: 'ir', fromSide: 'right', toSide: 'left', bidirectional: false, package: 'lottie2ir' },
+  { from: 'lottie', to: 'ir', fromSide: 'right', toSide: 'left', bidirectional: true, package: 'lottie-ir' },
   { from: 'svg', to: 'ir', fromSide: 'right', toSide: 'left', bidirectional: false, package: 'svg2ir' },
   { from: 'ir', to: 'ge', fromSide: 'right', toSide: 'left', bidirectional: true, package: 'ge-ir' },
   { from: 'ir', to: 'dsl', fromSide: 'bottom', toSide: 'top', bidirectional: true, package: 'dsl-ir' },
@@ -38,7 +38,7 @@ export const homeConversionEdges = [
 ] as const;
 
 export const homeCapabilityGroups = [
-  { key: 'import', title: 'pathImportTitle', description: 'pathImportDescription', packages: ['lottie2ir', 'svg2ir'] },
+  { key: 'import', title: 'pathImportTitle', description: 'pathImportDescription', packages: ['lottie-ir', 'svg2ir'] },
   {
     key: 'edit',
     title: 'pathTransformTitle',
@@ -56,7 +56,7 @@ export const homeCapabilityGroups = [
 
 export const homePackagePaths = {
   'animation-ir': 'Animation IR',
-  lottie2ir: 'Lottie \u2192 IR',
+  'lottie-ir': 'Lottie \u2194 IR',
   svg2ir: 'SVG \u2192 IR / GE / layers',
   'ge-ir': 'GE \u2194 IR',
   'dsl-ir': 'DSL \u2194 IR',

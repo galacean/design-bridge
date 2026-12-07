@@ -41,7 +41,7 @@ describe('GE text sizing defaults', () => {
     if (scale?.[0] !== ValueType.CONSTANT) {
       throw new Error('Expected constant glyph scale');
     }
-    expect(item!.transform!.scale.x * scale[1] * 0.0123).toBeCloseTo(2 / 200, 10);
+    expect(scale[1] * 0.0123).toBeCloseTo(2 / 200, 10);
     expect(imported.scene.compositions[0].layers[0].localBounds).toMatchObject({ width: 200, height: 50 });
     const text = restored.scene.components.find(component => component.id === 'text-component');
 

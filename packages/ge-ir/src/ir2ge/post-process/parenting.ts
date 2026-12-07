@@ -1,6 +1,10 @@
 import type { IRLayer } from '@galacean/animation-ir';
+import { DataType } from '@galacean/effects-specification';
+import { resolveDataPathId } from '../../common/data-path';
+import type { EffectsLayerPreservedData } from '../../preserved-data';
+import { translatePositionOverLifetime } from '../converter/normalized-animation';
 import { getStaticAnchor } from '../converter/transform';
-import type { GeneratedVFXItemData } from '../types';
+import type { GeneratedItemBinding, GeneratedMiscData, GeneratedVFXItemData } from '../types';
 
 export function applyParenting(
   layers: IRLayer[],
@@ -9,6 +13,9 @@ export function applyParenting(
   ratio: number,
   width: number,
   height: number,
+  itemBindings: readonly GeneratedItemBinding[] = [],
+  miscs: readonly GeneratedMiscData[] = [],
+  layerDataById: Readonly<Record<string, EffectsLayerPreservedData>> = {},
 ): void {
   const layerById = new Map<string, IRLayer>();
 
@@ -20,6 +27,16 @@ export function applyParenting(
 
   for (const item of items) {
     itemById.set(item.id, item);
+  }
+  const bindingByItemId = new Map<string, GeneratedItemBinding>();
+
+  for (const binding of itemBindings) {
+    bindingByItemId.set(binding.itemId, binding);
+  }
+  const miscById = new Map<string, GeneratedMiscData>();
+
+  for (const misc of miscs) {
+    miscById.set(misc.id, misc);
   }
 
   for (const layer of layers) {
@@ -54,5 +71,48 @@ export function applyParenting(
 
     childItem.transform.position.x += adjustX;
     childItem.transform.position.y += adjustY;
+
+    if (layerDataById[layer.id]?.positionOverLifetime == null) {
+      translateBoundItemPositionTrack(childItemId, [adjustX, adjustY, 0], bindingByItemId, miscById);
+    }
+  }
+}
+
+function translateBoundItemPositionTrack(
+  itemId: string,
+  delta: readonly [number, number, number],
+  bindingByItemId: ReadonlyMap<string, GeneratedItemBinding>,
+  miscById: ReadonlyMap<string, GeneratedMiscData>,
+): void {
+  const binding = bindingByItemId.get(itemId);
+
+  if (binding?.objectBindingTrackId == null) {
+    return;
+  }
+  const objectBindingTrack = miscById.get(binding.objectBindingTrackId);
+  const childRefs = objectBindingTrack?.['children'];
+
+  if (!Array.isArray(childRefs)) {
+    return;
+  }
+  for (const childRef of childRefs) {
+    const childTrackId = resolveDataPathId(childRef);
+    const childTrack = childTrackId == null ? undefined : miscById.get(childTrackId);
+
+    if (childTrack?.dataType !== DataType.TransformTrack || !Array.isArray(childTrack['clips'])) {
+      continue;
+    }
+    for (const clipRef of childTrack['clips']) {
+      const clipId = resolveDataPathId(clipRef);
+      const asset = clipId == null ? undefined : miscById.get(clipId);
+
+      if (asset?.dataType !== DataType.TransformPlayableAsset || asset['positionOverLifetime'] == null) {
+        continue;
+      }
+      asset['positionOverLifetime'] = translatePositionOverLifetime(
+        asset['positionOverLifetime'],
+        delta,
+      );
+    }
   }
 }
