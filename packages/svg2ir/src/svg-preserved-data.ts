@@ -1,6 +1,11 @@
 import type { IRAnimatedProperty, IRBezierPath, IRColor, IRVec3 } from '@galacean/animation-ir';
 
-/** SVG 富文本单个片段的保留数据。 */
+/**
+ * SVG-specific rich-text information for one text span.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGPreservedTextSpan {
   text: string;
   fontSize?: string;
@@ -14,7 +19,12 @@ export interface SVGPreservedTextSpan {
   dyRaw?: string;
 }
 
-/** SVG 文本层在核心 IR 之外保留的富文本数据。 */
+/**
+ * Rich-text information retained outside the source-neutral IR text layer.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGPreservedTextData {
   spans: SVGPreservedTextSpan[];
   fontFamily: string;
@@ -24,7 +34,12 @@ export interface SVGPreservedTextData {
   deltaWyForRich?: number;
 }
 
-/** SVG paint 动画在核心 IR 之外保留的数据。 */
+/**
+ * SVG paint animation information retained outside the source-neutral IR.
+ *
+ * @hidden
+ * @inline
+ */
 export type SVGPreservedPaintAnimation =
   | {
       kind: 'context';
@@ -58,20 +73,40 @@ export type SVGPreservedPaintAnimation =
       width: IRAnimatedProperty<number>;
     };
 
-/** SVG 形状路径的动画时间线。 */
+/**
+ * Keyframed SVG shape paths retained outside the source-neutral IR.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGPreservedShapeAnimation {
   keyframes: Array<{ time: number; paths: IRBezierPath[] }>;
 }
 
-/** GE Runtime 可加载的 SVG 字体定义。 */
+/**
+ * Font family and resource URL included in a Galacean Effects scene.
+ *
+ * @hidden
+ * @inline
+ */
 export interface SVGFontDefinition {
+  /** Font family used by SVG text. */
   fontFamily: string;
+  /** URL of the font resource. */
   fontURL: string;
 }
 
-/** SVG parser 输出、GE 和静态分层适配阶段消费的旁路数据。 */
+/**
+ * SVG-specific data associated with the IR layer IDs returned by {@link splitSVG}.
+ *
+ * Keep this sidecar with its IR scene when using SVG-specific GE or static layer processing.
+ * The sidecar contains Maps; serialize their entries explicitly when storing it as JSON.
+ */
 export interface SVGPreservedData {
+  /** Rich text indexed by IR layer ID. */
   textDataByLayerId: Map<string, SVGPreservedTextData>;
+  /** Paint animations indexed by IR layer ID. */
   paintAnimationsByLayerId: Map<string, SVGPreservedPaintAnimation[]>;
+  /** Shape path animations indexed by IR layer ID. */
   shapeAnimationsByLayerId?: Map<string, SVGPreservedShapeAnimation>;
 }

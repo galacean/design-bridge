@@ -11,9 +11,11 @@ export interface GEToIROptions {
   frameRate: number;
   /** Absolute base URL for resolving relative image and font URLs; resources are not fetched. */
   resourceBaseUrl?: string;
-  /** Reviewed activity regions keyed by source GE Composition ID, in source-preview pixels. */
+  /** Authored or reviewed activity regions keyed by source GE Composition ID, in source-preview pixels. */
   particleAuthoringBounds?: Readonly<Record<string, {
+    /** Rectangle in `[x, y, width, height]` order, within the source preview. */
     bounds: readonly [x: number, y: number, width: number, height: number];
+    /** How the activity region was determined. */
     source: 'authored' | 'reviewed_multiframe_playback';
   }>>;
 }

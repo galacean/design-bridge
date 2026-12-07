@@ -28,6 +28,15 @@ import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from 
  * Particle Layers require retained GE data for renderer and resource bindings. Inspect diagnostics for fidelity limits.
  * `options.duration` overrides the entry duration in seconds, otherwise derived from the IR frame bounds.
  *
+ * @example
+ * ```ts
+ * const { scene, diagnostics } = convertIRToGE(irScene, { preservedData });
+ * ```
+ *
+ * @param irScene - Source-neutral Animation IR scene.
+ * @param options - Duration, preservation, and optional particle source settings.
+ * @returns The GE scene, item-to-layer IDs, and conversion diagnostics.
+ *
  * @throws IRValidationError when the input Scene fails Animation IR validation.
  * @throws TypeError when preserved data is invalid or incompatible with its Scene, or a particle layer lacks
  * trusted GE data.

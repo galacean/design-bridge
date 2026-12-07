@@ -9,6 +9,17 @@ import { inlineImageResources } from './post-process/inline-image-resources';
 import { stripLayerAnimation } from './strip-layer-animation';
 import type { SVGToLayersOptions, SVGToLayersResult } from './types';
 
+/**
+ * Convert an SVG document into ordered static image and editable text layers.
+ *
+ * Animation is removed. Supported graphics may be baked into PNG layers in browser environments with SVG and Canvas
+ * support; external images are loaded and inlined. Inspect the returned warnings for unsupported or altered content.
+ *
+ * @param source - SVG document as a string.
+ * @param options - Conversion, image loading, and rasterization options.
+ * @param preservedData - Optional SVG-specific data associated with the parsed IR layer IDs.
+ * @returns Canvas dimensions, layers in painter order, and conversion warnings.
+ */
 export async function convertSVGToLayers(
   source: SVGSource,
   options: SVGToLayersOptions = {},

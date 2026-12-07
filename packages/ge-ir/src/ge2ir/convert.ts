@@ -24,6 +24,15 @@ import {
 /**
  * Convert a parsed GE scene to validated Animation IR and paired GE-owned preserved data.
  * Inspect diagnostics for unsupported or approximated content, and retain the sidecar for later GE export.
+ *
+ * @example
+ * ```ts
+ * const { scene, preservedData, diagnostics } = convertGEToIR(geScene, { frameRate: 30 });
+ * ```
+ *
+ * @param scene - Source GE JSONScene as an object.
+ * @param options - Frame rate, resource resolution, and optional particle activity bounds.
+ * @returns The IR scene, its GE sidecar, and conversion diagnostics.
  */
 export function convertGEToIR(rawScene: Record<string, unknown>, options: GEToIROptions): GEToIRResult {
   const scene = migrateGEScene(rawScene);
