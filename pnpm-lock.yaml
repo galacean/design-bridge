@@ -10,26 +10,26 @@ catalogs:
       specifier: ^0.12.15
       version: 0.12.15
     '@galacean/effects':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-plugin-ffd':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-plugin-model':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-plugin-multimedia':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-plugin-rich-text':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-plugin-spine':
-      specifier: 2.11.0-alpha.1
-      version: 2.11.0-alpha.1
+      specifier: 2.11.0
+      version: 2.11.0
     '@galacean/effects-specification':
-      specifier: 2.9.0
-      version: 2.9.0
+      specifier: 2.11.0
+      version: 2.11.0
     '@types/react':
       specifier: ^19.2.14
       version: 19.2.14
@@ -85,7 +85,7 @@ importers:
         version: 0.1.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)
       '@galacean/effects':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/eslint-config':
         specifier: ^0.1.0
         version: 0.1.0(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)
@@ -175,7 +175,7 @@ importers:
     devDependencies:
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       '@galacean/ge-ir':
         specifier: workspace:*
         version: link:../ge-ir
@@ -184,7 +184,7 @@ importers:
     dependencies:
       '@galacean/effects':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       fzstd:
         specifier: 0.1.1
         version: 0.1.1
@@ -202,7 +202,7 @@ importers:
         version: link:../animation-ir
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       uuid:
         specifier: 'catalog:'
         version: 13.0.0
@@ -252,10 +252,10 @@ importers:
     devDependencies:
       '@galacean/effects':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       '@galacean/ge-ir':
         specifier: workspace:*
         version: link:../ge-ir
@@ -270,7 +270,7 @@ importers:
     dependencies:
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       uuid:
         specifier: 'catalog:'
         version: 13.0.0
@@ -282,7 +282,7 @@ importers:
         version: link:../animation-ir
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       '@galacean/ge-ir':
         specifier: workspace:*
         version: link:../ge-ir
@@ -343,25 +343,25 @@ importers:
         version: link:../packages/dsl-ir
       '@galacean/effects':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-plugin-ffd':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-plugin-model':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-plugin-multimedia':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-plugin-rich-text':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-plugin-spine':
         specifier: 'catalog:'
-        version: 2.11.0-alpha.1
+        version: 2.11.0
       '@galacean/effects-specification':
         specifier: 'catalog:'
-        version: 2.9.0
+        version: 2.11.0
       '@galacean/figma2ge':
         specifier: workspace:*
         version: link:../packages/figma2ge
@@ -769,39 +769,39 @@ packages:
     engines: {node: '>=24.0.0'}
     hasBin: true
 
-  '@galacean/effects-core@2.11.0-alpha.1':
-    resolution: {integrity: sha512-K5K/YQpkyPF97iPSfjyfrN8vrqIp2B54MXGnAHHNEL9OSvv15GD/UHntgEd77urKfRLmNVQk0VMwCtLDh6HF7w==}
+  '@galacean/effects-core@2.11.0':
+    resolution: {integrity: sha512-jSrZhuMPXCdQ922ZxHDmLiLPzjhjCUzbirbmMY0G/WewNNpc63RvvXWX36LZhX020+wIWQyTX+K9+r+dI3aSxA==}
 
-  '@galacean/effects-helper@2.11.0-alpha.1':
-    resolution: {integrity: sha512-ryOQAdsAuX04Ba/5jXzJHGnkhRIs1a4nI1tAn4iMs+WyKCGYpEXRmEZRCzyEpCOgnN5MK38D7z8luMNMAiy99Q==}
+  '@galacean/effects-helper@2.11.0':
+    resolution: {integrity: sha512-XFceIBcOQ7+0T1z7buXqNZtcN7P1QE88obmLrCsKwGSa4dDRa7drqk9InrMJ0H3XzidhudcYzDWwx4SP7QXFFw==}
 
   '@galacean/effects-math@1.2.1':
     resolution: {integrity: sha512-vO5VEk8qg4+yF7TuttDrPr5fLK2HxFf1wqdoCzaO2umBO6NNIxl+SzzLqleMwo2kuZHIYoH2OtekHLPnw9MvIQ==}
     engines: {node: '>=10.0.0'}
 
-  '@galacean/effects-plugin-ffd@2.11.0-alpha.1':
-    resolution: {integrity: sha512-adfEQlWjHTYWZ5vyhgnYQQNecmMIVWcbxnbrQB5rbReoCqnQqnZRKLcMhoLnb9nciHBTRxsdgnqUtkmw3CUyFw==}
+  '@galacean/effects-plugin-ffd@2.11.0':
+    resolution: {integrity: sha512-Owf0iv11HFpygv0qs9CGmOXQS9N3PQ3jpM2PlllEdrELDjgki090JgAExY+NOKsx0Aoq1dxI3CYZ99MfOXobFQ==}
 
-  '@galacean/effects-plugin-model@2.11.0-alpha.1':
-    resolution: {integrity: sha512-+UepwBaob21CvxbzXa48x+2FO5xgvAGvQSGvHoxizbKaHCRyu1SEPz3uGlzuiyKEU+1f+ZlbMMWvkDqDzj1rnA==}
+  '@galacean/effects-plugin-model@2.11.0':
+    resolution: {integrity: sha512-fSO0XtmadC4ERHNWuJuC+OvoFDWuSjmB+jjwpJ5Y1U11a9lRQxOdIDfOVx1fSJpY4xQwn7tmrGcp9bhQXPmUYQ==}
 
-  '@galacean/effects-plugin-multimedia@2.11.0-alpha.1':
-    resolution: {integrity: sha512-R+26HKIYHk9usg9OPcVXLUbH6VJML8PWX1778vUAZ+SC1JfPTbSy4wtajsNOTrWl9c47hCf967zGVbRIvWTz1A==}
+  '@galacean/effects-plugin-multimedia@2.11.0':
+    resolution: {integrity: sha512-RkSv3IQJiFR90BkVDer1sCz8xACpOFIm8vHq1tsy773PUTFbHASGfhwglq9Ml3FdhlmMuYECp0luR3ml2SQG6w==}
 
-  '@galacean/effects-plugin-rich-text@2.11.0-alpha.1':
-    resolution: {integrity: sha512-CgWB4vdl46tjDopsT5yx2kIqklDROOKXzaRVfjFcbaPLeWVmcuj8gcWdLzae/Uemck04UN31SqMbNPrDDXb62Q==}
+  '@galacean/effects-plugin-rich-text@2.11.0':
+    resolution: {integrity: sha512-5YSxeH1wLWputle6EeiL1zy2n1PuM1e/CYIV8fRadjfdLaPdHu4mUc8/3g5wcANZCKKMIfu6lm2hoa6b5eW8Kw==}
 
-  '@galacean/effects-plugin-spine@2.11.0-alpha.1':
-    resolution: {integrity: sha512-Zblgl7PVnY6gwSA/0nlMzwDSGBUWvdDJvrefQmGg1xj6DZAuU3X5rRkwBS2bF9wZQHWz9pyeVhDZ4BWmG86uXg==}
+  '@galacean/effects-plugin-spine@2.11.0':
+    resolution: {integrity: sha512-GppLWMl8xmPoVwrQI59YgXsCzI4A+NsUUpL5yoPV9u3abQzXSAeEm79g9eOqgBITSL1UYytnkcxnZwHdrT8oxg==}
 
-  '@galacean/effects-specification@2.9.0':
-    resolution: {integrity: sha512-muQh5e/ymZBRaxiBSEQ8c0gbXJFaMsVaQjtq6oDpuzxHOKO1zHkC2e4NWR2xAPz3LZ+NQjctBTv4AEHaLlvgTw==}
+  '@galacean/effects-specification@2.11.0':
+    resolution: {integrity: sha512-rtH0ts+fwv/noVaHVtyDhf9knIj+iZQDpEM69nVkckJPlnLaulh9+iZp8e2eDg2HZSjbrgGQf+IjcNT7w+3s3Q==}
 
-  '@galacean/effects-webgl@2.11.0-alpha.1':
-    resolution: {integrity: sha512-O7YexngGpYjdFUCjDXq/L/SEaL8mjR4yb2MsHXw6XmBNPvONX+72pt1EkvRvyumhSJ5Ndz2ZkEKV8BqgzIwMFA==}
+  '@galacean/effects-webgl@2.11.0':
+    resolution: {integrity: sha512-652+D0MvcTFgzYqIWVkIIeZOcx14bc18ANzAgVoyZCo+dH1WPBICwkAydZS0W7Nm+cd587aZWvHcY8z3uTilqw==}
 
-  '@galacean/effects@2.11.0-alpha.1':
-    resolution: {integrity: sha512-pI3dtvnsMKucLygYEqP9JzjcrqQqL2X+xLls+oErXZp0gxKav0/P3iTt4NAp5L+R5rsf1AtKkw2tBntBHBDGvA==}
+  '@galacean/effects@2.11.0':
+    resolution: {integrity: sha512-jDApk14gKHp1A0hQv7WIvpuPcS6jAUD3O490SBdbO6UIPCO1xoJ1jqsOdqEyDxOScGDE3tG6SBCqkpjH+WJpGQ==}
 
   '@galacean/eslint-config@0.1.0':
     resolution: {integrity: sha512-ASq4ivpp7abWr0kE1QNSg6LLDCwPapURicxTllICxvZYK4Ws5rE9SISaPHlbd0v5wuFV5QlM8Vpf/Ee2ffTKGA==}
@@ -3974,42 +3974,42 @@ snapshots:
       - react-markdown
       - supports-color
 
-  '@galacean/effects-core@2.11.0-alpha.1':
+  '@galacean/effects-core@2.11.0':
     dependencies:
       '@galacean/effects-math': 1.2.1
-      '@galacean/effects-specification': 2.9.0
+      '@galacean/effects-specification': 2.11.0
       flatbuffers: 24.3.25
       libtess: 1.2.2
       uuid: 9.0.1
 
-  '@galacean/effects-helper@2.11.0-alpha.1': {}
+  '@galacean/effects-helper@2.11.0': {}
 
   '@galacean/effects-math@1.2.1': {}
 
-  '@galacean/effects-plugin-ffd@2.11.0-alpha.1': {}
+  '@galacean/effects-plugin-ffd@2.11.0': {}
 
-  '@galacean/effects-plugin-model@2.11.0-alpha.1':
+  '@galacean/effects-plugin-model@2.11.0':
     dependencies:
-      '@galacean/effects-helper': 2.11.0-alpha.1
+      '@galacean/effects-helper': 2.11.0
 
-  '@galacean/effects-plugin-multimedia@2.11.0-alpha.1': {}
+  '@galacean/effects-plugin-multimedia@2.11.0': {}
 
-  '@galacean/effects-plugin-rich-text@2.11.0-alpha.1': {}
+  '@galacean/effects-plugin-rich-text@2.11.0': {}
 
-  '@galacean/effects-plugin-spine@2.11.0-alpha.1':
+  '@galacean/effects-plugin-spine@2.11.0':
     dependencies:
       '@esotericsoftware/spine-core': 4.2.110
 
-  '@galacean/effects-specification@2.9.0': {}
+  '@galacean/effects-specification@2.11.0': {}
 
-  '@galacean/effects-webgl@2.11.0-alpha.1':
+  '@galacean/effects-webgl@2.11.0':
     dependencies:
-      '@galacean/effects-core': 2.11.0-alpha.1
+      '@galacean/effects-core': 2.11.0
 
-  '@galacean/effects@2.11.0-alpha.1':
+  '@galacean/effects@2.11.0':
     dependencies:
-      '@galacean/effects-core': 2.11.0-alpha.1
-      '@galacean/effects-webgl': 2.11.0-alpha.1
+      '@galacean/effects-core': 2.11.0
+      '@galacean/effects-webgl': 2.11.0
 
   '@galacean/eslint-config@0.1.0(eslint@10.2.0(jiti@2.6.1))(typescript@6.0.2)':
     dependencies:
