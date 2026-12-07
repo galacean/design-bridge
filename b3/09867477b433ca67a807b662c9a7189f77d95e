@@ -1,0 +1,24 @@
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 101-102
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 101-102
+packages/lottie-ir/src/ir2lottie/assemble.ts
+  h_46fe096e0c556c 12,132-140
+packages/lottie-ir/src/ir2lottie/post-process/apply-track-mattes.ts
+  h_46fe096e0c556c 1-98
+packages/lottie-ir/tests/integration/ge-to-lottie.test.ts
+  h_46fe096e0c556c 754-810
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-to-lottie.test.ts
+  h_46fe096e0c556c 3,402-492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b309867477b433ca67a807b662c9a7189f77d95e",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
