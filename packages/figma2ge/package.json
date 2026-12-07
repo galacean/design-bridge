@@ -1,7 +1,7 @@
 {
   "name": "@galacean/figma2ge",
   "private": true,
-  "version": "0.0.1-beta.11",
+  "version": "0.0.1",
   "description": "Figma to Galacean Effects conversion engine",
   "module": "./dist/index.mjs",
   "main": "./dist/index.js",
