@@ -464,10 +464,6 @@ function reconcileLayerBoundsPreservedData(
         }
         options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'extraFields.dimensions' });
       }
-      if (layerData?.sourceRefId !== undefined) {
-        delete layerData.sourceRefId;
-        options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'sourceRefId' });
-      }
       if (binding != null && layerData != null && Object.keys(layerData).length === 0) {
         delete binding.layerDataById[baselineLayer.id];
       }
