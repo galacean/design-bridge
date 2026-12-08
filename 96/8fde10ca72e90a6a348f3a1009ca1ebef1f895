@@ -1,0 +1,24 @@
+packages/ge-ir/src/ge2ir/parser/component.ts
+  h_46fe096e0c556c 23,378,387,415
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  h_46fe096e0c556c 244,288
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  h_46fe096e0c556c 281,450,556
+packages/ge-ir/src/layer-preserved-data.ts
+  h_46fe096e0c556c 5
+packages/ge-ir/src/preserved-data.ts
+  h_46fe096e0c556c 297
+packages/ge-ir/tests/ge2ir/round-trip.test.ts
+  h_46fe096e0c556c 802,2030
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "968fde10ca72e90a6a348f3a1009ca1ebef1f895",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
