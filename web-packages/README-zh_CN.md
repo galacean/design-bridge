@@ -21,11 +21,26 @@ pnpm install
 pnpm dev
 ```
 
-工作台默认地址为 `http://localhost:8080`，仅通过开发服务使用，不提供生产构建命令。运行测试：
+工作台优先使用 `http://localhost:8080`，端口被占用时依次尝试 8081、8082 等，并在终端输出实际地址。
+工作台仅通过开发服务使用，不提供生产构建命令。运行测试：
 
 ```bash
 pnpm --filter web-packages test
 ```
+
+在仓库根目录执行 `pnpm test:frame`，会启动独立的 Vite 服务（优先使用 8080 端口，被占用时自动选择下一个可用端口并输出实际地址），
+同时并行打开三个帧对比页面：`/auto-frame-test`（Lottie → GE）、`/ge-lottie-auto-frame-test`（GE → Lottie）、
+`/ge-auto-frame-test`（GE → IR → GE）。三个页面自动执行测试，显示各自的进度、报告和帧图片。
+
+```bash
+pnpm test:frame            # 并行打开并执行三项帧对比
+pnpm test:frame --max=1    # 每项帧对比仅运行首个素材
+pnpm test:frame --no-open  # 仅输出三个帧页面地址供手动打开
+```
+
+`pnpm test:frame` 等待三项帧对比全部完成后关闭服务；存在失败、空素材、跳过的对比或浏览器错误时返回非零退出码。
+帧页面连续四分钟没有新的测试进度会判为超时失败。
+帧测试需要网络访问已配置的素材 URL 及 Mocha/Chai，也可以通过 `pnpm dev` 单独打开每个帧回归页面。
 
 帧回归 CLI 需要本机 Chrome、Chromium 或 Edge；未自动检测到时，可用 `CHROME_EXECUTABLE` 指定可执行文件。
 
@@ -204,6 +219,8 @@ Vitest 收集 `tests/**/*.test.ts`、`src/**/*.test.{ts,tsx}` 与 `server/**/*.t
 本地 API 集成测试使用临时目录和自包含输入，不读取用户的 `tmp/` 素材。
 
 ### 帧对比
+
+帧捕获播放器使用同步着色器编译，使场景加载能在后台浏览器标签页中完成。
 
 GE 帧对比在每次同步 seek 时重置固定随机序列，使两侧粒子使用一致的随机输入。
 随机函数在 seek 结束或抛错时立即恢复，不覆盖异步资源加载。像素及轮廓阈值不因粒子而放宽。

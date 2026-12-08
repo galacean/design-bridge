@@ -21,12 +21,29 @@ pnpm install
 pnpm dev
 ```
 
-The workbench is served at `http://localhost:8080` and is used through the development server, not a production build.
+The workbench prefers `http://localhost:8080`; if the port is occupied, it tries successive ports and prints the actual URL.
+It is used through the development server, not a production build.
 Run its tests with:
 
 ```bash
 pnpm --filter web-packages test
 ```
+
+From the repository root, `pnpm test:frame` starts a Vite server at port 8080 (choosing the next available port if
+occupied), prints the actual URLs, and opens three independent frame comparison pages in parallel: `/auto-frame-test`
+(Lottie → GE), `/ge-lottie-auto-frame-test` (GE → Lottie), and `/ge-auto-frame-test` (GE → IR → GE). Each page
+automatically runs its suite and shows its progress, report, and frame images.
+
+```bash
+pnpm test:frame          # Run all three frame suites in parallel
+pnpm test:frame --max=1  # Limit each frame suite to its first input
+pnpm test:frame --no-open  # Print the three frame URLs without opening the browser
+```
+
+`pnpm test:frame` waits for all three suites, then closes its server. It returns a nonzero exit code for failures, empty
+input selections, skipped comparisons, or browser errors. A frame page that reports no new progress for four minutes
+fails with a timeout. Frame tests require network access to the configured manifest resources and Mocha/Chai.
+Each regression page can also run independently through `pnpm dev`.
 
 The frame-regression CLI requires a local Chrome, Chromium, or Edge executable. Set `CHROME_EXECUTABLE` when automatic
 discovery does not find it.
@@ -215,6 +232,8 @@ remain in each regression page's `frame-regression.spec.ts` and run through the 
 temporary directories and self-contained inputs without reading the user's `tmp/` data.
 
 ### Frame comparison
+
+Frame-capture players compile shaders synchronously so scene loading can finish in background browser tabs.
 
 Each synchronous GE seek resets a seeded random sequence so both sides use identical random inputs for particles.
 The random function is restored immediately after seek, including on errors, without affecting asynchronous resource
