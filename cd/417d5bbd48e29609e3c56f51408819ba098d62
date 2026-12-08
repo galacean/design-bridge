@@ -1,0 +1,83 @@
+web-packages/src/features/frame-comparison/regression/frame-regression-report.tsx
+  s_4054d08d95e007::t_30bdc97bcb97ba 92,129,131-135,142-144,146
+  s_4054d08d95e007::t_55634c4aa36916 5,86,93-94,130,145,147,156,171
+web-packages/src/pages/test-runner.tsx
+  s_4054d08d95e007::t_5f38c97511670c 60,62,66,77
+  s_4054d08d95e007::t_62eeb6865138ab 1-59,61,63-65,67-76,78-160
+package.json
+  s_4054d08d95e007::t_16a8290170bfb9 10-12
+docs/developing.md
+  s_4054d08d95e007::t_da38726f3c77e1 65-66
+  s_4054d08d95e007::t_49bf39e1e73513 64,73-77
+  s_4054d08d95e007::t_5d13ad6340f80e 38
+  s_4054d08d95e007::t_48eb016f13ea1a 78
+web-packages/tests/test-runner.test.ts
+  s_4054d08d95e007::t_5f38c97511670c 1-155
+web-packages/src/features/frame-comparison/runtime/effects-renderer.test.ts
+  s_4054d08d95e007::t_07aaefb7bb70f1 1-64
+web-packages/src/features/frame-comparison/regression/frame-regression-progress.ts
+  s_4054d08d95e007::t_55634c4aa36916 10-13,15,17-48
+  s_4054d08d95e007::t_30bdc97bcb97ba 1-9,14,16,49
+web-packages/src/features/frame-comparison/regression/run-frame-regression.test.ts
+  s_4054d08d95e007::t_da38726f3c77e1 3,9,14-17,74-112
+web-packages/tests/frame-test-session.test.ts
+  s_4054d08d95e007::t_e038e400513f7f 49-54,56-57,61,75-77
+  s_4054d08d95e007::t_da38726f3c77e1 1-3,5-33,40-48,55,62,72-74,78-80,82,85-86,91-92
+  s_4054d08d95e007::t_d6bffb346dec64 4,34-39,58-60,63-71,81,83-84,87-90
+web-packages/src/app.tsx
+  s_4054d08d95e007::t_62eeb6865138ab 30,38-39
+web-packages/vite.config.js
+  s_4054d08d95e007::t_5d13ad6340f80e 20
+web-packages/src/features/frame-comparison/regression/run-frame-regression.ts
+  s_4054d08d95e007::t_30bdc97bcb97ba 1-2,8,21,75,106-116,119-129,133
+web-packages/src/features/frame-comparison/regression/frame-regression-progress.test.ts
+  s_4054d08d95e007::t_d6bffb346dec64 1-82
+web-packages/src/features/frame-comparison/runtime/effects-renderer.ts
+  s_4054d08d95e007::t_807784fcbcbb7c 52-62
+web-packages/README-zh_CN.md
+  s_4054d08d95e007::t_49bf39e1e73513 31,33-39,42,45-48,50-51,76-77
+  s_4054d08d95e007::t_d6bffb346dec64 52
+  s_4054d08d95e007::t_5d13ad6340f80e 24-25
+  s_4054d08d95e007::t_199f2d5a49b873 41,43
+  s_4054d08d95e007::t_821d10456fc985 234
+  s_4054d08d95e007::t_bfe498016a6de0 32,40,44,49,53
+  s_4054d08d95e007::t_b1e1343269bf9a 235
+web-packages/scripts/test-runner.mjs
+  s_4054d08d95e007::t_0b0fb67e53da5c 19-21,27-29,40,46-48
+  s_4054d08d95e007::t_5f38c97511670c 35
+  s_4054d08d95e007::t_6918253490aaa3 1-18,22-26,30-34,36-39,41-45,49-123
+web-packages/package.json
+  s_4054d08d95e007::t_16a8290170bfb9 8
+web-packages/README.md
+  s_4054d08d95e007::t_199f2d5a49b873 42,44
+  s_4054d08d95e007::t_74a423aba40521 248
+  s_4054d08d95e007::t_da38726f3c77e1 33,41,45,50,56
+  s_4054d08d95e007::t_8a7043e2ed578b 247
+  s_4054d08d95e007::t_49bf39e1e73513 32,34-40,43,46-49,51-55,80-81
+  s_4054d08d95e007::t_5d13ad6340f80e 24-25
+web-packages/scripts/frame-test-session.mjs
+  s_4054d08d95e007::t_16a8290170bfb9 1-2,9-12,14-17,19-28,31-43,45,53-54,72-73,75,100,102-104,106-109
+  s_4054d08d95e007::t_55634c4aa36916 3-8,13,18,29-30,44,46-52,55-71,74
+  s_4054d08d95e007::t_6918253490aaa3 76-99,101,105
+AGENTS.md
+  s_4054d08d95e007::t_d36ea983cf1d38 46-47,55-58,184
+  s_4054d08d95e007::t_5d13ad6340f80e 52
+web-packages/scripts/run-tests.mjs
+  s_4054d08d95e007::t_e23305dab6e7bd 1-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd417d5bbd48e29609e3c56f51408819ba098d62",
+  "prompts": {},
+  "sessions": {
+    "s_4054d08d95e007": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fef-6589-7241-87c4-22a67c04c434",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
