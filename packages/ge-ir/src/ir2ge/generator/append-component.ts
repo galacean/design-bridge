@@ -241,7 +241,7 @@ function appendTextComponent(
   const textHeight = Math.max(layerHeight, textInfo.lineHeight);
   const textSizeW = roundNumber(TEXT_WORLD_UNITS_PER_PIXEL * layerWidth, 4);
   const textSizeH = roundNumber(TEXT_WORLD_UNITS_PER_PIXEL * layerHeight, 4);
-  const textSizeMode = ctx.layerDataById[layer.id]?.textSizeMode ?? 'fixed';
+  const textSizeMode = textInfo.sizeMode ?? 'fixed';
 
   const component: GeneratedComponentData = {
     id: componentId,
@@ -285,7 +285,7 @@ function appendTextComponent(
   return componentId;
 }
 
-function mapTextSizeModeToGE(sizeMode: NonNullable<EffectsLayerPreservedData['textSizeMode']>): Record<string, unknown> {
+function mapTextSizeModeToGE(sizeMode: NonNullable<IRTextLayer['content']['sizeMode']>): Record<string, unknown> {
   switch (sizeMode) {
     case 'auto-width':
       return { autoResize: TextSizeMode.autoWidth };

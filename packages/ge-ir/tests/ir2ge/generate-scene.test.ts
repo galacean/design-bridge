@@ -483,20 +483,6 @@ describe('convertIRToGE', () => {
     expect(timelineVisualNames).toEqual(['card-background', 'card-overlay', 'card-foreground']);
   });
 
-  it('rejects non-JSON values in preserved precomp content', () => {
-    const ir = createMinimalIR([
-      createMinimalLayer({
-        orderIndex: 0,
-        name: 'precomp',
-        type: 'precomp',
-      }),
-    ]);
-
-    expect(() => convertIRWithPreservedData(ir, {
-      'layer-0': { precompContent: { options: { refId: 'child-comp' }, invalidNumber: Number.NaN } },
-    })).toThrowError(/Non-finite number/);
-  });
-
   it('maps a non-zero composition inPoint to GE startTime while keeping layer delay relative', () => {
     const ir = createMinimalIR([
       createMinimalLayer({

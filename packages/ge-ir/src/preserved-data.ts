@@ -13,8 +13,6 @@ export interface EffectsTextureSheetAnimation {
   loop?: boolean;
 }
 
-export type EffectsTextSizeMode = 'auto-width' | 'auto-height' | 'fixed';
-
 export type GEParticleAuthoringBounds = [x: number, y: number, width: number, height: number];
 interface GEParticleEffectGroupSourceData {
   id: string;
@@ -51,7 +49,6 @@ export interface EffectsLayerPreservedData {
   componentTimeline?: { root: { id: string }; objects: Record<string, unknown>[] };
   spriteSplits?: EffectsSpriteSplit[];
   textureSheetAnimation?: EffectsTextureSheetAnimation;
-  textSizeMode?: EffectsTextSizeMode;
   sourceItemIds?: string[];
   itemAnchorById?: Record<string, [x: number, y: number]>;
   itemEulerHintById?: Record<string, [x: number, y: number, z: number]>;
@@ -61,7 +58,6 @@ export interface EffectsLayerPreservedData {
   /** Parent outside the editable IR graph. */
   runtimeParentId?: string;
   mask?: Record<string, unknown>;
-  precompContent?: Record<string, unknown>;
   /** GE ParticleSystem payload excluding identity and generic mask fields; normalized IR fields override it on export. */
   particleContent?: Record<string, unknown>;
   /** Activation clip behavior retained independently from the normalized GE Item behavior. */
@@ -298,7 +294,7 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
 
   for (const field of [
     'positionOverLifetime', 'rotationOverLifetime', 'sizeOverLifetime', 'colorOverLifetime', 'mask',
-    'precompContent', 'particleContent', 'renderer', 'geometry', 'componentTimeline', 'spriteTexture', 'itemTiming',
+    'particleContent', 'renderer', 'geometry', 'componentTimeline', 'spriteTexture', 'itemTiming',
   ]) {
     if (value[field] !== undefined && !isRecord(value[field])) {
       throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.${field}' must be an object.`);
@@ -398,14 +394,6 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
     value['sourceHierarchy'] !== 'null-sprite-pair'
   ) {
     throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.sourceHierarchy' is invalid.`);
-  }
-  if (
-    value['textSizeMode'] !== undefined &&
-    value['textSizeMode'] !== 'auto-width' &&
-    value['textSizeMode'] !== 'auto-height' &&
-    value['textSizeMode'] !== 'fixed'
-  ) {
-    throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.textSizeMode' is invalid.`);
   }
 }
 

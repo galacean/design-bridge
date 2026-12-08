@@ -2,7 +2,7 @@ import type { EffectsLayerPreservedData, GEToIRPreservedData } from './preserved
 
 /** Normalized field whose conflicting GE-owned Layer data should be removed. */
 export type EffectsLayerPreservedDataInvalidationTarget =
-  'position' | 'rotation' | 'scale' | 'color' | 'opacity' | 'anchor' | 'asset' | 'mask' | 'precomp' | 'particle';
+  'position' | 'rotation' | 'scale' | 'color' | 'opacity' | 'anchor' | 'asset' | 'mask' | 'particle';
 
 /** Resolve GE-owned data by its scoped IR Composition and Layer identities. */
 export function getEffectsLayerPreservedData(
@@ -33,7 +33,6 @@ const KEYS_BY_INVALIDATION_TARGET: Record<
   anchor: ['sourceHierarchy', 'itemAnchorById'],
   asset: ['spriteSplits', 'textureSheetAnimation', 'spriteTexture'],
   mask: ['mask'],
-  precomp: ['precompContent'],
   particle: ['particleContent'],
 };
 

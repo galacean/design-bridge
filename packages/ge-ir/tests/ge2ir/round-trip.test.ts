@@ -799,9 +799,7 @@ describe('ge2ir round-trip', () => {
       throw new Error('expected imported child text Layer');
     }
 
-    expect(
-      imported.preservedData.compositionBindings[importedComposition.id]?.layerDataById[importedLayer.id],
-    ).toMatchObject({ textSizeMode: 'auto-width' });
+    expect(importedLayer.type === 'text' ? importedLayer.content.sizeMode : undefined).toBe('auto-width');
 
     const roundTripGE = convertIRSceneToGE(imported.scene, {
       preservedData: imported.preservedData,
@@ -2029,7 +2027,7 @@ describe('ge2ir convertGEToIR', () => {
       anchor: { x: 0, y: 0 },
     });
     expect(rootItem?.['refId']).toBe('child-comp');
-    expect(rootItem?.['content']).toEqual({ positionOverLifetime: {} });
+    expect(rootItem).not.toHaveProperty('content');
     expect(readObjectBindingChildTrackTypes(GEScene, rootItemId)).toContain('SubCompositionTrack');
   });
 

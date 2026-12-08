@@ -5,7 +5,6 @@ import {
 import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { toDataPath } from '../../common/data-path';
 import { createId } from '../../common/id';
-import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { roundNumber } from '../../common/math';
 import { appendTimelineTracks } from './append-timeline-tracks';
 import { computeLayerTiming } from '../converter/timing';
@@ -177,7 +176,6 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   );
   const layerData = ctx.layerDataById[layer.id];
   const outputCompositionId = ctx.precompOutputIdByLayerId.get(layer.id) ?? layer.content.compositionId;
-  const content = buildPrecompContent(layerData?.precompContent);
   const maskOrigin: [number, number] = [
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,
@@ -198,7 +196,6 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
       intrinsicScale,
       endBehavior,
       outputCompositionId,
-      content,
     });
 
     ctx.layerToMaskTargets[layerId] = [{ itemId: compositionItemId, origin: maskOrigin, ratio: referencedRatio }];
@@ -240,7 +237,6 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    ...(content != null && { content }),
     components: [],
     transform: {
       ...buildGETransform(
@@ -270,7 +266,6 @@ interface ParentPrecompItemsOptions {
   intrinsicScale: number;
   endBehavior: EndBehavior;
   outputCompositionId: string;
-  content: Record<string, unknown> | undefined;
 }
 
 /**
@@ -283,7 +278,7 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   const {
     layer, ctx, itemId, layerId, delay,
     layerDuration, animation, position, localAnchorX, localAnchorY,
-    intrinsicScale, endBehavior, outputCompositionId, content,
+    intrinsicScale, endBehavior, outputCompositionId,
   } = options;
   const layerTrackId = appendTimelineTracks(
     ctx.collector,
@@ -330,7 +325,6 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
     endBehavior,
     delay,
     renderLevel: RenderLevel.BPlus,
-    ...(content != null && { content }),
     components: [],
     transform: {
       ...buildGETransform(
@@ -350,29 +344,6 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   );
 
   return compositionItemId;
-}
-
-function buildPrecompContent(
-  rawContent: Record<string, unknown> | undefined,
-): Record<string, unknown> | undefined {
-  if (rawContent == null) {
-    return undefined;
-  }
-  const content = normalizeJSONValue(rawContent);
-  const rawOptions = content['options'];
-
-  if (isRecord(rawOptions)) {
-    const options = { ...rawOptions };
-
-    delete options['refId'];
-    if (Object.keys(options).length > 0) {
-      content['options'] = options;
-    } else {
-      delete content['options'];
-    }
-  }
-
-  return Object.keys(content).length > 0 ? content : undefined;
 }
 
 /**
@@ -476,7 +447,7 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
     transform: {
       ...buildGETransform(childPosition, resolvePreservedItemEulerHint(layer, childItemId, ctx), childScale),
       anchor: resolvePreservedItemAnchor(layer, childItemId, ctx) ?? { x: 0, y: 0 },
-      ...(layer.type !== 'text' || ctx.layerDataById[layer.id]?.textSizeMode !== 'auto-width'
+      ...(layer.type !== 'text' || layer.content.sizeMode !== 'auto-width'
         ? { size: { x: roundNumber(sizeRatio * layerWidth, 4), y: roundNumber(sizeRatio * layerHeight, 4) } }
         : {}),
     },
@@ -582,7 +553,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
         position, resolvePreservedItemEulerHint(layer, itemId, ctx), resolveTransformBaseScale(layer, ctx, itemScale),
       ),
       anchor: resolvePreservedItemAnchor(layer, itemId, ctx) ?? { x: 0, y: 0 },
-      ...(layer.type !== 'text' || layerData?.textSizeMode !== 'auto-width'
+      ...(layer.type !== 'text' || layer.content.sizeMode !== 'auto-width'
         ? { size: { x: roundNumber(sizeRatio * layerWidth, 4), y: roundNumber(sizeRatio * layerHeight, 4) } }
         : {}),
     },
