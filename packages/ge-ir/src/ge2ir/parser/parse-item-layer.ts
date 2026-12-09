@@ -69,8 +69,6 @@ export function parseItemToLayer(
   if (type === 'particle' && componentData?.particle == null) {
     return undefined;
   }
-  const precompContent =
-    type === 'precomp' && isRecord(item['content']) ? item['content'] : undefined;
   const precompCompositionId = typeof topLevelRefId === 'string'
     ? ctx.compositionIdBySourceId.get(topLevelRefId)
     : undefined;
@@ -567,12 +565,8 @@ export function parseItemToLayer(
     ...(componentData?.textureSheetAnimation != null && {
       textureSheetAnimation: componentData.textureSheetAnimation,
     }),
-    ...(componentData?.textSizeMode != null && componentData.textSizeMode !== 'fixed' && {
-      textSizeMode: componentData.textSizeMode,
-    }),
     ...(GEComponentId != null && { sourceComponentId: GEComponentId }),
     ...(rawMask != null && { mask: rawMask }),
-    ...(precompContent != null && { precompContent: normalizeJSONValue(precompContent) }),
     ...(componentData?.rawParticleContent != null && {
       particleContent: componentData.rawParticleContent,
     }),

@@ -43,7 +43,7 @@ const LAYER_KEYS_BY_TARGET: Record<
   mask: ['masksProperties'],
   matte: ['matte'],
   parent: ['sourceParentInd', 'syntheticParentForLayerId'],
-  content: ['sourceLayerType', 'sourceRefId', 'shapes', 'textData', 'syntheticParentForLayerId'],
+  content: ['sourceLayerType', 'shapes', 'textData', 'syntheticParentForLayerId'],
 };
 
 /** Removes retained Lottie fields that would shadow an edited normalized IR Layer field. */

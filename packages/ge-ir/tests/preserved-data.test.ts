@@ -219,20 +219,6 @@ describe('GE preserved data', () => {
         },
       } as unknown as typeof imported.preservedData,
     })).toThrow(/timelineEndBehavior/);
-    expect(() => convertIRToGE(imported.scene, {
-      preservedData: {
-        ...imported.preservedData,
-        compositionBindings: {
-          ...imported.preservedData.compositionBindings,
-          root: {
-            ...imported.preservedData.compositionBindings['root'],
-            layerDataById: {
-              [rootLayerId]: { textSizeMode: 'fluid' },
-            },
-          },
-        },
-      } as unknown as typeof imported.preservedData,
-    })).toThrow(/textSizeMode/);
   });
 });
 

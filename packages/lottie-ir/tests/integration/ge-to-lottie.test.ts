@@ -751,4 +751,61 @@ describe('GE -> IR -> Lottie integration', () => {
       .toBe(5);
     expect(exportedArchAsset.layers[0]).toMatchObject({ ty: 0, ip: 36, op: 96, st: 0 });
   });
+
+  it('exports GE 3.10 trackMatte through IR into Lottie track matte layers', () => {
+    const geScene = {
+      version: '3.10',
+      type: 'ge',
+      compositionId: 'comp-matte',
+      compositions: [{
+        id: 'comp-matte', name: 'MatteComp', duration: 2, startTime: 0, endBehavior: EndBehavior.restart,
+        previewSize: [200, 200], components: [{ id: 'comp-runtime' }],
+        children: [{ id: 'matte-source' }, { id: 'matte-target' }],
+      }],
+      items: [
+        {
+          id: 'matte-source', name: 'matte-source', type: ItemType.sprite, delay: 0, duration: 2,
+          components: [{ id: 'source-comp' }], children: [],
+          transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, size: { x: 2, y: 2 } },
+        },
+        {
+          id: 'matte-target', name: 'matte-target', type: ItemType.sprite, delay: 0, duration: 2,
+          components: [{ id: 'target-comp' }], children: [],
+          transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, size: { x: 2, y: 2 } },
+        },
+      ],
+      components: [
+        { id: 'comp-runtime', dataType: DataType.CompositionComponent, item: { id: 'comp-matte' }, sceneBindings: [] },
+        {
+          id: 'source-comp', dataType: DataType.SpriteComponent, item: { id: 'matte-source' },
+          options: { startColor: [1, 1, 1, 1] }, renderer: {},
+          trackMatte: { isTrackMatte: true, alphaMaskEnabled: true },
+        },
+        {
+          id: 'target-comp', dataType: DataType.SpriteComponent, item: { id: 'matte-target' },
+          options: { startColor: [1, 0, 0, 1] }, renderer: {},
+          trackMatte: { references: [{ source: { id: 'source-comp' }, inverted: true }] },
+        },
+      ],
+      images: [], textures: [], fonts: [], plugins: [], geometries: [], materials: [], shaders: [], animations: [],
+      miscs: [],
+    };
+
+    const irResult = convertGEToIR(geScene, { frameRate: 30 });
+    const lottieResult = convertIRToLottie(irResult.scene);
+    const schemaReport = validateLottieSchema(lottieResult.animation);
+    const sourceLayer = lottieResult.animation.layers.find(
+      layer => layer.nm === 'matte-source',
+    ) as unknown as Record<string, unknown>;
+    const targetLayer = lottieResult.animation.layers.find(
+      layer => layer.nm === 'matte-target',
+    ) as unknown as Record<string, unknown>;
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(lottieResult.diagnostics).toEqual([]);
+    expect(sourceLayer['td']).toBe(1);
+    expect(sourceLayer['hd']).toBeUndefined();
+    expect(targetLayer['tt']).toBe(2);
+    expect(targetLayer['tp']).toBe(sourceLayer['ind']);
+  });
 });

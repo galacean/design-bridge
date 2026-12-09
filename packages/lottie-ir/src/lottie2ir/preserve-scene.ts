@@ -209,14 +209,15 @@ function extractLayerPreservedData(layer: LottieVisualLayer): LottieLayerPreserv
     ...(typeof layer.ind === 'number' && { sourceInd: layer.ind }),
     sourceLayerType: layer.ty,
     ...(typeof layer.parent === 'number' && { sourceParentInd: layer.parent }),
-    ...(typeof record['refId'] === 'string' && { sourceRefId: record['refId'] }),
     ...(typeof layer.ao === 'number' && { ao: layer.ao }),
     ...((layer.ddd === 0 || layer.ddd === 1) && { ddd: layer.ddd }),
     ...(typeof layer.sr === 'number' && Number.isFinite(layer.sr) && { sr: layer.sr }),
     ...(typeof layer.st === 'number' && Number.isFinite(layer.st) && { st: layer.st }),
     ...(typeof layer.ip === 'number' && Number.isFinite(layer.ip) && { rawIp: layer.ip }),
     ...(typeof layer.op === 'number' && Number.isFinite(layer.op) && { rawOp: layer.op }),
-    ...(typeof layer.bm === 'number' && Number.isFinite(layer.bm) && { blendMode: layer.bm }),
+    ...(typeof layer.bm === 'number' &&
+      Number.isFinite(layer.bm) &&
+      (!Number.isInteger(layer.bm) || layer.bm < 0 || layer.bm > 16) && { blendMode: layer.bm }),
     ...(typeof record['td'] === 'number' && { td: record['td'] }),
     ...(typeof tt === 'number' && tt !== 0 && {
       matte: {

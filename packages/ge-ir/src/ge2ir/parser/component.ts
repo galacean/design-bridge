@@ -20,7 +20,7 @@ import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { mapBlendModeToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import type {
-  EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextSizeMode, EffectsTextureSheetAnimation,
+  EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
 } from '../../preserved-data';
 import { parseParticleComponent } from './parse-particle-component';
 
@@ -40,7 +40,6 @@ interface ParsedComponentData {
   spriteSplits?: EffectsSpriteSplit[];
   spriteTexture?: EffectsLayerPreservedData['spriteTexture'];
   textureSheetAnimation?: EffectsTextureSheetAnimation;
-  textSizeMode?: EffectsTextSizeMode;
   /** Source identity used to remap cross-component references. */
   GEComponentId?: string;
   /** Preserved for source and target reconstruction. */
@@ -376,6 +375,7 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
   const textWidth = readPositiveNumber(options['textWidth']);
   const textHeight = readPositiveNumber(options['textHeight']);
 
+  const sizeMode = parseTextSizeMode(options);
   const text: IRTextContent = {
     text: (options['text'] as string) ?? '',
     fontAssetId,
@@ -384,6 +384,7 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
     textAlign,
     letterSpacing: (options['letterSpace'] as number) ?? 0,
     lineHeight,
+    ...(sizeMode !== 'fixed' && { sizeMode }),
   };
   const textBounds =
     textWidth != null && textHeight != null
@@ -408,11 +409,10 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
     textBounds,
     blendMode,
     anchorScale,
-    textSizeMode: parseTextSizeMode(options),
   };
 }
 
-function parseTextSizeMode(options: Record<string, unknown>): EffectsTextSizeMode {
+function parseTextSizeMode(options: Record<string, unknown>): NonNullable<IRTextContent['sizeMode']> {
   switch (options['autoResize']) {
     case TextSizeMode.autoWidth:
       return 'auto-width';

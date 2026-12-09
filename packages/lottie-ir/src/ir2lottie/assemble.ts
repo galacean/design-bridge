@@ -9,6 +9,7 @@ import { roundLottieNumber } from './converter/convert-ir-keyframe';
 import { allocateUniqueAssetId, createLottieAssetPool } from './generator/build-lottie-assets';
 import { collectExportedLottieFonts, createLottieFontPool } from './generator/build-lottie-fonts';
 import { buildLottieLayer } from './generator/build-lottie-layer';
+import { applyNormalizedTrackMattes } from './post-process/apply-track-mattes';
 import {
   allocateCompositionLayerIndices,
   applyPreservedDocumentFields,
@@ -128,6 +129,15 @@ export function assembleLottieAnimation(
     const orderedLayers = assembleOrderedCompositionLayers(composition, builtLayerByIRId, binding);
 
     synchronizeExportedTrackMattes(composition, orderedLayers, builtLayerByIRId, layerIndByIRId, binding);
+    applyNormalizedTrackMattes(
+      composition,
+      compositionPath,
+      orderedLayers,
+      builtLayerByIRId,
+      layerIndByIRId,
+      binding,
+      diagnostics,
+    );
     const compWidth = Math.max(1, Math.round(composition.width));
     const compHeight = Math.max(1, Math.round(composition.height));
 

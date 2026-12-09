@@ -33,17 +33,6 @@ export function buildLottieLayer(
   const layerPath = `${ctx.compositionPath}.layers[${layerArrayIndex}]`;
   const preservedLayerData = ctx.compositionBinding?.layerDataById[layer.id];
 
-  // Report mattes when no retained Lottie payload covers them.
-  if (layer.matte != null && preservedLayerData?.matte == null) {
-    ctx.diagnostics.push(createIRToLottieDiagnostic({
-      code: 'unsupported-matte',
-      path: `${layerPath}.matte`,
-      sourceId: layer.id,
-      feature: 'matte',
-      message: `Layer '${layer.name ?? layer.id}' contains a track matte; normalized Lottie export omits IR mattes.`,
-    }));
-  }
-
   let builtResult: BuiltLayerWithMaskSpace | undefined;
 
   switch (layer.type) {

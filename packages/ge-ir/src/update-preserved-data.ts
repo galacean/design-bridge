@@ -166,7 +166,6 @@ function invalidateChangedLayerData(
     targets.add('anchor');
     targets.add('asset');
     targets.add('mask');
-    targets.add('precomp');
     targets.add('particle');
   } else {
     collectChangedTransformTargets(baselineLayer, updatedLayer, targets);
@@ -195,10 +194,6 @@ function invalidateChangedLayerData(
           options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'textureSheetAnimation' });
         }
       }
-    }
-    if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp' &&
-      !isValueEqual(baselineLayer.content, updatedLayer.content)) {
-      targets.add('precomp');
     }
     if (baselineLayer.type === 'particle' && updatedLayer.type === 'particle' &&
       hasParticleBurstStructureChanged(baselineLayer, updatedLayer)) {

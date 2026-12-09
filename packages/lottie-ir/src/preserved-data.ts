@@ -69,7 +69,6 @@ export interface LottieLayerPreservedData {
   sourceInd?: number;
   sourceLayerType?: number;
   sourceParentInd?: number;
-  sourceRefId?: string;
   /** Marks a private Null layer synthesized to preserve Lottie ancestor transform lifetimes. */
   syntheticParentForLayerId?: string;
   ao?: number;
