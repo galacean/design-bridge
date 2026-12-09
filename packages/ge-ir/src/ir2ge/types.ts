@@ -51,11 +51,20 @@ export interface GeneratedCompositionData {
   inheritedHidden?: boolean;
 }
 
+/** Links a generated component and its binding track under an owning Item track. */
+export interface GeneratedComponentBinding {
+  componentId: string;
+  objectBindingTrackId: string;
+}
+
 /** Links a generated item and its binding track to the originating IR layer. */
 export interface GeneratedItemBinding {
   itemId: string;
   objectBindingTrackId?: string;
   layerId?: string;
+  componentBindings?: GeneratedComponentBinding[];
+  /** Marks one topology-epoch slice generated from a multi-epoch IRCustomShape. */
+  isTopologyEpoch?: boolean;
 }
 
 /** Specification-defined GE animation data or an opaque preserved payload. */

@@ -1,10 +1,10 @@
 import {
   IRFillRule, IRLineCap, IRLineJoin, IRPaintType, IRShapePrimitiveType,
-  type IRAnimatedProperty, type IRBezierPath,
-  type IRShape, type IRShapePaint, type IRShapeStroke, type IRVec2,
+  IRTrimPathMode, type IRAnimatedProperty, type IRBezierPath,
+  type IRShape, type IRShapePaint, type IRShapeStroke, type IRShapeTrimPath, type IRVec2,
 } from '@galacean/animation-ir';
 import type { Shape } from '@lottie-animation-community/lottie-types';
-import { clampUnit } from '../../common/bezier-math';
+import { clampNonNegative, clampUnit } from '../../common/bezier-math';
 import type { LottieShapeElement } from '../../conversion';
 import {
   convertLottieGradientStops,
@@ -18,19 +18,31 @@ import {
 } from '../parser/parse-lottie-shape-property';
 import {
   addAnimatedScalars,
-  buildCompoundCustomPathsWithMatrix,
+  buildCompoundCustomPathsFromSubpaths,
   combineAnimatedAxesToVec2,
   composeGroupTransformMatrix,
   extractGroupScaleMagnitudes,
+  extractVec2AxisProperty,
   IDENTITY_GROUP_MATRIX,
   multiplyAnimatedScalars,
   transformPointByGroupMatrix,
   type GroupTransformMatrix,
 } from './compose-lottie-shape-transform';
+import {
+  canDeferTrimPathToPostTransform,
+  tryRemapSequentialTrimPathForSlice,
+} from './analyze-lottie-trim-scope';
+import {
+  convertParametricToBezierSubpath,
+  type ParametricShapeElement,
+} from './convert-parametric-to-bezier';
+import {
+  buildPreTrimmedCompoundCustomPaths,
+  type SubpathWithGroupMatrix,
+} from './trim-lottie-bezier-paths';
 
 /** Stable diagnostic labels for unsupported Lottie shape operators. */
 export const SHAPE_FEATURE_LABELS: Record<string, string> = {
-  tm: 'trim-path',
   rp: 'repeater',
   mm: 'merge-path',
   pb: 'pucker-bloat',
@@ -52,23 +64,45 @@ export interface LottieShapeConversion {
 }
 
 interface ScopedPaintEntry {
+  id: number;
   item: Shape.Fill | Shape.GradientFill | Shape.Stroke | Shape.GradientStroke;
   paintMatrix: GroupTransformMatrix;
   paintOpacity: IRAnimatedProperty<number>;
 }
 
+interface ScopedTrimEntry {
+  id: number;
+  trimPath: IRShapeTrimPath;
+  isStaticIdentity: boolean;
+}
+
+type ScopedGeometryLeaf =
+  | {
+      kind: 'sh';
+      rawPath: IRAnimatedProperty<IRBezierPath[]>;
+      leafMatrix: GroupTransformMatrix;
+      openStyles: readonly ScopedPaintEntry[];
+      openTrimPaths: readonly ScopedTrimEntry[];
+      scopeSignature: string;
+    }
+  | {
+      kind: 'parametric';
+      geometry: ParametricShapeElement;
+      leafMatrix: GroupTransformMatrix;
+      openStyles: readonly ScopedPaintEntry[];
+      openTrimPaths: readonly ScopedTrimEntry[];
+      scopeSignature: string;
+    };
+
 interface ShapeFeatureCollector {
+  nextScopeEntryId: number;
   unsupportedFeatures: Set<string>;
   approximatedFeatures: Set<string>;
   hasRenderableGeometry: boolean;
 }
 
-const UNSUPPORTED_OPERATOR_TYPES = new Set(['tm', 'rp', 'mm', 'pb', 'zz', 'op', 'rd', 'tw']);
+const UNSUPPORTED_OPERATOR_TYPES = new Set(['rp', 'mm', 'pb', 'zz', 'op', 'rd', 'tw']);
 const IDENTITY_OPACITY: IRAnimatedProperty<number> = { type: 'static', value: 1 };
-
-function clampNonNegative(value: number): number {
-  return Math.max(0, value);
-}
 
 function clampPercentage(value: number): number {
   return Math.min(100, Math.max(0, value));
@@ -121,10 +155,54 @@ function isPaintElement(
   return item.ty === 'fl' || item.ty === 'gf' || item.ty === 'st' || item.ty === 'gs';
 }
 
-type ParametricShapeElement = Extract<LottieShapeElement, { ty: 'el' | 'rc' | 'sr' }>;
-
 function isParametricGeometry(item: LottieShapeElement): item is ParametricShapeElement {
   return item.ty === 'el' || item.ty === 'rc' || item.ty === 'sr';
+}
+
+function parseScopedTrimEntry(item: Shape.Trim, id: number): ScopedTrimEntry {
+  const start = parseLottieAnimatedScalar(item.s, 0, 0.01, clampUnit);
+  const end = parseLottieAnimatedScalar(item.e, 100, 0.01, clampUnit);
+  const offset = parseLottieAnimatedScalar(item.o, 0, 1 / 360);
+  const mode = item.m === 2 ? IRTrimPathMode.Sequential : IRTrimPathMode.Simultaneous;
+  const isStaticIdentity =
+    start.type === 'static' &&
+    end.type === 'static' &&
+    offset.type === 'static' &&
+    Math.abs(offset.value - Math.round(offset.value)) <= 1e-9 &&
+    ((Math.abs(start.value) <= 1e-9 && Math.abs(end.value - 1) <= 1e-9) ||
+      (Math.abs(start.value - 1) <= 1e-9 && Math.abs(end.value) <= 1e-9));
+
+  return {
+    id,
+    trimPath: { start, end, offset, mode },
+    isStaticIdentity,
+  };
+}
+
+function getEffectiveActiveTrimEntry(openTrimPaths: readonly ScopedTrimEntry[]): ScopedTrimEntry | undefined {
+  for (let idx = openTrimPaths.length - 1; idx >= 0; idx--) {
+    if (!openTrimPaths[idx].isStaticIdentity) {
+      return openTrimPaths[idx];
+    }
+  }
+
+  return undefined;
+}
+
+function resolveScopedTrimPath(
+  openTrimPaths: readonly ScopedTrimEntry[],
+  collector: ShapeFeatureCollector,
+): IRShapeTrimPath | undefined {
+  const active = openTrimPaths.filter(entry => !entry.isStaticIdentity);
+
+  if (active.length === 0) {
+    return undefined;
+  }
+  if (active.length > 1) {
+    collector.unsupportedFeatures.add('stacked-trim-path');
+  }
+
+  return active[active.length - 1].trimPath;
 }
 
 function buildSolidPaintFromEntry(
@@ -161,48 +239,11 @@ function mapGradientPointToLeafSpace(
   if (leafShapePosition.type === 'static' && Math.abs(leafShapePosition.value[0]) <= 1e-9 && Math.abs(leafShapePosition.value[1]) <= 1e-9) {
     return worldVec;
   }
-  const negLeafX: IRAnimatedProperty<number> = leafShapePosition.type === 'static'
-    ? { type: 'static', value: -leafShapePosition.value[0] }
-    : {
-        type: 'keyframed',
-        keyframes: leafShapePosition.keyframes.map(({ endValue, ...rest }) => ({
-          ...rest,
-          value: -rest.value[0],
-          ...(endValue != null && { endValue: -endValue[0] }),
-        })),
-      };
-  const negLeafY: IRAnimatedProperty<number> = leafShapePosition.type === 'static'
-    ? { type: 'static', value: -leafShapePosition.value[1] }
-    : {
-        type: 'keyframed',
-        keyframes: leafShapePosition.keyframes.map(({ endValue, ...rest }) => ({
-          ...rest,
-          value: -rest.value[1],
-          ...(endValue != null && { endValue: -endValue[1] }),
-        })),
-      };
-  const worldX: IRAnimatedProperty<number> = worldVec.type === 'static'
-    ? { type: 'static', value: worldVec.value[0] }
-    : {
-        type: 'keyframed',
-        keyframes: worldVec.keyframes.map(({ endValue, ...rest }) => ({
-          ...rest,
-          value: rest.value[0],
-          ...(endValue != null && { endValue: endValue[0] }),
-        })),
-      };
-  const worldY: IRAnimatedProperty<number> = worldVec.type === 'static'
-    ? { type: 'static', value: worldVec.value[1] }
-    : {
-        type: 'keyframed',
-        keyframes: worldVec.keyframes.map(({ endValue, ...rest }) => ({
-          ...rest,
-          value: rest.value[1],
-          ...(endValue != null && { endValue: endValue[1] }),
-        })),
-      };
 
-  return combineAnimatedAxesToVec2(addAnimatedScalars(worldX, negLeafX), addAnimatedScalars(worldY, negLeafY));
+  return combineAnimatedAxesToVec2(
+    addAnimatedScalars(extractVec2AxisProperty(worldVec, 0), extractVec2AxisProperty(leafShapePosition, 0, -1)),
+    addAnimatedScalars(extractVec2AxisProperty(worldVec, 1), extractVec2AxisProperty(leafShapePosition, 1, -1)),
+  );
 }
 
 function buildGradientPaintFromEntry(
@@ -314,6 +355,12 @@ function buildParametricShape(
   }
 
   const { scaleX: absScaleX, scaleY: absScaleY } = extractGroupScaleMagnitudes(leafMatrix, clampNonNegative);
+  const sharedStyle = {
+    fills,
+    strokes,
+    ...(fillRule != null && { fillRule }),
+    position,
+  };
 
   if (geometry.ty === 'el') {
     const rawRx = parseLottieAnimatedAxis(geometry.s, 0, 100, 0.5, clampNonNegative);
@@ -323,10 +370,7 @@ function buildParametricShape(
       primitiveType: IRShapePrimitiveType.Ellipse,
       xRadius: multiplyAnimatedScalars(rawRx, absScaleX, clampNonNegative),
       yRadius: multiplyAnimatedScalars(rawRy, absScaleY, clampNonNegative),
-      fills,
-      strokes,
-      ...(fillRule != null && { fillRule }),
-      position,
+      ...sharedStyle,
     };
   }
 
@@ -349,14 +393,11 @@ function buildParametricShape(
       width,
       height,
       cornerRadius,
-      fills,
-      strokes,
-      ...(fillRule != null && { fillRule }),
-      position,
+      ...sharedStyle,
     };
   }
 
-  const pointCount = Math.max(2, Math.round(readInitialLottieScalar(geometry.pt, 5)));
+  const pointCount = Math.max(2, Math.floor(readInitialLottieScalar(geometry.pt, 5)));
   const maxDynamicScale = absScaleX.type === 'static' && absScaleY.type === 'static'
     ? { type: 'static' as const, value: Math.max(absScaleX.value, absScaleY.value) }
     : absScaleX;
@@ -385,10 +426,7 @@ function buildParametricShape(
       outerRadius,
       innerRoundness,
       outerRoundness,
-      fills,
-      strokes,
-      ...(fillRule != null && { fillRule }),
-      position,
+      ...sharedStyle,
     };
   }
 
@@ -397,29 +435,100 @@ function buildParametricShape(
     pointCount,
     radius: outerRadius,
     roundness: outerRoundness,
-    fills,
-    strokes,
-    ...(fillRule != null && { fillRule }),
-    position,
+    ...sharedStyle,
   };
 }
 
-function buildCustomShapeFromPathRun(
-  shItems: readonly Shape.Path[],
-  leafMatrix: GroupTransformMatrix,
-  openStyles: readonly ScopedPaintEntry[],
-  collector: ShapeFeatureCollector,
-): IRShape | undefined {
-  const rawSubpaths = shItems
-    .map(shItem => parseLottieAnimatedBezierPath(shItem.ks))
-    .filter((entry): entry is IRAnimatedProperty<IRBezierPath[]> => entry != null);
+interface SharedSequentialTrimScope {
+  entriesTopToBottom: SubpathWithGroupMatrix[];
+  indexByLeaf: Map<ScopedGeometryLeaf, number>;
+}
 
-  if (rawSubpaths.length === 0) {
+function toSubpathWithGroupMatrix(leaf: ScopedGeometryLeaf): SubpathWithGroupMatrix {
+  return {
+    rawPath: leaf.kind === 'sh' ? leaf.rawPath : convertParametricToBezierSubpath(leaf.geometry),
+    matrix: leaf.leafMatrix,
+  };
+}
+
+function buildCompoundCustomShapeFromLeafRun(
+  leavesTopToBottom: readonly ScopedGeometryLeaf[],
+  collector: ShapeFeatureCollector,
+  sharedSequentialScope?: SharedSequentialTrimScope,
+): IRShape | undefined {
+  if (leavesTopToBottom.length === 0) {
     return undefined;
   }
   collector.hasRenderableGeometry = true;
 
-  const { customPaths, position } = buildCompoundCustomPathsWithMatrix(rawSubpaths, leafMatrix);
+  const { openStyles, openTrimPaths } = leavesTopToBottom[0];
+  const resolvedTrimPath = resolveScopedTrimPath(openTrimPaths, collector);
+
+  let customPaths: IRAnimatedProperty<IRBezierPath[]>;
+  let position: IRAnimatedProperty<IRVec2>;
+  let trimPath: IRShapeTrimPath | undefined;
+
+  if (
+    resolvedTrimPath != null &&
+    sharedSequentialScope != null &&
+    sharedSequentialScope.entriesTopToBottom.length > leavesTopToBottom.length
+  ) {
+    const targetIndices = leavesTopToBottom
+      .map(leaf => sharedSequentialScope.indexByLeaf.get(leaf))
+      .filter((idx): idx is number => idx != null);
+    const remapped = targetIndices.length === leavesTopToBottom.length
+      ? tryRemapSequentialTrimPathForSlice(
+          sharedSequentialScope.entriesTopToBottom,
+          resolvedTrimPath,
+          targetIndices[0],
+          targetIndices[targetIndices.length - 1],
+        )
+      : undefined;
+
+    if (remapped != null) {
+      const localEntries = targetIndices.map(idx => sharedSequentialScope.entriesTopToBottom[idx]);
+      const built = buildCompoundCustomPathsFromSubpaths(localEntries);
+
+      customPaths = built.customPaths;
+      position = built.position;
+      trimPath = remapped.trimPath;
+    } else {
+      const built = buildPreTrimmedCompoundCustomPaths(
+        sharedSequentialScope.entriesTopToBottom,
+        resolvedTrimPath,
+        targetIndices,
+      );
+
+      customPaths = built.customPaths;
+      position = built.position;
+      trimPath = built.trimPath;
+    }
+  } else {
+    const entries = sharedSequentialScope != null
+      ? leavesTopToBottom.map(leaf => {
+          const idx = sharedSequentialScope.indexByLeaf.get(leaf);
+
+          return idx != null ? sharedSequentialScope.entriesTopToBottom[idx] : toSubpathWithGroupMatrix(leaf);
+        })
+      : leavesTopToBottom.map(toSubpathWithGroupMatrix);
+    const preTrimInLocalSpace =
+      resolvedTrimPath != null && !canDeferTrimPathToPostTransform(entries, resolvedTrimPath);
+
+    if (preTrimInLocalSpace) {
+      const built = buildPreTrimmedCompoundCustomPaths(entries, resolvedTrimPath);
+
+      customPaths = built.customPaths;
+      position = built.position;
+      trimPath = built.trimPath;
+    } else {
+      const built = buildCompoundCustomPathsFromSubpaths(entries);
+
+      customPaths = built.customPaths;
+      position = built.position;
+      trimPath = resolvedTrimPath;
+    }
+  }
+
   const { fills, strokes, fillRule } = materializeStylesForLeaf(openStyles, position, collector);
 
   if (fills.length === 0 && strokes.length === 0) {
@@ -432,23 +541,38 @@ function buildCustomShapeFromPathRun(
     fills,
     strokes,
     ...(fillRule != null && { fillRule }),
+    ...(trimPath != null && { trimPath }),
     position,
   };
 }
 
+function buildScopeSignature(
+  openStyles: readonly ScopedPaintEntry[],
+  openTrimPaths: readonly ScopedTrimEntry[],
+): string {
+  const styleKey = openStyles.map(entry => entry.id).join(',');
+  const trimKey = openTrimPaths
+    .filter(entry => !entry.isStaticIdentity)
+    .map(entry => entry.id)
+    .join(',');
+
+  return `${styleKey}|${trimKey}`;
+}
+
 /**
  * Mirrors `lottie-web` `SVGShapeElement.prototype.searchShapes` (`for (i = len; i >= 0; i--)`):
- * - Styles pushed below geometries/subgroups remain open while visiting items above them in the same scope
- *   (including nested child `gr` scopes) and close automatically when this scope exits.
- * - Styles located above all geometries in their scope close immediately without painting anything.
+ * - Styles and trim modifiers pushed below geometries/subgroups remain open while visiting items above them
+ *   in the same scope (including nested child `gr` scopes) and close automatically when this scope exits.
+ * - Styles and modifiers located above all geometries in their scope close without affecting anything.
  */
-function convertScopeItems(
+function collectScopeGeometryLeaves(
   items: readonly LottieShapeElement[],
   inheritedMatrix: GroupTransformMatrix,
   inheritedOpacity: IRAnimatedProperty<number>,
   inheritedOpenStyles: readonly ScopedPaintEntry[],
+  inheritedOpenTrimPaths: readonly ScopedTrimEntry[],
   collector: ShapeFeatureCollector,
-): IRShape[] {
+): ScopedGeometryLeaf[] {
   let ownTransform: Shape.Transform | null = null;
 
   for (const item of items) {
@@ -465,7 +589,8 @@ function convertScopeItems(
     ? multiplyAnimatedScalars(inheritedOpacity, parseLottieAnimatedOpacity(ownTransform.o, 100), clampUnit)
     : inheritedOpacity;
   const openStyles: ScopedPaintEntry[] = [...inheritedOpenStyles];
-  const outputShapes: IRShape[] = [];
+  const openTrimPaths: ScopedTrimEntry[] = [...inheritedOpenTrimPaths];
+  const leaves: ScopedGeometryLeaf[] = [];
 
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];
@@ -477,8 +602,13 @@ function convertScopeItems(
       collector.unsupportedFeatures.add(item.ty);
       continue;
     }
+    if (item.ty === 'tm') {
+      openTrimPaths.push(parseScopedTrimEntry(item, collector.nextScopeEntryId++));
+      continue;
+    }
     if (isPaintElement(item)) {
       openStyles.push({
+        id: collector.nextScopeEntryId++,
         item,
         paintMatrix: scopeMatrix,
         paintOpacity: scopeOpacity,
@@ -486,49 +616,145 @@ function convertScopeItems(
       continue;
     }
     if (item.ty === 'gr') {
-      outputShapes.push(
-        ...convertScopeItems(item.it ?? [], scopeMatrix, scopeOpacity, openStyles, collector),
+      leaves.push(
+        ...collectScopeGeometryLeaves(item.it ?? [], scopeMatrix, scopeOpacity, openStyles, openTrimPaths, collector),
       );
       continue;
     }
     if (item.ty === 'sh') {
-      // Collect contiguous `sh` items above `index` so multi-contour compound paths stay in one `IRCustomShape`.
-      const shRunBottomToTop: Shape.Path[] = [item];
+      const rawPath = parseLottieAnimatedBezierPath(item.ks);
 
-      while (index - 1 >= 0) {
-        const prev = items[index - 1];
-
-        if (prev.hd === true) {
-          index--;
-          continue;
-        }
-        if (prev.ty === 'sh') {
-          shRunBottomToTop.push(prev);
-          index--;
-          continue;
-        }
-
-        break;
-      }
-      // Preserve authored contour order (`shRunBottomToTop.toReversed()`).
-      const customShape = buildCustomShapeFromPathRun(
-        shRunBottomToTop.toReversed(),
-        scopeMatrix,
-        openStyles,
-        collector,
-      );
-
-      if (customShape != null) {
-        outputShapes.push(customShape);
+      if (rawPath != null) {
+        leaves.push({
+          kind: 'sh',
+          rawPath,
+          leafMatrix: scopeMatrix,
+          openStyles: [...openStyles],
+          openTrimPaths: [...openTrimPaths],
+          scopeSignature: buildScopeSignature(openStyles, openTrimPaths),
+        });
       }
       continue;
     }
     if (isParametricGeometry(item)) {
-      const built = buildParametricShape(item, scopeMatrix, openStyles, collector);
+      leaves.push({
+        kind: 'parametric',
+        geometry: item,
+        leafMatrix: scopeMatrix,
+        openStyles: [...openStyles],
+        openTrimPaths: [...openTrimPaths],
+        scopeSignature: buildScopeSignature(openStyles, openTrimPaths),
+      });
+    }
+  }
+
+  return leaves;
+}
+
+function buildSharedSequentialTrimScopes(
+  leavesBottomToTop: readonly ScopedGeometryLeaf[],
+): Map<number, SharedSequentialTrimScope> {
+  const leavesByTrimId = new Map<number, ScopedGeometryLeaf[]>();
+
+  for (const leaf of leavesBottomToTop) {
+    const activeTrim = getEffectiveActiveTrimEntry(leaf.openTrimPaths);
+
+    if (activeTrim?.trimPath.mode !== IRTrimPathMode.Sequential) {
+      continue;
+    }
+    const bucket = leavesByTrimId.get(activeTrim.id);
+
+    if (bucket != null) {
+      bucket.push(leaf);
+    } else {
+      leavesByTrimId.set(activeTrim.id, [leaf]);
+    }
+  }
+
+  const scopes = new Map<number, SharedSequentialTrimScope>();
+
+  for (const [trimId, bottomToTopBucket] of leavesByTrimId) {
+    if (bottomToTopBucket.length < 2) {
+      continue;
+    }
+    const topToBottom = bottomToTopBucket.toReversed();
+    const entriesTopToBottom = topToBottom.map(toSubpathWithGroupMatrix);
+    const indexByLeaf = new Map<ScopedGeometryLeaf, number>();
+
+    for (let idx = 0; idx < topToBottom.length; idx++) {
+      indexByLeaf.set(topToBottom[idx], idx);
+    }
+    scopes.set(trimId, { entriesTopToBottom, indexByLeaf });
+  }
+
+  return scopes;
+}
+
+function canMergeLeafIntoRun(
+  first: ScopedGeometryLeaf,
+  candidate: ScopedGeometryLeaf,
+  activeTrim: ScopedTrimEntry | undefined,
+): boolean {
+  if (first.openStyles.length === 0 || candidate.scopeSignature !== first.scopeSignature) {
+    return false;
+  }
+  if (activeTrim?.trimPath.mode === IRTrimPathMode.Sequential) {
+    return true;
+  }
+  const hasEvenOddFill = first.openStyles.some(
+    entry => (entry.item.ty === 'fl' || entry.item.ty === 'gf') && entry.item.r === 2,
+  );
+
+  if (hasEvenOddFill) {
+    return true;
+  }
+
+  // Without sequential trim or EvenOdd cutouts, keep independent parametric primitives editable
+  // and merge only contiguous `sh` paths sharing the same group transform.
+  return first.kind === 'sh' && candidate.kind === 'sh' && candidate.leafMatrix === first.leafMatrix;
+}
+
+function materializeLeavesIntoShapes(
+  leavesBottomToTop: readonly ScopedGeometryLeaf[],
+  collector: ShapeFeatureCollector,
+): IRShape[] {
+  const sequentialScopes = buildSharedSequentialTrimScopes(leavesBottomToTop);
+  const outputShapes: IRShape[] = [];
+  let cursor = 0;
+
+  while (cursor < leavesBottomToTop.length) {
+    const first = leavesBottomToTop[cursor];
+    const activeTrim = getEffectiveActiveTrimEntry(first.openTrimPaths);
+    const runBottomToTop: ScopedGeometryLeaf[] = [first];
+
+    cursor++;
+    while (cursor < leavesBottomToTop.length && canMergeLeafIntoRun(first, leavesBottomToTop[cursor], activeTrim)) {
+      runBottomToTop.push(leavesBottomToTop[cursor]);
+      cursor++;
+    }
+
+    const hasActiveTrim = activeTrim != null;
+
+    if (runBottomToTop.length === 1 && first.kind === 'parametric' && !hasActiveTrim) {
+      const built = buildParametricShape(
+        first.geometry,
+        first.leafMatrix,
+        first.openStyles,
+        collector,
+      );
 
       if (built != null) {
         outputShapes.push(built);
       }
+      continue;
+    }
+
+    const sharedSeqScope = activeTrim != null ? sequentialScopes.get(activeTrim.id) : undefined;
+    // Reverse bottom-to-top traversal back into authored top-to-bottom contour order.
+    const built = buildCompoundCustomShapeFromLeafRun(runBottomToTop.toReversed(), collector, sharedSeqScope);
+
+    if (built != null) {
+      outputShapes.push(built);
     }
   }
 
@@ -538,17 +764,20 @@ function convertScopeItems(
 /** Converts a Lottie Shape Layer's `shapes` tree into back-to-front `IRShape[]` and structured feature diagnostics. */
 export function convertLottieShapes(shapes: readonly LottieShapeElement[]): LottieShapeConversion {
   const collector: ShapeFeatureCollector = {
+    nextScopeEntryId: 1,
     unsupportedFeatures: new Set<string>(),
     approximatedFeatures: new Set<string>(),
     hasRenderableGeometry: false,
   };
-  const convertedShapes = convertScopeItems(
+  const leaves = collectScopeGeometryLeaves(
     shapes,
     IDENTITY_GROUP_MATRIX,
     IDENTITY_OPACITY,
     [],
+    [],
     collector,
   );
+  const convertedShapes = materializeLeavesIntoShapes(leaves, collector);
 
   return {
     shapes: convertedShapes,

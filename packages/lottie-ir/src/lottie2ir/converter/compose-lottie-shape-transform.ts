@@ -1,12 +1,24 @@
 import type {
   IRAffineTransform, IRAnimatedProperty, IRBezierHandle, IRBezierPath,
-  IRKeyframe, IRPropertyValue, IRVec2,
+  IRKeyframe, IRVec2,
 } from '@galacean/animation-ir';
 import type { Shape } from '@lottie-animation-community/lottie-types';
-import { solveCubicBezierY } from '../../common/bezier-math';
+import {
+  DEFAULT_FIT_CHECKPOINTS,
+  collectSortedKeyframeFrames,
+  fitCubicScalarSubInterval,
+  haveMatchingKeyframeSchedules,
+  isPropertyHoldOnSubInterval,
+  sampleIRPropertyAtFrame,
+  sampleIRPropertyOnSubInterval,
+  sampleIRScalarAtFrame,
+  sampleIRScalarOnSubInterval,
+  sampleIRVec2AtFrame,
+  sampleIRVec2OnSubInterval,
+  subdivideAdaptivePieces,
+} from '../../common/ir-property-sampling';
 import { parseLottieGroupTransform, type ParsedLottieGroupTransform } from '../parser/parse-lottie-shape-property';
 
-const COMPOSITION_CHECKPOINTS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
 const MAX_COMPOSED_SUBSEGMENTS_PER_SPAN = 64;
 const IDENTITY_AFFINE: IRAffineTransform = [1, 0, 0, 1, 0, 0];
 
@@ -38,365 +50,34 @@ export const IDENTITY_GROUP_MATRIX: GroupTransformMatrix = {
   axisOffsetY: { type: 'static', value: 0 },
 };
 
-function findEnclosingSpanIndex<T extends IRPropertyValue>(
-  keyframes: readonly IRKeyframe<T>[],
-  startFrame: number,
-  endFrame: number,
-): number {
-  const midFrame = 0.5 * (startFrame + endFrame);
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    if (midFrame >= keyframes[index].frame && midFrame < keyframes[index + 1].frame) {
-      return index;
-    }
+export function extractVec2AxisProperty(
+  property: IRAnimatedProperty<IRVec2>,
+  axis: 0 | 1,
+  scale = 1,
+): IRAnimatedProperty<number> {
+  if (property.type === 'static') {
+    return { type: 'static', value: property.value[axis] * scale };
   }
-
-  return keyframes.length - 2;
-}
-
-function isPropertyHoldOnSubInterval<T extends IRPropertyValue>(
-  prop: IRAnimatedProperty<T>,
-  startFrame: number,
-  endFrame: number,
-): boolean {
-  if (prop.type === 'static') {
-    return true;
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length <= 1 || endFrame <= kfs[0].frame + 1e-6 || startFrame >= kfs[kfs.length - 1].frame - 1e-6) {
-    return true;
-  }
-
-  return kfs[findEnclosingSpanIndex(kfs, startFrame, endFrame)].hold === true;
-}
-
-export function sampleAnimatedScalar(prop: IRAnimatedProperty<number>, frame: number): number {
-  if (prop.type === 'static') {
-    return prop.value;
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 0) {
-    return 0;
-  }
-  if (kfs.length === 1 || frame <= kfs[0].frame) {
-    return kfs[0].value;
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (frame >= last.frame) {
-    return last.value;
-  }
-  for (let i = 0; i < kfs.length - 1; i++) {
-    const cur = kfs[i];
-    const next = kfs[i + 1];
-
-    if (frame >= cur.frame && frame < next.frame) {
-      if (cur.hold === true) {
-        return cur.value;
-      }
-      const span = next.frame - cur.frame;
-      const progress = span > 1e-9 ? (frame - cur.frame) / span : 0;
-      const eased = solveCubicBezierY(
-        cur.outTangent?.x ?? 0,
-        cur.outTangent?.y ?? 0,
-        next.inTangent?.x ?? 1,
-        next.inTangent?.y ?? 1,
-        progress,
-      );
-
-      return cur.value + ((cur.endValue ?? next.value) - cur.value) * eased;
-    }
-  }
-
-  return last.value;
-}
-
-function sampleScalarOnSubInterval(
-  prop: IRAnimatedProperty<number>,
-  startFrame: number,
-  endFrame: number,
-  tau: number,
-): number {
-  if (prop.type === 'static') {
-    return prop.value;
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 0) {
-    return 0;
-  }
-  if (kfs.length === 1 || endFrame <= kfs[0].frame + 1e-6) {
-    return kfs[0].value;
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (startFrame >= last.frame - 1e-6) {
-    return last.value;
-  }
-  const cur = kfs[findEnclosingSpanIndex(kfs, startFrame, endFrame)];
-  const next = kfs[findEnclosingSpanIndex(kfs, startFrame, endFrame) + 1];
-
-  if (cur.hold === true) {
-    return cur.value;
-  }
-  const clampedTau = Math.min(1, Math.max(0, tau));
-  const frame = startFrame + (endFrame - startFrame) * clampedTau;
-  const span = next.frame - cur.frame;
-  const progress = span > 1e-9 ? Math.min(1, Math.max(0, (frame - cur.frame) / span)) : 0;
-  const eased = solveCubicBezierY(
-    cur.outTangent?.x ?? 0,
-    cur.outTangent?.y ?? 0,
-    next.inTangent?.x ?? 1,
-    next.inTangent?.y ?? 1,
-    progress,
-  );
-
-  return cur.value + ((cur.endValue ?? next.value) - cur.value) * eased;
-}
-
-function sampleVec2AtFrame(prop: IRAnimatedProperty<IRVec2>, frame: number): IRVec2 {
-  if (prop.type === 'static') {
-    return [prop.value[0], prop.value[1]];
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 0) {
-    return [0, 0];
-  }
-  if (kfs.length === 1 || frame <= kfs[0].frame) {
-    return [kfs[0].value[0], kfs[0].value[1]];
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (frame >= last.frame) {
-    return [last.value[0], last.value[1]];
-  }
-  for (let i = 0; i < kfs.length - 1; i++) {
-    const cur = kfs[i];
-    const next = kfs[i + 1];
-
-    if (frame >= cur.frame && frame < next.frame) {
-      if (cur.hold === true) {
-        return [cur.value[0], cur.value[1]];
-      }
-      const span = next.frame - cur.frame;
-      const progress = span > 1e-9 ? (frame - cur.frame) / span : 0;
-      const eased = solveCubicBezierY(
-        cur.outTangent?.x ?? 0,
-        cur.outTangent?.y ?? 0,
-        next.inTangent?.x ?? 1,
-        next.inTangent?.y ?? 1,
-        progress,
-      );
-      const endVal = cur.endValue ?? next.value;
-
-      return [
-        cur.value[0] + (endVal[0] - cur.value[0]) * eased,
-        cur.value[1] + (endVal[1] - cur.value[1]) * eased,
-      ];
-    }
-  }
-
-  return [last.value[0], last.value[1]];
-}
-
-function sampleVec2OnSubInterval(
-  prop: IRAnimatedProperty<IRVec2>,
-  startFrame: number,
-  endFrame: number,
-  tau: number,
-): IRVec2 {
-  if (prop.type === 'static') {
-    return [prop.value[0], prop.value[1]];
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 0) {
-    return [0, 0];
-  }
-  if (kfs.length === 1 || endFrame <= kfs[0].frame + 1e-6) {
-    return [kfs[0].value[0], kfs[0].value[1]];
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (startFrame >= last.frame - 1e-6) {
-    return [last.value[0], last.value[1]];
-  }
-  const idx = findEnclosingSpanIndex(kfs, startFrame, endFrame);
-  const cur = kfs[idx];
-  const next = kfs[idx + 1];
-
-  if (cur.hold === true) {
-    return [cur.value[0], cur.value[1]];
-  }
-  const clampedTau = Math.min(1, Math.max(0, tau));
-  const frame = startFrame + (endFrame - startFrame) * clampedTau;
-  const span = next.frame - cur.frame;
-  const progress = span > 1e-9 ? Math.min(1, Math.max(0, (frame - cur.frame) / span)) : 0;
-  const eased = solveCubicBezierY(
-    cur.outTangent?.x ?? 0,
-    cur.outTangent?.y ?? 0,
-    next.inTangent?.x ?? 1,
-    next.inTangent?.y ?? 1,
-    progress,
-  );
-  const endVal = cur.endValue ?? next.value;
-
-  return [
-    cur.value[0] + (endVal[0] - cur.value[0]) * eased,
-    cur.value[1] + (endVal[1] - cur.value[1]) * eased,
-  ];
-}
-
-function collectSortedUniqueFrames(...props: Array<IRAnimatedProperty>): number[] {
-  const raw: number[] = [];
-
-  for (const prop of props) {
-    if (prop.type === 'keyframed') {
-      for (const kf of prop.keyframes) {
-        raw.push(kf.frame);
-      }
-    }
-  }
-  raw.sort((left, right) => left - right);
-  const unique: number[] = [];
-
-  for (const frame of raw) {
-    if (unique.length === 0 || frame - unique[unique.length - 1] > 1e-6) {
-      unique.push(frame);
-    }
-  }
-
-  return unique;
-}
-
-function areHandlesMatching(left: IRBezierHandle | undefined, right: IRBezierHandle | undefined, defaultVal: number): boolean {
-  const lx = left?.x ?? defaultVal;
-  const ly = left?.y ?? defaultVal;
-  const rx = right?.x ?? defaultVal;
-  const ry = right?.y ?? defaultVal;
-
-  return Math.abs(lx - rx) <= 1e-6 && Math.abs(ly - ry) <= 1e-6;
-}
-
-interface FittedScalarPiece {
-  tauA: number;
-  tauB: number;
-  frameA: number;
-  frameB: number;
-  startVal: number;
-  endVal: number;
-  outTangent?: IRBezierHandle;
-  inTangent?: IRBezierHandle;
-  errorRatio: number;
-}
-
-function fitCubicScalarSubInterval(
-  evalFn: (tau: number) => number,
-  t0: number,
-  t1: number,
-  tauA: number,
-  tauB: number,
-  tolerance: number,
-): FittedScalarPiece {
-  const frameA = t0 + (t1 - t0) * tauA;
-  const frameB = t0 + (t1 - t0) * tauB;
-  const y0 = evalFn(tauA);
-  const y1 = evalFn(tauB);
-  const dy = y1 - y0;
-
-  if (Math.abs(dy) <= 1e-9) {
-    let maxFlatErr = 0;
-
-    for (const sigma of COMPOSITION_CHECKPOINTS) {
-      maxFlatErr = Math.max(maxFlatErr, Math.abs(evalFn(tauA + (tauB - tauA) * sigma) - y0));
-    }
-
-    return { tauA, tauB, frameA, frameB, startVal: y0, endVal: y1, errorRatio: maxFlatErr / tolerance };
-  }
-
-  const spanTau = tauB - tauA;
-  const y13 = evalFn(tauA + spanTau / 3);
-  const y23 = evalFn(tauA + (2 * spanTau) / 3);
-  const g1 = (y13 - y0) / dy;
-  const g2 = (y23 - y0) / dy;
-  const rawOy = 3 * g1 - 1.5 * g2 + 1 / 3;
-  const rawIy = -1.5 * g1 + 3 * g2 - 5 / 6;
-  const oy = Math.abs(rawOy) <= 1e-12 ? 0 : rawOy;
-  const iy = Math.abs(rawIy - 1) <= 1e-12 ? 1 : rawIy;
-  let maxErr = 0;
-
-  for (const sigma of COMPOSITION_CHECKPOINTS) {
-    const inv = 1 - sigma;
-    const fittedNorm = 3 * oy * sigma * inv * inv + 3 * iy * sigma * sigma * inv + sigma * sigma * sigma;
-
-    maxErr = Math.max(maxErr, Math.abs(y0 + dy * fittedNorm - evalFn(tauA + spanTau * sigma)));
-  }
-
-  const isLinear = Math.abs(oy - 1 / 3) <= 1e-6 && Math.abs(iy - 2 / 3) <= 1e-6;
 
   return {
-    tauA,
-    tauB,
-    frameA,
-    frameB,
-    startVal: y0,
-    endVal: y1,
-    ...(!isLinear && {
-      outTangent: { x: 1 / 3, y: oy },
-      inTangent: { x: 2 / 3, y: iy },
-    }),
-    errorRatio: maxErr / tolerance,
+    type: 'keyframed',
+    keyframes: property.keyframes.map(({ endValue, value, ...rest }) => ({
+      ...rest,
+      value: value[axis] * scale,
+      ...(endValue != null && { endValue: endValue[axis] * scale }),
+    })),
   };
 }
 
-function subdivideAdaptivePieces<TPiece extends { tauA: number; tauB: number; frameA: number; frameB: number; errorRatio: number }>(
-  t0: number,
-  t1: number,
-  maxPieces: number,
-  buildPiece: (tauA: number, tauB: number) => TPiece,
-): TPiece[] {
-  const pieces: TPiece[] = [buildPiece(0, 1)];
-
-  while (pieces.length < maxPieces) {
-    let worstIdx = -1;
-    let worstRatio = 1;
-
-    for (let idx = 0; idx < pieces.length; idx++) {
-      const piece = pieces[idx];
-
-      if (piece.errorRatio <= worstRatio) {
-        continue;
-      }
-      const tauMid = 0.5 * (piece.tauA + piece.tauB);
-      const frameMid = t0 + (t1 - t0) * tauMid;
-
-      if (frameMid > piece.frameA + 1e-5 && piece.frameB > frameMid + 1e-5) {
-        worstRatio = piece.errorRatio;
-        worstIdx = idx;
-      }
-    }
-    if (worstIdx === -1) {
-      break;
-    }
-    const target = pieces[worstIdx];
-    const tauMid = 0.5 * (target.tauA + target.tauB);
-
-    pieces.splice(worstIdx, 1, buildPiece(target.tauA, tauMid), buildPiece(tauMid, target.tauB));
-  }
-
-  pieces.sort((left, right) => left.tauA - right.tauA);
-
-  return pieces;
-}
-
-function buildScalarPropertyFromTimeline(
+export function buildScalarPropertyFromTimeline(
   sortedFrames: readonly number[],
   isHoldOnSpan: (t0: number, t1: number) => boolean,
   evalOnSpan: (t0: number, t1: number, tau: number) => number,
   evalRightAtFrame: (frame: number) => number,
+  options?: {
+    tolerance?: number;
+    collectSpanKinkTaus?: (t0: number, t1: number) => number[];
+  },
 ): IRAnimatedProperty<number> {
   if (sortedFrames.length <= 1) {
     return { type: 'static', value: evalRightAtFrame(sortedFrames[0] ?? 0) };
@@ -430,28 +111,66 @@ function buildScalarPropertyFromTimeline(
       maxSample = Math.max(maxSample, sample);
     }
     const scaleMag = Math.max(Math.abs(maxSample - minSample), Math.abs(maxSample), Math.abs(minSample), 1);
-    const tolerance = Math.max(1e-4, 5e-4 * scaleMag);
-    const pieces = subdivideAdaptivePieces(
-      t0,
-      t1,
-      MAX_COMPOSED_SUBSEGMENTS_PER_SPAN,
-      (tauA, tauB) => fitCubicScalarSubInterval(tau => evalOnSpan(t0, t1, tau), t0, t1, tauA, tauB, tolerance),
-    );
-    const nextRightStart = evalRightAtFrame(t1);
+    const tolerance = options?.tolerance ?? Math.max(1e-4, 5e-4 * scaleMag);
+    const kinks = options?.collectSpanKinkTaus?.(t0, t1) ?? [];
+    const knots = [0];
 
-    for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
-      const piece = pieces[pIdx];
-      const isLast = pIdx === pieces.length - 1;
-      const hasDiscontinuity = isLast && Math.abs(piece.endVal - nextRightStart) > 1e-6;
+    for (const kink of [...kinks].sort((a, b) => a - b)) {
+      if (kink - knots[knots.length - 1] > 1e-4 && 1 - kink > 1e-4) {
+        knots.push(kink);
+      }
+    }
+    knots.push(1);
 
-      keyframes.push({
-        frame: piece.frameA,
-        value: piece.startVal,
-        ...(hasDiscontinuity && { endValue: piece.endVal }),
-        ...(pendingInTangent != null && { inTangent: pendingInTangent }),
-        ...(piece.outTangent != null && { outTangent: piece.outTangent }),
-      });
-      pendingInTangent = piece.inTangent;
+    const nextRightStart = index + 2 < sortedFrames.length
+      ? evalOnSpan(t1, sortedFrames[index + 2], 0)
+      : evalRightAtFrame(t1);
+    const maxPiecesPerSub = Math.max(4, Math.floor(MAX_COMPOSED_SUBSEGMENTS_PER_SPAN / (knots.length - 1)));
+
+    for (let k = 0; k + 1 < knots.length; k++) {
+      const kA = knots[k];
+      const kB = knots[k + 1];
+      const subT0 = t0 + (t1 - t0) * kA;
+      const subT1 = t0 + (t1 - t0) * kB;
+      const evalSub = (localTau: number): number => evalOnSpan(t0, t1, kA + (kB - kA) * localTau);
+      const vA = evalSub(0);
+      const vB = evalSub(1);
+      const isFlatSub =
+        Math.abs(vB - vA) <= 1e-6 &&
+        DEFAULT_FIT_CHECKPOINTS.every(sigma => Math.abs(evalSub(sigma) - vA) <= 1e-6);
+
+      if (isFlatSub) {
+        keyframes.push({
+          frame: subT0,
+          value: vA,
+          hold: true,
+          ...(pendingInTangent != null && { inTangent: pendingInTangent }),
+        });
+        pendingInTangent = undefined;
+        continue;
+      }
+
+      const pieces = subdivideAdaptivePieces(
+        subT0,
+        subT1,
+        maxPiecesPerSub,
+        (tauA, tauB) => fitCubicScalarSubInterval(evalSub, subT0, subT1, tauA, tauB, tolerance),
+      );
+
+      for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
+        const piece = pieces[pIdx];
+        const isSpanTail = k === knots.length - 2 && pIdx === pieces.length - 1;
+        const hasDiscontinuity = isSpanTail && Math.abs(piece.endVal - nextRightStart) > 1e-6;
+
+        keyframes.push({
+          frame: piece.frameA,
+          value: piece.startVal,
+          ...(hasDiscontinuity && { endValue: piece.endVal }),
+          ...(pendingInTangent != null && { inTangent: pendingInTangent }),
+          ...(piece.outTangent != null && { outTangent: piece.outTangent }),
+        });
+        pendingInTangent = piece.inTangent;
+      }
     }
   }
 
@@ -510,13 +229,15 @@ export function multiplyAnimatedScalars(
     return multiplyAnimatedScalars(right, left, clampFn);
   }
 
-  const sortedFrames = collectSortedUniqueFrames(left, right);
+  const sortedFrames = collectSortedKeyframeFrames([left, right]);
 
   return buildScalarPropertyFromTimeline(
     sortedFrames,
     (t0, t1) => isPropertyHoldOnSubInterval(left, t0, t1) && isPropertyHoldOnSubInterval(right, t0, t1),
-    (t0, t1, tau) => applyClamp(sampleScalarOnSubInterval(left, t0, t1, tau) * sampleScalarOnSubInterval(right, t0, t1, tau)),
-    frame => applyClamp(sampleAnimatedScalar(left, frame) * sampleAnimatedScalar(right, frame)),
+    (t0, t1, tau) => applyClamp(
+      sampleIRScalarOnSubInterval(left, 0, t0, t1, tau) * sampleIRScalarOnSubInterval(right, 0, t0, t1, tau),
+    ),
+    frame => applyClamp(sampleIRScalarAtFrame(left, 0, frame) * sampleIRScalarAtFrame(right, 0, frame)),
   );
 }
 
@@ -548,13 +269,13 @@ export function addAnimatedScalars(
     return addAnimatedScalars(right, left);
   }
 
-  const sortedFrames = collectSortedUniqueFrames(left, right);
+  const sortedFrames = collectSortedKeyframeFrames([left, right]);
 
   return buildScalarPropertyFromTimeline(
     sortedFrames,
     (t0, t1) => isPropertyHoldOnSubInterval(left, t0, t1) && isPropertyHoldOnSubInterval(right, t0, t1),
-    (t0, t1, tau) => sampleScalarOnSubInterval(left, t0, t1, tau) + sampleScalarOnSubInterval(right, t0, t1, tau),
-    frame => sampleAnimatedScalar(left, frame) + sampleAnimatedScalar(right, frame),
+    (t0, t1, tau) => sampleIRScalarOnSubInterval(left, 0, t0, t1, tau) + sampleIRScalarOnSubInterval(right, 0, t0, t1, tau),
+    frame => sampleIRScalarAtFrame(left, 0, frame) + sampleIRScalarAtFrame(right, 0, frame),
   );
 }
 
@@ -590,7 +311,7 @@ function buildVec2PropertyFromTimeline(
       const vB = evalOnSpan(t0, t1, tauB);
       let maxErr = 0;
 
-      for (const sigma of COMPOSITION_CHECKPOINTS) {
+      for (const sigma of DEFAULT_FIT_CHECKPOINTS) {
         const exact = evalOnSpan(t0, t1, tauA + (tauB - tauA) * sigma);
         const linX = vA[0] + (vB[0] - vA[0]) * sigma;
         const linY = vA[1] + (vB[1] - vA[1]) * sigma;
@@ -641,17 +362,7 @@ export function combineAnimatedAxesToVec2(
   if (
     xProp.type === 'keyframed' &&
     yProp.type === 'keyframed' &&
-    xProp.keyframes.length === yProp.keyframes.length &&
-    xProp.keyframes.every((kf, idx) => {
-      const other = yProp.keyframes[idx];
-
-      return (
-        Math.abs(kf.frame - other.frame) <= 1e-6 &&
-        Boolean(kf.hold) === Boolean(other.hold) &&
-        areHandlesMatching(kf.inTangent, other.inTangent, 1) &&
-        areHandlesMatching(kf.outTangent, other.outTangent, 0)
-      );
-    })
+    haveMatchingKeyframeSchedules([xProp.keyframes, yProp.keyframes])
   ) {
     return {
       type: 'keyframed',
@@ -694,10 +405,13 @@ export function combineAnimatedAxesToVec2(
   }
 
   return buildVec2PropertyFromTimeline(
-    collectSortedUniqueFrames(xProp, yProp),
+    collectSortedKeyframeFrames([xProp, yProp]),
     (t0, t1) => isPropertyHoldOnSubInterval(xProp, t0, t1) && isPropertyHoldOnSubInterval(yProp, t0, t1),
-    (t0, t1, tau) => [sampleScalarOnSubInterval(xProp, t0, t1, tau), sampleScalarOnSubInterval(yProp, t0, t1, tau)],
-    frame => [sampleAnimatedScalar(xProp, frame), sampleAnimatedScalar(yProp, frame)],
+    (t0, t1, tau) => [
+      sampleIRScalarOnSubInterval(xProp, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(yProp, 0, t0, t1, tau),
+    ],
+    frame => [sampleIRScalarAtFrame(xProp, 0, frame), sampleIRScalarAtFrame(yProp, 0, frame)],
   );
 }
 
@@ -754,7 +468,7 @@ function computeSingleStepMatrix(
   return [mat[0], mat[1], mat[2], mat[3], mat[4] + px, mat[5] + py];
 }
 
-function evaluateGroupMatrixAtFrame(groupMatrix: GroupTransformMatrix, frame: number): IRAffineTransform {
+export function evaluateGroupMatrixAtFrame(groupMatrix: GroupTransformMatrix, frame: number): IRAffineTransform {
   if (groupMatrix.isStatic) {
     return groupMatrix.staticMatrix;
   }
@@ -762,15 +476,15 @@ function evaluateGroupMatrixAtFrame(groupMatrix: GroupTransformMatrix, frame: nu
 
   for (const step of groupMatrix.steps) {
     const m = computeSingleStepMatrix(
-      sampleAnimatedScalar(step.px, frame),
-      sampleAnimatedScalar(step.py, frame),
-      sampleAnimatedScalar(step.ax, frame),
-      sampleAnimatedScalar(step.ay, frame),
-      sampleAnimatedScalar(step.sx, frame),
-      sampleAnimatedScalar(step.sy, frame),
-      sampleAnimatedScalar(step.rotationDeg, frame),
-      sampleAnimatedScalar(step.skewDeg, frame),
-      sampleAnimatedScalar(step.skewAxisDeg, frame),
+      sampleIRScalarAtFrame(step.px, 0, frame),
+      sampleIRScalarAtFrame(step.py, 0, frame),
+      sampleIRScalarAtFrame(step.ax, 0, frame),
+      sampleIRScalarAtFrame(step.ay, 0, frame),
+      sampleIRScalarAtFrame(step.sx, 1, frame),
+      sampleIRScalarAtFrame(step.sy, 1, frame),
+      sampleIRScalarAtFrame(step.rotationDeg, 0, frame),
+      sampleIRScalarAtFrame(step.skewDeg, 0, frame),
+      sampleIRScalarAtFrame(step.skewAxisDeg, 0, frame),
     );
 
     acc = multiplyAffine2D(acc, m);
@@ -779,7 +493,7 @@ function evaluateGroupMatrixAtFrame(groupMatrix: GroupTransformMatrix, frame: nu
   return acc;
 }
 
-function evaluateGroupMatrixOnSubInterval(
+export function evaluateGroupMatrixOnSubInterval(
   groupMatrix: GroupTransformMatrix,
   t0: number,
   t1: number,
@@ -792,15 +506,15 @@ function evaluateGroupMatrixOnSubInterval(
 
   for (const step of groupMatrix.steps) {
     const m = computeSingleStepMatrix(
-      sampleScalarOnSubInterval(step.px, t0, t1, tau),
-      sampleScalarOnSubInterval(step.py, t0, t1, tau),
-      sampleScalarOnSubInterval(step.ax, t0, t1, tau),
-      sampleScalarOnSubInterval(step.ay, t0, t1, tau),
-      sampleScalarOnSubInterval(step.sx, t0, t1, tau),
-      sampleScalarOnSubInterval(step.sy, t0, t1, tau),
-      sampleScalarOnSubInterval(step.rotationDeg, t0, t1, tau),
-      sampleScalarOnSubInterval(step.skewDeg, t0, t1, tau),
-      sampleScalarOnSubInterval(step.skewAxisDeg, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.px, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.py, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.ax, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.ay, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.sx, 1, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.sy, 1, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.rotationDeg, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.skewDeg, 0, t0, t1, tau),
+      sampleIRScalarOnSubInterval(step.skewAxisDeg, 0, t0, t1, tau),
     );
 
     acc = multiplyAffine2D(acc, m);
@@ -809,11 +523,21 @@ function evaluateGroupMatrixOnSubInterval(
   return acc;
 }
 
-function collectMatrixAnimatedProperties(groupMatrix: GroupTransformMatrix): IRAnimatedProperty[] {
+export function collectMatrixAnimatedProperties(groupMatrix: GroupTransformMatrix): IRAnimatedProperty[] {
   const props: IRAnimatedProperty[] = [];
 
   for (const step of groupMatrix.steps) {
     props.push(step.px, step.py, step.ax, step.ay, step.sx, step.sy, step.rotationDeg, step.skewDeg, step.skewAxisDeg);
+  }
+
+  return props;
+}
+
+export function collectMatrixLinearProperties(groupMatrix: GroupTransformMatrix): IRAnimatedProperty[] {
+  const props: IRAnimatedProperty[] = [];
+
+  for (const step of groupMatrix.steps) {
+    props.push(step.sx, step.sy, step.rotationDeg, step.skewDeg, step.skewAxisDeg);
   }
 
   return props;
@@ -866,18 +590,32 @@ export function composeGroupTransformMatrix(
   const isStatic = outer.isStatic && isStepStatic(step);
   const isAxisAligned = outer.isAxisAligned && isStepAxisAligned(step);
   const stepStaticMat = computeSingleStepMatrix(
-    sampleAnimatedScalar(step.px, 0),
-    sampleAnimatedScalar(step.py, 0),
-    sampleAnimatedScalar(step.ax, 0),
-    sampleAnimatedScalar(step.ay, 0),
-    sampleAnimatedScalar(step.sx, 0),
-    sampleAnimatedScalar(step.sy, 0),
-    sampleAnimatedScalar(step.rotationDeg, 0),
-    sampleAnimatedScalar(step.skewDeg, 0),
-    sampleAnimatedScalar(step.skewAxisDeg, 0),
+    sampleIRScalarAtFrame(step.px, 0, 0),
+    sampleIRScalarAtFrame(step.py, 0, 0),
+    sampleIRScalarAtFrame(step.ax, 0, 0),
+    sampleIRScalarAtFrame(step.ay, 0, 0),
+    sampleIRScalarAtFrame(step.sx, 1, 0),
+    sampleIRScalarAtFrame(step.sy, 1, 0),
+    sampleIRScalarAtFrame(step.rotationDeg, 0, 0),
+    sampleIRScalarAtFrame(step.skewDeg, 0, 0),
+    sampleIRScalarAtFrame(step.skewAxisDeg, 0, 0),
   );
   const staticMatrix = multiplyAffine2D(outer.staticMatrix, stepStaticMat);
   const isIdentity = isStatic && isAffineIdentity(staticMatrix);
+
+  if (!isAxisAligned) {
+    return {
+      steps,
+      isIdentity,
+      isStatic,
+      isAxisAligned: false,
+      staticMatrix,
+      axisScaleX: { type: 'static', value: 1 },
+      axisScaleY: { type: 'static', value: 1 },
+      axisOffsetX: { type: 'static', value: 0 },
+      axisOffsetY: { type: 'static', value: 0 },
+    };
+  }
 
   const localTx = addAnimatedScalars(step.px, multiplyAnimatedScalars(step.ax, step.sx, v => -v));
   const localTy = addAnimatedScalars(step.py, multiplyAnimatedScalars(step.ay, step.sy, v => -v));
@@ -886,16 +624,12 @@ export function composeGroupTransformMatrix(
     steps,
     isIdentity,
     isStatic,
-    isAxisAligned,
+    isAxisAligned: true,
     staticMatrix,
-    axisScaleX: isAxisAligned ? multiplyAnimatedScalars(outer.axisScaleX, step.sx) : { type: 'static', value: 1 },
-    axisScaleY: isAxisAligned ? multiplyAnimatedScalars(outer.axisScaleY, step.sy) : { type: 'static', value: 1 },
-    axisOffsetX: isAxisAligned
-      ? addAnimatedScalars(outer.axisOffsetX, multiplyAnimatedScalars(outer.axisScaleX, localTx))
-      : { type: 'static', value: 0 },
-    axisOffsetY: isAxisAligned
-      ? addAnimatedScalars(outer.axisOffsetY, multiplyAnimatedScalars(outer.axisScaleY, localTy))
-      : { type: 'static', value: 0 },
+    axisScaleX: multiplyAnimatedScalars(outer.axisScaleX, step.sx),
+    axisScaleY: multiplyAnimatedScalars(outer.axisScaleY, step.sy),
+    axisOffsetX: addAnimatedScalars(outer.axisOffsetX, multiplyAnimatedScalars(outer.axisScaleX, localTx)),
+    axisOffsetY: addAnimatedScalars(outer.axisOffsetY, multiplyAnimatedScalars(outer.axisScaleY, localTy)),
   };
 }
 
@@ -915,26 +649,8 @@ export function transformPointByGroupMatrix(
     return localPoint;
   }
   if (groupMatrix.isAxisAligned) {
-    const xProp: IRAnimatedProperty<number> = localPoint.type === 'static'
-      ? { type: 'static', value: localPoint.value[0] }
-      : {
-          type: 'keyframed',
-          keyframes: localPoint.keyframes.map(({ endValue, ...rest }) => ({
-            ...rest,
-            value: rest.value[0],
-            ...(endValue != null && { endValue: endValue[0] }),
-          })),
-        };
-    const yProp: IRAnimatedProperty<number> = localPoint.type === 'static'
-      ? { type: 'static', value: localPoint.value[1] }
-      : {
-          type: 'keyframed',
-          keyframes: localPoint.keyframes.map(({ endValue, ...rest }) => ({
-            ...rest,
-            value: rest.value[1],
-            ...(endValue != null && { endValue: endValue[1] }),
-          })),
-        };
+    const xProp = extractVec2AxisProperty(localPoint, 0);
+    const yProp = extractVec2AxisProperty(localPoint, 1);
     const mappedX = addAnimatedScalars(groupMatrix.axisOffsetX, multiplyAnimatedScalars(groupMatrix.axisScaleX, xProp));
     const mappedY = addAnimatedScalars(groupMatrix.axisOffsetY, multiplyAnimatedScalars(groupMatrix.axisScaleY, yProp));
 
@@ -961,13 +677,16 @@ export function transformPointByGroupMatrix(
   const allProps = [...matrixProps, localPoint];
 
   return buildVec2PropertyFromTimeline(
-    collectSortedUniqueFrames(...allProps),
+    collectSortedKeyframeFrames(allProps),
     (t0, t1) => allProps.every(p => isPropertyHoldOnSubInterval(p, t0, t1)),
     (t0, t1, tau) => applyAffineToPoint(
       evaluateGroupMatrixOnSubInterval(groupMatrix, t0, t1, tau),
-      sampleVec2OnSubInterval(localPoint, t0, t1, tau),
+      sampleIRVec2OnSubInterval(localPoint, [0, 0], t0, t1, tau),
     ),
-    frame => applyAffineToPoint(evaluateGroupMatrixAtFrame(groupMatrix, frame), sampleVec2AtFrame(localPoint, frame)),
+    frame => applyAffineToPoint(
+      evaluateGroupMatrixAtFrame(groupMatrix, frame),
+      sampleIRVec2AtFrame(localPoint, [0, 0], frame),
+    ),
   );
 }
 
@@ -997,8 +716,8 @@ export function extractGroupScaleMagnitudes(
     };
   }
 
-  const matrixProps = collectMatrixAnimatedProperties(groupMatrix);
-  const frames = collectSortedUniqueFrames(...matrixProps);
+  const matrixProps = collectMatrixLinearProperties(groupMatrix);
+  const frames = collectSortedKeyframeFrames(matrixProps);
   const allHold = (t0: number, t1: number): boolean => matrixProps.every(p => isPropertyHoldOnSubInterval(p, t0, t1));
 
   return {
@@ -1033,25 +752,6 @@ export function extractGroupScaleMagnitudes(
   };
 }
 
-function applyLinear2x2ToBezierPath(mat: IRAffineTransform, path: IRBezierPath): IRBezierPath {
-  const [a, b, c, d] = mat;
-
-  if (Math.abs(a - 1) <= 1e-9 && Math.abs(b) <= 1e-9 && Math.abs(c) <= 1e-9 && Math.abs(d - 1) <= 1e-9) {
-    return cloneBezierPath(path);
-  }
-  const mapVec = (pt: { x: number; y: number }): { x: number; y: number } => ({
-    x: a * pt.x + c * pt.y,
-    y: b * pt.x + d * pt.y,
-  });
-
-  return {
-    closed: path.closed,
-    points: path.points.map(mapVec),
-    inTangents: path.inTangents.map(mapVec),
-    outTangents: path.outTangents.map(mapVec),
-  };
-}
-
 function cloneBezierPath(path: IRBezierPath): IRBezierPath {
   return {
     closed: path.closed,
@@ -1061,11 +761,59 @@ function cloneBezierPath(path: IRBezierPath): IRBezierPath {
   };
 }
 
+function applyAffineToBezierPath(
+  mat: IRAffineTransform,
+  path: IRBezierPath,
+  includeTranslation: boolean,
+): IRBezierPath {
+  const [a, b, c, d, rawTx, rawTy] = mat;
+  const tx = includeTranslation ? rawTx : 0;
+  const ty = includeTranslation ? rawTy : 0;
+
+  if (
+    Math.abs(a - 1) <= 1e-9 &&
+    Math.abs(b) <= 1e-9 &&
+    Math.abs(c) <= 1e-9 &&
+    Math.abs(d - 1) <= 1e-9 &&
+    Math.abs(tx) <= 1e-9 &&
+    Math.abs(ty) <= 1e-9
+  ) {
+    return cloneBezierPath(path);
+  }
+  const mapPoint = (pt: { x: number; y: number }): { x: number; y: number } => {
+    const x = a * pt.x + c * pt.y + tx;
+    const y = b * pt.x + d * pt.y + ty;
+
+    return { x: Math.abs(x) <= 1e-12 ? 0 : x, y: Math.abs(y) <= 1e-12 ? 0 : y };
+  };
+  const mapTangent = (pt: { x: number; y: number }): { x: number; y: number } => {
+    const x = a * pt.x + c * pt.y;
+    const y = b * pt.x + d * pt.y;
+
+    return { x: Math.abs(x) <= 1e-12 ? 0 : x, y: Math.abs(y) <= 1e-12 ? 0 : y };
+  };
+
+  return {
+    closed: path.closed,
+    points: path.points.map(mapPoint),
+    inTangents: path.inTangents.map(mapTangent),
+    outTangents: path.outTangents.map(mapTangent),
+  };
+}
+
+export function applyFullAffineToBezierPath(mat: IRAffineTransform, path: IRBezierPath): IRBezierPath {
+  return applyAffineToBezierPath(mat, path, true);
+}
+
 function haveSameBezierTopology(left: IRBezierPath, right: IRBezierPath): boolean {
   return left.closed === right.closed && left.points.length === right.points.length;
 }
 
-function interpolateBezierPath(start: IRBezierPath, end: IRBezierPath, eased: number): IRBezierPath {
+function haveSameCompoundTopology(left: readonly IRBezierPath[], right: readonly IRBezierPath[]): boolean {
+  return left.length === right.length && left.every((path, idx) => haveSameBezierTopology(path, right[idx]));
+}
+
+export function interpolateBezierPath(start: IRBezierPath, end: IRBezierPath, eased: number): IRBezierPath {
   if (!haveSameBezierTopology(start, end) || Math.abs(eased) <= 1e-9) {
     return cloneBezierPath(start);
   }
@@ -1090,87 +838,44 @@ function interpolateBezierPath(start: IRBezierPath, end: IRBezierPath, eased: nu
   };
 }
 
-function sampleSingleSubpathOnSubInterval(
+function interpolateCompoundPaths(
+  start: IRBezierPath[],
+  end: IRBezierPath[],
+  eased: number,
+): IRBezierPath[] {
+  if (!haveSameCompoundTopology(start, end)) {
+    return start.map(cloneBezierPath);
+  }
+
+  return start.map((path, idx) => interpolateBezierPath(path, end[idx], eased));
+}
+
+function cloneCompoundPaths(paths: IRBezierPath[]): IRBezierPath[] {
+  return paths.map(cloneBezierPath);
+}
+
+export function sampleSingleSubpathOnSubInterval(
   prop: IRAnimatedProperty<IRBezierPath[]>,
   startFrame: number,
   endFrame: number,
   tau: number,
 ): IRBezierPath {
-  if (prop.type === 'static') {
-    return cloneBezierPath(prop.value[0]);
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 1 || endFrame <= kfs[0].frame + 1e-6) {
-    return cloneBezierPath(kfs[0].value[0]);
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (startFrame >= last.frame - 1e-6) {
-    return cloneBezierPath(last.value[0]);
-  }
-  const idx = findEnclosingSpanIndex(kfs, startFrame, endFrame);
-  const cur = kfs[idx];
-  const next = kfs[idx + 1];
-
-  if (cur.hold === true) {
-    return cloneBezierPath(cur.value[0]);
-  }
-  const clampedTau = Math.min(1, Math.max(0, tau));
-  const frame = startFrame + (endFrame - startFrame) * clampedTau;
-  const span = next.frame - cur.frame;
-  const progress = span > 1e-9 ? Math.min(1, Math.max(0, (frame - cur.frame) / span)) : 0;
-  const eased = solveCubicBezierY(
-    cur.outTangent?.x ?? 0,
-    cur.outTangent?.y ?? 0,
-    next.inTangent?.x ?? 1,
-    next.inTangent?.y ?? 1,
-    progress,
-  );
-
-  return interpolateBezierPath(cur.value[0], cur.endValue?.[0] ?? next.value[0], eased);
+  return sampleIRPropertyOnSubInterval(
+    prop,
+    [],
+    startFrame,
+    endFrame,
+    tau,
+    interpolateCompoundPaths,
+    cloneCompoundPaths,
+  )[0];
 }
 
-function sampleSingleSubpathAtFrame(prop: IRAnimatedProperty<IRBezierPath[]>, frame: number): IRBezierPath {
-  if (prop.type === 'static') {
-    return cloneBezierPath(prop.value[0]);
-  }
-  const kfs = prop.keyframes;
-
-  if (kfs.length === 1 || frame <= kfs[0].frame) {
-    return cloneBezierPath(kfs[0].value[0]);
-  }
-  const last = kfs[kfs.length - 1];
-
-  if (frame >= last.frame) {
-    return cloneBezierPath(last.value[0]);
-  }
-  for (let idx = 0; idx < kfs.length - 1; idx++) {
-    const cur = kfs[idx];
-    const next = kfs[idx + 1];
-
-    if (frame >= cur.frame && frame < next.frame) {
-      if (cur.hold === true) {
-        return cloneBezierPath(cur.value[0]);
-      }
-      const span = next.frame - cur.frame;
-      const progress = span > 1e-9 ? (frame - cur.frame) / span : 0;
-      const eased = solveCubicBezierY(
-        cur.outTangent?.x ?? 0,
-        cur.outTangent?.y ?? 0,
-        next.inTangent?.x ?? 1,
-        next.inTangent?.y ?? 1,
-        progress,
-      );
-
-      return interpolateBezierPath(cur.value[0], cur.endValue?.[0] ?? next.value[0], eased);
-    }
-  }
-
-  return cloneBezierPath(last.value[0]);
+export function sampleSingleSubpathAtFrame(prop: IRAnimatedProperty<IRBezierPath[]>, frame: number): IRBezierPath {
+  return sampleIRPropertyAtFrame(prop, [], frame, interpolateCompoundPaths, cloneCompoundPaths)[0];
 }
 
-function computeCompoundPathMaxDeviation(
+export function computeCompoundPathMaxDeviation(
   left: readonly IRBezierPath[],
   right: readonly IRBezierPath[],
 ): number {
@@ -1196,117 +901,31 @@ function computeCompoundPathMaxDeviation(
   return maxErr;
 }
 
-function haveSameCompoundTopology(left: readonly IRBezierPath[], right: readonly IRBezierPath[]): boolean {
-  return left.length === right.length && left.every((path, idx) => haveSameBezierTopology(path, right[idx]));
-}
-
 /**
- * Transforms a group's raw `sh` contours by the linear `2x2` part of `groupMatrix` and merges all contours
- * into one compound `customPaths` property while returning the matching `shape.position` (`[tx(t), ty(t)]`).
+ * Adaptively samples an `IRBezierPath[]` trajectory across `sortedFrames` into linear/hold/endValue keyframes,
+ * optionally splitting each span at topology or kink transitions (`getSubIntervalTaus`).
  */
-export function buildCompoundCustomPathsWithMatrix(
-  rawSubpaths: readonly IRAnimatedProperty<IRBezierPath[]>[],
-  groupMatrix: GroupTransformMatrix,
-): { customPaths: IRAnimatedProperty<IRBezierPath[]>; position: IRAnimatedProperty<IRVec2> } {
-  const position = transformPointByGroupMatrix(groupMatrix, { type: 'static', value: [0, 0] });
-
-  // Fast exact path when the linear 2x2 matrix `[a, b, c, d]` is static (covers static scale + static rotation/skew).
-  const matrixProps = collectMatrixAnimatedProperties(groupMatrix);
-  const linearOnlyProps: IRAnimatedProperty[] = [];
-
-  for (const step of groupMatrix.steps) {
-    linearOnlyProps.push(step.sx, step.sy, step.rotationDeg, step.skewDeg, step.skewAxisDeg);
-  }
-  const hasStaticLinear2x2 = linearOnlyProps.every(prop => prop.type === 'static');
-
-  if (hasStaticLinear2x2) {
-    const linearMat = evaluateGroupMatrixAtFrame(groupMatrix, 0);
-    const transformedSubpaths = rawSubpaths.map((sub): IRAnimatedProperty<IRBezierPath[]> => {
-      if (sub.type === 'static') {
-        return { type: 'static', value: sub.value.map(p => applyLinear2x2ToBezierPath(linearMat, p)) };
-      }
-
-      return {
-        type: 'keyframed',
-        keyframes: sub.keyframes.map(kf => ({
-          ...kf,
-          value: kf.value.map(p => applyLinear2x2ToBezierPath(linearMat, p)),
-          ...(kf.endValue != null && { endValue: kf.endValue.map(p => applyLinear2x2ToBezierPath(linearMat, p)) }),
-        })),
-      };
-    });
-
-    return { customPaths: mergeCompoundCustomPaths(transformedSubpaths), position };
-  }
-
-  // Exact scale-pop fast path: static `sh` contours under axis-aligned animated scale with matching X/Y schedule!
-  if (
-    groupMatrix.isAxisAligned &&
-    rawSubpaths.every(sub => sub.type === 'static') &&
-    groupMatrix.axisScaleX.type === 'keyframed' &&
-    groupMatrix.axisScaleY.type === 'keyframed'
-  ) {
-    const sxKfs = groupMatrix.axisScaleX.keyframes;
-    const syKfs = groupMatrix.axisScaleY.keyframes;
-    const schedulesMatch =
-      sxKfs.length === syKfs.length &&
-      sxKfs.every((kf, idx) => {
-        const other = syKfs[idx];
-
-        return (
-          Math.abs(kf.frame - other.frame) <= 1e-6 &&
-          Boolean(kf.hold) === Boolean(other.hold) &&
-          areHandlesMatching(kf.inTangent, other.inTangent, 1) &&
-          areHandlesMatching(kf.outTangent, other.outTangent, 0)
-        );
-      });
-
-    if (schedulesMatch) {
-      const baseContours = rawSubpaths.flatMap(sub => (sub.type === 'static' ? sub.value : []));
-
-      return {
-        position,
-        customPaths: {
-          type: 'keyframed',
-          keyframes: sxKfs.map((xKf, idx) => {
-            const yKf = syKfs[idx];
-            const matStart: IRAffineTransform = [xKf.value, 0, 0, yKf.value, 0, 0];
-            const hasEnd = xKf.endValue != null || yKf.endValue != null;
-            const nextX = sxKfs[idx + 1]?.value ?? xKf.value;
-            const nextY = syKfs[idx + 1]?.value ?? yKf.value;
-            const matEnd: IRAffineTransform = [xKf.endValue ?? nextX, 0, 0, yKf.endValue ?? nextY, 0, 0];
-
-            return {
-              frame: xKf.frame,
-              value: baseContours.map(p => applyLinear2x2ToBezierPath(matStart, p)),
-              ...(hasEnd && xKf.hold !== true && {
-                endValue: baseContours.map(p => applyLinear2x2ToBezierPath(matEnd, p)),
-              }),
-              ...(xKf.hold === true && { hold: true }),
-              ...(xKf.inTangent != null && { inTangent: xKf.inTangent }),
-              ...(xKf.outTangent != null && { outTangent: xKf.outTangent }),
-            };
-          }),
-        },
-      };
-    }
-  }
-
-  // General dynamic `2x2` matrix + dynamic `sh` contours: adaptive subdivision across combined timeline.
-  const allProps = [...matrixProps, ...rawSubpaths];
-  const sortedFrames = collectSortedUniqueFrames(...allProps);
+export function sampleAdaptiveBezierPathTimeline(options: {
+  sortedFrames: readonly number[];
+  isHoldOnSpan: (t0: number, t1: number) => boolean;
+  evalOnSpan: (t0: number, t1: number, tau: number) => IRBezierPath[];
+  evalRightAtFrame: (frame: number) => IRBezierPath[];
+  getSubIntervalTaus?: (t0: number, t1: number, evalSpan: (tau: number) => IRBezierPath[]) => number[];
+  maxSubsegmentsPerSpan?: number;
+  tolerancePx?: number;
+}): IRAnimatedProperty<IRBezierPath[]> {
+  const {
+    sortedFrames,
+    isHoldOnSpan,
+    evalOnSpan,
+    evalRightAtFrame,
+    getSubIntervalTaus,
+    maxSubsegmentsPerSpan = MAX_COMPOSED_SUBSEGMENTS_PER_SPAN,
+    tolerancePx = 0.05,
+  } = options;
 
   if (sortedFrames.length <= 1) {
-    const f0 = sortedFrames[0] ?? 0;
-    const m0 = evaluateGroupMatrixAtFrame(groupMatrix, f0);
-
-    return {
-      position,
-      customPaths: {
-        type: 'static',
-        value: rawSubpaths.map(sub => applyLinear2x2ToBezierPath(m0, sampleSingleSubpathAtFrame(sub, f0))),
-      },
-    };
+    return { type: 'static', value: evalRightAtFrame(sortedFrames[0] ?? 0) };
   }
 
   const keyframes: IRKeyframe<IRBezierPath[]>[] = [];
@@ -1314,72 +933,226 @@ export function buildCompoundCustomPathsWithMatrix(
   for (let index = 0; index < sortedFrames.length - 1; index++) {
     const t0 = sortedFrames[index];
     const t1 = sortedFrames[index + 1];
-    const allHold = allProps.every(p => isPropertyHoldOnSubInterval(p, t0, t1));
-    const evalCompound = (tau: number): IRBezierPath[] => {
-      const mat = evaluateGroupMatrixOnSubInterval(groupMatrix, t0, t1, tau);
+    const evalSpan = (tau: number): IRBezierPath[] => evalOnSpan(t0, t1, tau);
 
-      return rawSubpaths.map(sub => applyLinear2x2ToBezierPath(mat, sampleSingleSubpathOnSubInterval(sub, t0, t1, tau)));
-    };
-
-    if (allHold) {
-      keyframes.push({ frame: t0, value: evalCompound(0), hold: true });
+    if (isHoldOnSpan(t0, t1)) {
+      keyframes.push({ frame: t0, value: evalSpan(0), hold: true });
       continue;
     }
 
-    const pieces = subdivideAdaptivePieces(t0, t1, MAX_COMPOSED_SUBSEGMENTS_PER_SPAN, (tauA, tauB) => {
-      const frameA = t0 + (t1 - t0) * tauA;
-      const frameB = t0 + (t1 - t0) * tauB;
-      const vA = evalCompound(tauA);
-      const vB = evalCompound(tauB);
-      let maxErr = 0;
+    const subTaus = getSubIntervalTaus != null ? getSubIntervalTaus(t0, t1, evalSpan) : [0, 1];
+    const maxPiecesPerSub = Math.max(4, Math.floor(maxSubsegmentsPerSpan / (subTaus.length - 1)));
+    const nextSpanStart = index + 2 < sortedFrames.length
+      ? evalOnSpan(t1, sortedFrames[index + 2], 0)
+      : evalRightAtFrame(t1);
 
-      for (const sigma of COMPOSITION_CHECKPOINTS) {
-        const exact = evalCompound(tauA + (tauB - tauA) * sigma);
-        const lin = vA.map((startPath, cIdx) => interpolateBezierPath(startPath, vB[cIdx], sigma));
+    for (let subIdx = 0; subIdx < subTaus.length - 1; subIdx++) {
+      const subTauA = subTaus[subIdx];
+      const subTauB = subTaus[subIdx + 1];
+      const subSpan = subTauB - subTauA;
+      const subT0 = t0 + (t1 - t0) * subTauA;
+      const subT1 = t0 + (t1 - t0) * subTauB;
+      const boundaryEps = Math.min(1e-5, subSpan * 0.01);
+      const startRaw = evalSpan(subTauA);
+      const startInner = evalSpan(subTauA + boundaryEps);
+      const endRaw = evalSpan(subTauB);
+      const endInner = evalSpan(subTauB - boundaryEps);
+      // Sample open-interval one-sided limits whenever a boundary point switches topology (e.g., 0% empty -> open or open -> 100% closed).
+      const useLeftLimitAtStart = !haveSameCompoundTopology(startRaw, startInner);
+      const interiorRef = useLeftLimitAtStart ? startInner : startRaw;
+      const useRightLimitAtEnd = subIdx < subTaus.length - 2 || !haveSameCompoundTopology(interiorRef, endRaw);
+      const evalSub = (localTau: number): IRBezierPath[] => {
+        if (localTau <= 0) {
+          return useLeftLimitAtStart ? startInner : startRaw;
+        }
+        if (localTau >= 1) {
+          return useRightLimitAtEnd ? endInner : endRaw;
+        }
 
-        maxErr = Math.max(maxErr, computeCompoundPathMaxDeviation(exact, lin));
-      }
+        return evalSpan(subTauA + subSpan * localTau);
+      };
 
-      return { tauA, tauB, frameA, frameB, startPaths: vA, endPaths: vB, errorRatio: maxErr / 0.05 };
-    });
-    const matRight = evaluateGroupMatrixAtFrame(groupMatrix, t1);
-    const nextRightPaths = rawSubpaths.map(sub =>
-      applyLinear2x2ToBezierPath(matRight, sampleSingleSubpathAtFrame(sub, t1)),
-    );
+      const pieces = subdivideAdaptivePieces(subT0, subT1, maxPiecesPerSub, (tauA, tauB) => {
+        const frameA = subT0 + (subT1 - subT0) * tauA;
+        const frameB = subT0 + (subT1 - subT0) * tauB;
+        const vA = evalSub(tauA);
+        const vB = evalSub(tauB);
+        let maxErr = 0;
 
-    for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
-      const piece = pieces[pIdx];
-      const isLast = pIdx === pieces.length - 1;
-      const topologyMatchesEnd = haveSameCompoundTopology(piece.startPaths, piece.endPaths);
-      const hasEndJump = isLast && computeCompoundPathMaxDeviation(piece.endPaths, nextRightPaths) > 1e-5;
+        if (!haveSameCompoundTopology(vA, vB)) {
+          maxErr = Infinity;
+        } else {
+          for (const sigma of DEFAULT_FIT_CHECKPOINTS) {
+            const exact = evalSub(tauA + (tauB - tauA) * sigma);
+            const lin = vA.map((startPath, cIdx) => interpolateBezierPath(startPath, vB[cIdx], sigma));
 
-      if (!topologyMatchesEnd) {
-        keyframes.push({ frame: piece.frameA, value: piece.startPaths, hold: true });
-      } else {
-        const needsEndVal = hasEndJump || (isLast && !haveSameCompoundTopology(piece.startPaths, nextRightPaths));
+            maxErr = Math.max(maxErr, computeCompoundPathMaxDeviation(exact, lin));
+          }
+        }
 
-        keyframes.push({
-          frame: piece.frameA,
-          value: piece.startPaths,
-          ...(needsEndVal && { endValue: piece.endPaths }),
-        });
+        return {
+          tauA,
+          tauB,
+          frameA,
+          frameB,
+          startPaths: vA,
+          endPaths: vB,
+          errorRatio: maxErr / tolerancePx,
+        };
+      });
+
+      const nextRightPaths = subIdx === subTaus.length - 2 ? nextSpanStart : evalSpan(subTauB);
+
+      for (let pIdx = 0; pIdx < pieces.length; pIdx++) {
+        const piece = pieces[pIdx];
+        const isLast = pIdx === pieces.length - 1;
+        const topologyMatchesEnd = haveSameCompoundTopology(piece.startPaths, piece.endPaths);
+        const hasEndJump = isLast && computeCompoundPathMaxDeviation(piece.endPaths, nextRightPaths) > 1e-5;
+
+        if (!topologyMatchesEnd) {
+          keyframes.push({ frame: piece.frameA, value: piece.startPaths, hold: true });
+        } else {
+          const needsEndVal = hasEndJump || (isLast && !haveSameCompoundTopology(piece.startPaths, nextRightPaths));
+
+          keyframes.push({
+            frame: piece.frameA,
+            value: piece.startPaths,
+            ...(needsEndVal && { endValue: piece.endPaths }),
+          });
+        }
       }
     }
   }
 
   const lastFrame = sortedFrames[sortedFrames.length - 1];
-  const matLast = evaluateGroupMatrixAtFrame(groupMatrix, lastFrame);
 
-  keyframes.push({
-    frame: lastFrame,
-    value: rawSubpaths.map(sub => applyLinear2x2ToBezierPath(matLast, sampleSingleSubpathAtFrame(sub, lastFrame))),
-  });
+  keyframes.push({ frame: lastFrame, value: evalRightAtFrame(lastFrame) });
 
-  return { position, customPaths: { type: 'keyframed', keyframes } };
+  // Ensure every non-hold segment satisfies IR topology compatibility with its immediate successor.
+  for (let idx = 0; idx + 1 < keyframes.length; idx++) {
+    const cur = keyframes[idx];
+    const next = keyframes[idx + 1];
+
+    if (cur.hold !== true && cur.endValue == null && !haveSameCompoundTopology(cur.value, next.value)) {
+      keyframes[idx] = { ...cur, hold: true };
+    }
+  }
+
+  return { type: 'keyframed', keyframes };
 }
 
-/** Merges pre-transformed contour properties into a single compound `IRAnimatedProperty<IRBezierPath[]>`. */
-export function mergeCompoundCustomPaths(
+function buildCompoundCustomPathsWithMatrix(
+  rawSubpaths: readonly IRAnimatedProperty<IRBezierPath[]>[],
+  groupMatrix: GroupTransformMatrix,
+): { customPaths: IRAnimatedProperty<IRBezierPath[]>; position: IRAnimatedProperty<IRVec2> } {
+  const position = transformPointByGroupMatrix(groupMatrix, { type: 'static', value: [0, 0] });
+  const linearOnlyProps = collectMatrixLinearProperties(groupMatrix);
+  const hasStaticLinear2x2 = linearOnlyProps.every(prop => prop.type === 'static');
+
+  if (hasStaticLinear2x2) {
+    const linearMat = evaluateGroupMatrixAtFrame(groupMatrix, 0);
+    const transformedSubpaths = rawSubpaths.map((sub): IRAnimatedProperty<IRBezierPath[]> => {
+      if (sub.type === 'static') {
+        return { type: 'static', value: sub.value.map(p => applyAffineToBezierPath(linearMat, p, false)) };
+      }
+
+      return {
+        type: 'keyframed',
+        keyframes: sub.keyframes.map(kf => ({
+          ...kf,
+          value: kf.value.map(p => applyAffineToBezierPath(linearMat, p, false)),
+          ...(kf.endValue != null && { endValue: kf.endValue.map(p => applyAffineToBezierPath(linearMat, p, false)) }),
+        })),
+      };
+    });
+
+    return { customPaths: mergeCompoundCustomPaths(transformedSubpaths), position };
+  }
+
+  // Exact scale-pop fast path: static `sh` contours under axis-aligned animated scale with matching X/Y schedule.
+  if (
+    groupMatrix.isAxisAligned &&
+    rawSubpaths.every(sub => sub.type === 'static') &&
+    groupMatrix.axisScaleX.type === 'keyframed' &&
+    groupMatrix.axisScaleY.type === 'keyframed' &&
+    haveMatchingKeyframeSchedules([groupMatrix.axisScaleX.keyframes, groupMatrix.axisScaleY.keyframes])
+  ) {
+    const sxKfs = groupMatrix.axisScaleX.keyframes;
+    const syKfs = groupMatrix.axisScaleY.keyframes;
+    const baseContours = rawSubpaths.flatMap(sub => (sub.type === 'static' ? sub.value : []));
+
+    return {
+      position,
+      customPaths: {
+        type: 'keyframed',
+        keyframes: sxKfs.map((xKf, idx) => {
+          const yKf = syKfs[idx];
+          const matStart: IRAffineTransform = [xKf.value, 0, 0, yKf.value, 0, 0];
+          const hasEnd = xKf.endValue != null || yKf.endValue != null;
+          const nextX = sxKfs[idx + 1]?.value ?? xKf.value;
+          const nextY = syKfs[idx + 1]?.value ?? yKf.value;
+          const matEnd: IRAffineTransform = [xKf.endValue ?? nextX, 0, 0, yKf.endValue ?? nextY, 0, 0];
+
+          return {
+            frame: xKf.frame,
+            value: baseContours.map(p => applyAffineToBezierPath(matStart, p, false)),
+            ...(hasEnd && xKf.hold !== true && {
+              endValue: baseContours.map(p => applyAffineToBezierPath(matEnd, p, false)),
+            }),
+            ...(xKf.hold === true && { hold: true }),
+            ...(xKf.inTangent != null && { inTangent: xKf.inTangent }),
+            ...(xKf.outTangent != null && { outTangent: xKf.outTangent }),
+          };
+        }),
+      },
+    };
+  }
+
+  return { position, customPaths: sampleCompoundCustomPathsWithMatrix(rawSubpaths, groupMatrix) };
+}
+
+function sampleCompoundCustomPathsWithMatrix(
+  rawSubpaths: readonly IRAnimatedProperty<IRBezierPath[]>[],
+  groupMatrix: GroupTransformMatrix,
+): IRAnimatedProperty<IRBezierPath[]> {
+  const allProps = [...collectMatrixAnimatedProperties(groupMatrix), ...rawSubpaths];
+  const sortedFrames = collectSortedKeyframeFrames(allProps);
+
+  return sampleAdaptiveBezierPathTimeline({
+    sortedFrames,
+    isHoldOnSpan: (t0, t1) => allProps.every(p => isPropertyHoldOnSubInterval(p, t0, t1)),
+    evalOnSpan: (t0, t1, tau) => {
+      const mat = evaluateGroupMatrixOnSubInterval(groupMatrix, t0, t1, tau);
+
+      return rawSubpaths.flatMap(sub =>
+        sampleIRPropertyOnSubInterval(
+          sub,
+          [],
+          t0,
+          t1,
+          tau,
+          interpolateCompoundPaths,
+          cloneCompoundPaths,
+        ).map(path => applyAffineToBezierPath(mat, path, false)),
+      );
+    },
+    evalRightAtFrame: frame => {
+      const mat = evaluateGroupMatrixAtFrame(groupMatrix, frame);
+
+      return rawSubpaths.flatMap(sub =>
+        sampleIRPropertyAtFrame(
+          sub,
+          [],
+          frame,
+          interpolateCompoundPaths,
+          cloneCompoundPaths,
+        ).map(path => applyAffineToBezierPath(mat, path, false)),
+      );
+    },
+  });
+}
+
+function mergeCompoundCustomPaths(
   subpaths: readonly IRAnimatedProperty<IRBezierPath[]>[],
 ): IRAnimatedProperty<IRBezierPath[]> {
   if (subpaths.length === 1) {
@@ -1392,51 +1165,27 @@ export function mergeCompoundCustomPaths(
     };
   }
 
-  const animatedIndices: number[] = [];
+  const animatedKeyframes = subpaths
+    .filter((sub): sub is Extract<IRAnimatedProperty<IRBezierPath[]>, { type: 'keyframed' }> => sub.type === 'keyframed')
+    .map(sub => sub.keyframes);
 
-  for (let idx = 0; idx < subpaths.length; idx++) {
-    if (subpaths[idx].type === 'keyframed') {
-      animatedIndices.push(idx);
-    }
-  }
-
-  const firstAnim = subpaths[animatedIndices[0]] as Extract<IRAnimatedProperty<IRBezierPath[]>, { type: 'keyframed' }>;
-  const canZipDirectly = animatedIndices.every(idx => {
-    const candidate = subpaths[idx] as Extract<IRAnimatedProperty<IRBezierPath[]>, { type: 'keyframed' }>;
-
-    return (
-      candidate.keyframes.length === firstAnim.keyframes.length &&
-      candidate.keyframes.every((kf, kIdx) => {
-        const ref = firstAnim.keyframes[kIdx];
-
-        return (
-          Math.abs(kf.frame - ref.frame) <= 1e-6 &&
-          Boolean(kf.hold) === Boolean(ref.hold) &&
-          areHandlesMatching(kf.inTangent, ref.inTangent, 1) &&
-          areHandlesMatching(kf.outTangent, ref.outTangent, 0)
-        );
-      })
-    );
-  });
-
-  if (canZipDirectly) {
-    const keyframes: IRKeyframe<IRBezierPath[]>[] = firstAnim.keyframes.map((refKf, kIdx) => {
-      const startContours = subpaths.map(sub =>
-        (sub.type === 'static' ? cloneBezierPath(sub.value[0]) : cloneBezierPath(sub.keyframes[kIdx].value[0])),
+  if (haveMatchingKeyframeSchedules(animatedKeyframes)) {
+    const firstAnim = animatedKeyframes[0];
+    const keyframes: IRKeyframe<IRBezierPath[]>[] = firstAnim.map((refKf, kIdx) => {
+      const startContours = subpaths.flatMap(sub =>
+        (sub.type === 'static' ? sub.value.map(cloneBezierPath) : sub.keyframes[kIdx].value.map(cloneBezierPath)),
       );
-      const hasAnyEnd = animatedIndices.some(idx =>
-        (subpaths[idx] as Extract<IRAnimatedProperty<IRBezierPath[]>, { type: 'keyframed' }>).keyframes[kIdx].endValue != null,
-      );
-      const hasNext = kIdx + 1 < firstAnim.keyframes.length;
+      const hasAnyEnd = animatedKeyframes.some(kfs => kfs[kIdx].endValue != null);
+      const hasNext = kIdx + 1 < firstAnim.length;
       const endContours = hasNext || hasAnyEnd
-        ? subpaths.map(sub => {
+        ? subpaths.flatMap(sub => {
             if (sub.type === 'static') {
-              return cloneBezierPath(sub.value[0]);
+              return sub.value.map(cloneBezierPath);
             }
             const curKf = sub.keyframes[kIdx];
             const nextKf = sub.keyframes[kIdx + 1];
 
-            return cloneBezierPath(curKf.endValue?.[0] ?? nextKf?.value[0] ?? curKf.value[0]);
+            return (curKf.endValue ?? nextKf?.value ?? curKf.value).map(cloneBezierPath);
           })
         : undefined;
       const forceHold =
@@ -1456,5 +1205,73 @@ export function mergeCompoundCustomPaths(
     return { type: 'keyframed', keyframes };
   }
 
-  return buildCompoundCustomPathsWithMatrix(subpaths, IDENTITY_GROUP_MATRIX).customPaths;
+  return sampleCompoundCustomPathsWithMatrix(subpaths, IDENTITY_GROUP_MATRIX);
+}
+
+function transformSingleSubpathByFullGroupMatrix(
+  rawSubpath: IRAnimatedProperty<IRBezierPath[]>,
+  groupMatrix: GroupTransformMatrix,
+): IRAnimatedProperty<IRBezierPath[]> {
+  if (groupMatrix.isIdentity) {
+    return rawSubpath;
+  }
+  if (groupMatrix.isStatic) {
+    const mat = groupMatrix.staticMatrix;
+
+    if (rawSubpath.type === 'static') {
+      return { type: 'static', value: rawSubpath.value.map(p => applyFullAffineToBezierPath(mat, p)) };
+    }
+
+    return {
+      type: 'keyframed',
+      keyframes: rawSubpath.keyframes.map(kf => ({
+        ...kf,
+        value: kf.value.map(p => applyFullAffineToBezierPath(mat, p)),
+        ...(kf.endValue != null && { endValue: kf.endValue.map(p => applyFullAffineToBezierPath(mat, p)) }),
+      })),
+    };
+  }
+
+  const allProps = [...collectMatrixAnimatedProperties(groupMatrix), rawSubpath];
+  const sortedFrames = collectSortedKeyframeFrames(allProps);
+
+  return sampleAdaptiveBezierPathTimeline({
+    sortedFrames,
+    isHoldOnSpan: (t0, t1) => allProps.every(p => isPropertyHoldOnSubInterval(p, t0, t1)),
+    evalOnSpan: (t0, t1, tau) => {
+      const mat = evaluateGroupMatrixOnSubInterval(groupMatrix, t0, t1, tau);
+
+      return [applyFullAffineToBezierPath(mat, sampleSingleSubpathOnSubInterval(rawSubpath, t0, t1, tau))];
+    },
+    evalRightAtFrame: frame => {
+      const mat = evaluateGroupMatrixAtFrame(groupMatrix, frame);
+
+      return [applyFullAffineToBezierPath(mat, sampleSingleSubpathAtFrame(rawSubpath, frame))];
+    },
+  });
+}
+
+/**
+ * Merges multiple subpaths that share one style/trim scope into a single compound `customPaths` property,
+ * preserving shared group `position` when all subpaths share the same `GroupTransformMatrix` and baking
+ * full sub-group affine transforms into vertices when subpaths come from distinct child groups.
+ */
+export function buildCompoundCustomPathsFromSubpaths(
+  entries: readonly { rawPath: IRAnimatedProperty<IRBezierPath[]>; matrix: GroupTransformMatrix }[],
+): { customPaths: IRAnimatedProperty<IRBezierPath[]>; position: IRAnimatedProperty<IRVec2> } {
+  const sharedMatrix = entries[0].matrix;
+
+  if (entries.every(entry => entry.matrix === sharedMatrix)) {
+    return buildCompoundCustomPathsWithMatrix(
+      entries.map(entry => entry.rawPath),
+      sharedMatrix,
+    );
+  }
+
+  const transformed = entries.map(entry => transformSingleSubpathByFullGroupMatrix(entry.rawPath, entry.matrix));
+
+  return {
+    customPaths: mergeCompoundCustomPaths(transformed),
+    position: { type: 'static', value: [0, 0] },
+  };
 }

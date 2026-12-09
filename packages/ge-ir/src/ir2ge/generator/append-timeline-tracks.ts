@@ -180,52 +180,90 @@ export function restoreComponentTimelines(
 
   for (const layer of ir.layers) {
     const timeline = layerDataById[layer.id]?.componentTimeline;
-    const binding = itemBindings.find(candidate => candidate.layerId === layer.id &&
-      collector.components.some(component => component.item.id === candidate.itemId));
-    const component = binding == null ? undefined : collector.components.find(value => value.item.id === binding.itemId);
-    const itemTrack = collector.miscs.find(value => value.id === binding?.objectBindingTrackId);
 
-    if (timeline == null || component == null || itemTrack == null || !Array.isArray(itemTrack['children'])) {
+    if (timeline == null) {
       continue;
     }
-    const ids = new Map<string, string>();
+    const matchingBindings = itemBindings.filter(candidate => candidate.layerId === layer.id &&
+      collector.components.some(component => component.item.id === candidate.itemId));
+    // GE PropertyTrack clip `start` is in composition time, so cloning preserved component timelines
+    // across split topology epochs lets each epoch evaluate its own time slice continuously.
+    const epochBindings = matchingBindings.filter(candidate => candidate.isTopologyEpoch === true);
+    const targetBindings = epochBindings.length > 0 ? epochBindings : matchingBindings.slice(0, 1);
 
-    for (const object of timeline.objects) {
-      const id = object['id'];
+    for (const binding of targetBindings) {
+      const component = collector.components.find(value => value.item.id === binding.itemId);
+      const itemTrack = collector.miscs.find(value => value.id === binding.objectBindingTrackId);
 
-      if (typeof id === 'string') {
-        ids.set(id, collector.miscs.some(misc => misc.id === id) ? createId() : id);
-      }
-    }
-    const remap = (value: unknown): unknown => {
-      if (Array.isArray(value)) {
-        return value.map(remap);
-      }
-      if (!isRecord(value)) {
-        return value;
-      }
-
-      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
-        key === 'id' && typeof entry === 'string' ? ids.get(entry) ?? entry : remap(entry),
-      ]));
-    };
-
-    for (const object of timeline.objects) {
-      const copy = remap(object);
-
-      if (!isRecord(copy)) {
+      if (component == null || itemTrack == null || !Array.isArray(itemTrack['children'])) {
         continue;
       }
-      const dataType = Object.values(DataType).find(type => type === copy['dataType']);
+      const ids = new Map<string, string>();
 
-      if (typeof copy['id'] === 'string' && dataType != null) {
-        collector.miscs.push({ ...copy, id: copy['id'], dataType });
+      for (const object of timeline.objects) {
+        const id = object['id'];
+
+        if (typeof id === 'string') {
+          ids.set(id, collector.miscs.some(misc => misc.id === id) ? createId() : id);
+        }
       }
-    }
-    const root = toDataPath(ids.get(timeline.root.id) ?? timeline.root.id);
+      const remap = (value: unknown): unknown => {
+        if (Array.isArray(value)) {
+          return value.map(remap);
+        }
+        if (!isRecord(value)) {
+          return value;
+        }
 
-    itemTrack['children'].push(root);
-    bindings.push({ key: root, value: toDataPath(component.id) });
+        return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
+          key === 'id' && typeof entry === 'string' ? ids.get(entry) ?? entry : remap(entry),
+        ]));
+      };
+
+      for (const object of timeline.objects) {
+        const copy = remap(object);
+
+        if (!isRecord(copy)) {
+          continue;
+        }
+        const dataType = Object.values(DataType).find(type => type === copy['dataType']);
+
+        if (typeof copy['id'] === 'string' && dataType != null) {
+          collector.miscs.push({ ...copy, id: copy['id'], dataType });
+        }
+      }
+      const rootId = ids.get(timeline.root.id) ?? timeline.root.id;
+      const existingCompTrackId = binding.componentBindings?.find(
+        candidate => candidate.componentId === component.id,
+      )?.objectBindingTrackId;
+      const existingCompTrack = existingCompTrackId == null
+        ? undefined
+        : collector.miscs.find(value => value.id === existingCompTrackId);
+
+      if (existingCompTrack != null && Array.isArray(existingCompTrack['children'])) {
+        const restoredRootIndex = collector.miscs.findIndex(value => value.id === rootId);
+        const restoredRoot = restoredRootIndex >= 0 ? collector.miscs[restoredRootIndex] : undefined;
+
+        if (restoredRoot != null) {
+          if (Array.isArray(restoredRoot['children'])) {
+            existingCompTrack['children'].push(...(restoredRoot['children'] as DataPath[]));
+          }
+          if (Array.isArray(restoredRoot['clips']) && restoredRoot['clips'].length > 0) {
+            if (!Array.isArray(existingCompTrack['clips'])) {
+              existingCompTrack['clips'] = [];
+            }
+            (existingCompTrack['clips'] as DataPath[]).push(...(restoredRoot['clips'] as DataPath[]));
+          }
+          collector.miscs.splice(restoredRootIndex, 1);
+        }
+        continue;
+      }
+
+      const root = toDataPath(rootId);
+
+      itemTrack['children'].push(root);
+      bindings.push({ key: root, value: toDataPath(component.id) });
+    }
   }
 
   return bindings;

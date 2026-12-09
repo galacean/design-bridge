@@ -808,4 +808,90 @@ describe('GE -> IR -> Lottie integration', () => {
     expect(targetLayer['tt']).toBe(2);
     expect(targetLayer['tp']).toBe(sourceLayer['ind']);
   });
+
+  it('keeps staggered GE EndBehavior.freeze trimmed strokes visible until composition outPoint in Lottie', () => {
+    const geScene = {
+      version: '3.8',
+      type: 'ge',
+      compositionId: 'comp-write-freeze',
+      compositions: [{
+        id: 'comp-write-freeze', name: 'WriteFreeze', duration: 3, startTime: 0, endBehavior: EndBehavior.freeze,
+        previewSize: [500, 500], components: [{ id: 'comp-runtime' }],
+        children: [{ id: 'stroke-1' }, { id: 'stroke-2' }],
+      }],
+      items: [
+        {
+          id: 'stroke-1', name: 'stroke-1', type: ItemType.shape, delay: 0.2, duration: 0.6,
+          endBehavior: EndBehavior.freeze, components: [{ id: 'shape-1' }], children: [],
+          transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+        {
+          id: 'stroke-2', name: 'stroke-2', type: ItemType.shape, delay: 0.8, duration: 0.6,
+          endBehavior: EndBehavior.freeze, components: [{ id: 'shape-2' }], children: [],
+          transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+        },
+      ],
+      components: [
+        {
+          id: 'comp-runtime', dataType: DataType.CompositionComponent, item: { id: 'comp-write-freeze' },
+          sceneBindings: [
+            { key: { id: 'bind-1' }, value: { id: 'shape-1' } },
+            { key: { id: 'bind-2' }, value: { id: 'shape-2' } },
+          ],
+        },
+        {
+          id: 'shape-1', dataType: DataType.ShapeComponent, item: { id: 'stroke-1' },
+          type: ShapePrimitiveType.Custom,
+          points: [{ x: -1, y: 0 }, { x: 0, y: 0 }],
+          easingIns: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          easingOuts: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          shapes: [{ close: false, indexes: [{ point: 0, easingIn: 0, easingOut: 0 }, { point: 1, easingIn: 1, easingOut: 1 }] }],
+          fills: [],
+          strokes: [{ type: FillType.Solid, color: { r: 0.2, g: 0.3, b: 0.8, a: 1 } }],
+          strokeWidth: 0.1,
+          strokeCap: LineCap.Round,
+          strokeJoin: LineJoin.Round,
+          strokeTrimPath: { start: 0, end: 0, offset: 0, mode: 1 },
+          renderer: { renderMode: RenderMode.MESH },
+        },
+        {
+          id: 'shape-2', dataType: DataType.ShapeComponent, item: { id: 'stroke-2' },
+          type: ShapePrimitiveType.Custom,
+          points: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+          easingIns: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          easingOuts: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          shapes: [{ close: false, indexes: [{ point: 0, easingIn: 0, easingOut: 0 }, { point: 1, easingIn: 1, easingOut: 1 }] }],
+          fills: [],
+          strokes: [{ type: FillType.Solid, color: { r: 0.2, g: 0.3, b: 0.8, a: 1 } }],
+          strokeWidth: 0.1,
+          strokeCap: LineCap.Round,
+          strokeJoin: LineJoin.Round,
+          strokeTrimPath: { start: 0, end: 0, offset: 0, mode: 1 },
+          renderer: { renderMode: RenderMode.MESH },
+        },
+      ],
+      images: [], textures: [], fonts: [], plugins: [], geometries: [], materials: [], shaders: [], animations: [],
+      miscs: [
+        { id: 'bind-1', dataType: DataType.ObjectBindingTrack, children: [{ id: 'trim-track-1' }], clips: [] },
+        { id: 'trim-track-1', dataType: DataType.FloatPropertyTrack, path: 'strokeTrimPath.end', children: [], clips: [{ id: 'trim-clip-1' }] },
+        { id: 'trim-clip-1', dataType: DataType.FloatPropertyPlayableAsset, start: 0.2, duration: 0.6, endBehavior: EndBehavior.freeze, curveData: geBezierCurve(0, 1) },
+        { id: 'bind-2', dataType: DataType.ObjectBindingTrack, children: [{ id: 'trim-track-2' }], clips: [] },
+        { id: 'trim-track-2', dataType: DataType.FloatPropertyTrack, path: 'strokeTrimPath.end', children: [], clips: [{ id: 'trim-clip-2' }] },
+        { id: 'trim-clip-2', dataType: DataType.FloatPropertyPlayableAsset, start: 0.8, duration: 0.6, endBehavior: EndBehavior.freeze, curveData: geBezierCurve(0, 1) },
+      ],
+    };
+
+    const irResult = convertGEToIR(geScene, { frameRate: 30 });
+    const lottieResult = convertIRToLottie(irResult.scene);
+    const schemaReport = validateLottieSchema(lottieResult.animation);
+    const layer1 = lottieResult.animation.layers.find(layer => layer.nm === 'stroke-1')!;
+    const layer2 = lottieResult.animation.layers.find(layer => layer.nm === 'stroke-2')!;
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(lottieResult.diagnostics).toEqual([]);
+    expect(layer1.ip).toBe(6);
+    expect(layer1.op).toBe(90);
+    expect(layer2.ip).toBe(24);
+    expect(layer2.op).toBe(90);
+  });
 });

@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BezierCurve } from '@galacean/effects';
 import {
   IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode, IRShapePrimitiveType, IRTextureScaleMode,
   type IRComposition, type IRLayer, type IRMask, type IRShape, type IRTransform,
 } from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import {
-  DataType, ItemType, LineCap, LineJoin, TextSizeMode, TexturePaintScaleMode, ValueType,
+  type BezierKeyframeValue, DataType, EndBehavior, ItemType, LineCap,
+  LineJoin, TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
   convertIRToGE as convertIRSceneToGE, type GEToIRPreservedData,
@@ -1893,23 +1895,1188 @@ describe('convertIRToGE', () => {
     expect(ir).toEqual(before);
   });
 
-  it.each(['geometry', 'paint'] as const)('rejects unsupported shape %s animation explicitly', channel => {
+  it('generates ShapeComponent property tracks for multi-subpath morphing, synchronous trimPath, and paints', () => {
     const shape: IRShape = {
-      primitiveType: 'rectangle', width: { type: 'static', value: 100 }, height: { type: 'static', value: 60 },
-      position: { type: 'static', value: [0, 0] }, strokes: [],
-      fills: [{ type: 'solid', color: { type: 'static', value: [1, 0, 0, 1] } }],
+      primitiveType: 'custom',
+      position: {
+        type: 'keyframed',
+        keyframes: [{ frame: 0, value: [0, 0] }, { frame: 30, value: [20, -10] }],
+      },
+      customPaths: {
+        type: 'keyframed',
+        keyframes: [
+          {
+            frame: 0,
+            value: [
+              {
+                points: [{ x: 0, y: 0 }, { x: 40, y: 0 }],
+                inTangents: [{ x: 0, y: 0 }, { x: -5, y: 0 }],
+                outTangents: [{ x: 5, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              },
+              {
+                points: [{ x: 60, y: 0 }, { x: 100, y: 0 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              },
+            ],
+          },
+          {
+            frame: 30,
+            value: [
+              {
+                points: [{ x: 0, y: 0 }, { x: 40, y: 30 }],
+                inTangents: [{ x: 0, y: 0 }, { x: -10, y: -5 }],
+                outTangents: [{ x: 5, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              },
+              {
+                points: [{ x: 60, y: 0 }, { x: 120, y: 0 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              },
+            ],
+          },
+        ],
+      },
+      trimPath: {
+        start: { type: 'static', value: 0.1 },
+        end: { type: 'keyframed', keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 1 }] },
+        offset: { type: 'keyframed', keyframes: [{ frame: 0, value: 0 }, { frame: 30, value: 2 }] },
+        mode: 'sequential',
+      },
+      fills: [
+        {
+          type: 'solid',
+          color: { type: 'static', value: [1, 0, 0, 1] },
+          opacity: { type: 'keyframed', keyframes: [{ frame: 0, value: 1 }, { frame: 30, value: 0.4 }] },
+        },
+      ],
+      strokes: [
+        {
+          paint: {
+            type: 'solid',
+            color: {
+              type: 'keyframed',
+              keyframes: [{ frame: 0, value: [0, 1, 0, 1] }, { frame: 30, value: [0, 0, 1, 1] }],
+            },
+          },
+          width: { type: 'keyframed', keyframes: [{ frame: 0, value: 2 }, { frame: 30, value: 6 }] },
+          cap: 'round',
+          join: 'round',
+        },
+      ],
     };
-
-    if (channel === 'geometry') {
-      shape.width = { type: 'keyframed', keyframes: [{ frame: 0, value: 100 }, { frame: 30, value: 200 }] };
-    } else {
-      shape.fills[0].opacity = { type: 'keyframed', keyframes: [{ frame: 0, value: 1 }, { frame: 30, value: 0.5 }] };
-    }
     const ir = createMinimalIR([createMinimalLayer({
       orderIndex: 0, name: 'animated-shape', type: 'shape', content: { shapes: [shape] },
     })]);
+    const scene = convertIRToGE(ir);
+    const components = scene.components as unknown as Array<Record<string, unknown>>;
+    const shapeComp = components.find(item => item['dataType'] === DataType.ShapeComponent);
+    const compComp = components.find(item => item['dataType'] === DataType.CompositionComponent);
 
-    expect(() => convertIRToGE(ir)).toThrow('Animated shape geometry and paints are not supported yet');
+    expect(shapeComp).toBeDefined();
+    expect((shapeComp?.['shapes'] as unknown[]).length).toBe(2);
+    expect(shapeComp?.['strokeTrimPath']).toEqual({ start: 0.1, end: 0.2, offset: 0, mode: 1 });
+    expect(shapeComp?.['fillTrimPath']).toEqual({ start: 0.1, end: 0.2, offset: 0, mode: 1 });
+
+    const sceneBindings = compComp?.['sceneBindings'] as Array<{ key: { id: string }; value: { id: string } }>;
+    const shapeBinding = sceneBindings.find(entry => entry.value.id === shapeComp?.['id']);
+
+    expect(shapeBinding).toBeDefined();
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const componentTrack = miscById.get(shapeBinding!.key.id);
+    const trackPaths = ((componentTrack?.['children'] as Array<{ id: string }>) ?? [])
+      .map(ref => miscById.get(ref.id)?.['path']);
+
+    expect(trackPaths).toEqual([
+      // Stationary point 0 & 2 and stationary tangents are omitted; only varying indices emit tracks!
+      'shape.points.1',
+      'shape.easingIns.1',
+      'shape.points.3',
+      'shape.transform.position',
+      'strokeTrimPath.end',
+      'fillTrimPath.end',
+      'strokeTrimPath.offset',
+      'fillTrimPath.offset',
+      'strokeWidth',
+      'fills.0.color',
+      'strokes.0.color',
+    ]);
+  });
+
+  it('preserves pre-switch endValue morphing and easing when splitting topology epochs', () => {
+    const triSmall = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const triLarge = {
+      points: [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 40, y: 60 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 80 }, { x: 0, y: 80 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'epoch-morph',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  {
+                    frame: 0,
+                    value: [triSmall],
+                    endValue: [triLarge],
+                    outTangent: { x: 0.25, y: 0.75 },
+                  },
+                  {
+                    frame: 30,
+                    value: [quad],
+                    inTangent: { x: 0.75, y: 0.9 },
+                  },
+                ],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0.5, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const scene = convertIRToGE(ir);
+    const shapeItems = (scene.items as unknown as Array<Record<string, unknown>>).filter(
+      item => item['type'] === ItemType.shape,
+    );
+
+    expect(shapeItems).toHaveLength(2);
+    expect(shapeItems[0]).toMatchObject({ delay: 0, duration: 1 });
+    expect(shapeItems[1]).toMatchObject({ delay: 1, duration: 1 });
+
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const point1Track = Array.from(miscById.values()).find(misc => misc['path'] === 'shape.points.1');
+
+    expect(point1Track).toBeDefined();
+    const point1ClipRef = (point1Track!['clips'] as Array<{ id: string }>)[0];
+    const point1Clip = miscById.get(point1ClipRef.id)!;
+    const [xBezier] = (point1Clip['curveData'] as [number, [[number, BezierKeyframeValue[]], unknown]])[1];
+    const xCurve = new BezierCurve(xBezier[1]);
+    const ratio = get2dTo3dRatio(ir.width, ir.height);
+
+    expect(xCurve.getValue(0)).toBeCloseTo(40 * ratio, 4);
+    expect(xCurve.getValue(1)).toBeCloseTo(80 * ratio, 4);
+    // Fast ease-out (outTangent 0.25, 0.75) means midpoint t=0.5 has progressed well past linear 60 * ratio!
+    expect(xCurve.getValue(0.5)).toBeGreaterThan(68 * ratio);
+  });
+
+  it('preserves RGB hold and jump semantics when solid paint color and opacity animate simultaneously', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'hold-color-fade-opacity',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              position: { type: 'static', value: [0, 0] },
+              fills: [
+                {
+                  type: IRPaintType.Solid,
+                  color: {
+                    type: 'keyframed',
+                    keyframes: [
+                      { frame: 0, value: [1, 0, 0, 1], hold: true },
+                      { frame: 30, value: [0, 0, 1, 1] },
+                    ],
+                  },
+                  opacity: {
+                    type: 'keyframed',
+                    keyframes: [
+                      { frame: 0, value: 1 },
+                      { frame: 30, value: 0.5 },
+                    ],
+                  },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const scene = convertIRToGE(ir);
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const colorTrack = Array.from(miscById.values()).find(misc => misc['path'] === 'fills.0.color')!;
+    const colorClip = miscById.get((colorTrack['clips'] as Array<{ id: string }>)[0].id)!;
+    const [rRaw, gRaw, bRaw, aRaw] = (
+      colorClip['curveData'] as [number, Array<[number, BezierKeyframeValue[]]>]
+    )[1];
+    const rCurve = new BezierCurve(rRaw[1]);
+    const gCurve = new BezierCurve(gRaw[1]);
+    const bCurve = new BezierCurve(bRaw[1]);
+    const aCurve = new BezierCurve(aRaw[1]);
+
+    // At midpoint t=0.5: color MUST hold pure red [1, 0, 0] (not [0.5, 0, 0.5] purple), while alpha is 0.75!
+    expect(rCurve.getValue(0.5)).toBeCloseTo(1, 5);
+    expect(gCurve.getValue(0.5)).toBeCloseTo(0, 5);
+    expect(bCurve.getValue(0.5)).toBeCloseTo(0, 5);
+    expect(aCurve.getValue(0.5)).toBeCloseTo(0.75, 4);
+
+    // At end t=1: jumps to pure blue [0, 0, 1] with alpha 0.5!
+    expect(rCurve.getValue(1)).toBeCloseTo(0, 5);
+    expect(bCurve.getValue(1)).toBeCloseTo(1, 5);
+    expect(aCurve.getValue(1)).toBeCloseTo(0.5, 4);
+  });
+
+  it('keeps absolute pixel cornerRadius constant across intermediate frames when rectangle dimensions animate', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'animated-size-fixed-corner',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: 100 },
+                  { frame: 30, value: 200 },
+                ],
+              },
+              height: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: 100 },
+                  { frame: 30, value: 200 },
+                ],
+              },
+              cornerRadius: { type: 'static', value: 10 },
+              position: { type: 'static', value: [0, 0] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const scene = convertIRToGE(ir);
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const readFloatCurve = (path: string): BezierCurve => {
+      const track = Array.from(miscById.values()).find(misc => misc['path'] === path);
+
+      expect(track).toBeDefined();
+      const clip = miscById.get((track!['clips'] as Array<{ id: string }>)[0].id)!;
+      const curveData = clip['curveData'] as [number, BezierKeyframeValue[]];
+
+      return new BezierCurve(curveData[1]);
+    };
+
+    const ratio = get2dTo3dRatio(ir.width, ir.height);
+    const widthCurve = readFloatCurve('shape.width');
+    const heightCurve = readFloatCurve('shape.height');
+    const roundnessCurve = readFloatCurve('shape.roundness');
+
+    for (const t of [0, 0.15, 0.25, 0.5, 0.75, 0.85, 1]) {
+      const wPx = widthCurve.getValue(t) / ratio;
+      const hPx = heightCurve.getValue(t) / ratio;
+      const maxRadiusPx = 0.5 * Math.min(wPx, hPx);
+      const actualCornerPx = (roundnessCurve.getValue(t) / 100) * maxRadiusPx;
+
+      expect(actualCornerPx).toBeCloseTo(10, 1);
+      expect(Math.abs(actualCornerPx - 10)).toBeLessThanOrEqual(0.02);
+    }
+  });
+
+  it('emits trimPath and its property tracks only for paints actually present on the shape', () => {
+    const trimPath = {
+      start: { type: 'static' as const, value: 0 },
+      end: {
+        type: 'keyframed' as const,
+        keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 1 }],
+      },
+      offset: { type: 'static' as const, value: 0 },
+      mode: 'simultaneous' as const,
+    };
+    const strokeOnlyScene = convertIRToGE(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'stroke-only-trim',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              position: { type: 'static', value: [0, 0] },
+              trimPath,
+              fills: [],
+              strokes: [
+                {
+                  paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } },
+                  width: { type: 'static', value: 4 },
+                  cap: 'round',
+                  join: 'round',
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ]));
+    const strokeComp = (strokeOnlyScene.components as unknown as Array<Record<string, unknown>>).find(
+      c => c['dataType'] === DataType.ShapeComponent,
+    );
+    const strokeTrackPaths = (strokeOnlyScene.miscs as unknown as Array<Record<string, unknown>>)
+      .map(m => m['path'])
+      .filter((p): p is string => typeof p === 'string');
+
+    expect(strokeComp?.['strokeTrimPath']).toEqual({ start: 0, end: 0.2, offset: 0, mode: 0 });
+    expect(strokeComp?.['fillTrimPath']).toBeUndefined();
+    expect(strokeTrackPaths).toContain('strokeTrimPath.end');
+    expect(strokeTrackPaths).not.toContain('fillTrimPath.end');
+
+    const fillOnlyScene = convertIRToGE(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'fill-only-trim',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              position: { type: 'static', value: [0, 0] },
+              trimPath,
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]));
+    const fillComp = (fillOnlyScene.components as unknown as Array<Record<string, unknown>>).find(
+      c => c['dataType'] === DataType.ShapeComponent,
+    );
+    const fillTrackPaths = (fillOnlyScene.miscs as unknown as Array<Record<string, unknown>>)
+      .map(m => m['path'])
+      .filter((p): p is string => typeof p === 'string');
+
+    expect(fillComp?.['fillTrimPath']).toEqual({ start: 0, end: 0.2, offset: 0, mode: 0 });
+    expect(fillComp?.['strokeTrimPath']).toBeUndefined();
+    expect(fillTrackPaths).toContain('fillTrimPath.end');
+    expect(fillTrackPaths).not.toContain('strokeTrimPath.end');
+  });
+
+  it('splits topology-switching parent shape layers into epoch child items and respects per-epoch timing', () => {
+    const triangle = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'parent-shape',
+        orderIndex: 0,
+        name: 'parent-shape',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [triangle], hold: true },
+                  { frame: 30, value: [quad] },
+                ],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+      createMinimalLayer({
+        id: 'child-solid',
+        orderIndex: 1,
+        name: 'child-solid',
+        type: 'solid',
+        parentId: 'parent-shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: { color: [0, 1, 0, 1] },
+        localBounds: { x: 0, y: 0, width: 40, height: 40 },
+      }),
+    ]);
+
+    const scene = convertIRWithPreservedData(ir, {
+      'parent-shape': { itemTiming: { delay: 0, duration: 2 } },
+    }).scene;
+    const items = scene.items as unknown as Array<Record<string, unknown>>;
+    const nullParent = items.find(item => item['type'] === ItemType.null && item['name'] === 'parent-shape');
+    const childSolid = items.find(item => item['name'] === 'child-solid');
+    const shapeEpochItems = items.filter(item => item['type'] === ItemType.shape);
+    const componentById = new Map(
+      (scene.components as unknown as Array<Record<string, unknown>>).map(c => [String(c['id']), c]),
+    );
+
+    expect(nullParent).toBeDefined();
+    expect(childSolid?.['parentId']).toBe(nullParent?.['id']);
+    expect(shapeEpochItems).toHaveLength(2);
+    expect(shapeEpochItems[0]).toMatchObject({ parentId: nullParent?.['id'], delay: 0, duration: 1 });
+    expect(shapeEpochItems[1]).toMatchObject({ parentId: nullParent?.['id'], delay: 1, duration: 1 });
+    const epoch0CompId = (shapeEpochItems[0]['components'] as Array<{ id: string }>)[0].id;
+    const epoch1CompId = (shapeEpochItems[1]['components'] as Array<{ id: string }>)[0].id;
+
+    expect((componentById.get(epoch0CompId)?.['points'] as unknown[]).length).toBe(3);
+    expect((componentById.get(epoch1CompId)?.['points'] as unknown[]).length).toBe(4);
+  });
+
+  it('fits steep color alpha * opacity accurately and keeps near-singular curves bounded with an approximation diagnostic', () => {
+    const buildSteepAlphaResult = (tangentX: number) =>
+      convertIRSceneToGE(createTestIRScene(createMinimalIR([
+        createMinimalLayer({
+          orderIndex: 0,
+          name: 'steep-alpha-opacity',
+          type: 'shape',
+          time: { inFrame: 0, outFrame: 30 },
+          content: {
+            shapes: [
+              {
+                primitiveType: IRShapePrimitiveType.Rectangle,
+                width: { type: 'static', value: 100 },
+                height: { type: 'static', value: 100 },
+                position: { type: 'static', value: [0, 0] },
+                fills: [
+                  {
+                    type: IRPaintType.Solid,
+                    color: {
+                      type: 'keyframed',
+                      keyframes: [
+                        { frame: 0, value: [1, 0, 0, 1], outTangent: { x: tangentX, y: 1 } },
+                        { frame: 30, value: [1, 0, 0, 0], inTangent: { x: tangentX, y: 1 } },
+                      ],
+                    },
+                    opacity: {
+                      type: 'keyframed',
+                      keyframes: [{ frame: 0, value: 1 }, { frame: 30, value: 0.5 }],
+                    },
+                  },
+                ],
+                strokes: [],
+              },
+            ],
+          },
+        }),
+      ])));
+    const extractAlphaCurve = (scene: ReturnType<typeof convertIRSceneToGE>['scene']): BezierCurve => {
+      const miscById = new Map(
+        (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+      );
+      const track = Array.from(miscById.values()).find(misc => misc['path'] === 'fills.0.color')!;
+      const clip = miscById.get((track['clips'] as Array<{ id: string }>)[0].id)!;
+      const [, , , aRaw] = (clip['curveData'] as [number, Array<[number, BezierKeyframeValue[]]>])[1];
+
+      return new BezierCurve(aRaw[1]);
+    };
+
+    // Case A: steep ease-out (0.01, 1, 0.01, 1) * linear opacity -> exact ~0.4607 at t = 1/60s, no approximation warning.
+    const steepResult = buildSteepAlphaResult(0.01);
+    const steepAlphaCurve = extractAlphaCurve(steepResult.scene);
+
+    expect(steepAlphaCurve.getValue(1 / 60)).toBeCloseTo(0.4607, 3);
+    expect(steepResult.diagnostics.filter(d => d.code === 'GE_SHAPE_TRACK_APPROXIMATED')).toHaveLength(0);
+
+    // Case B: near-singular ease-out (0.0001, 1, 0.0001, 1) hits wire-time / depth limit ->
+    // stays strictly within [0, 1] (never negative overshoot) and emits GE_SHAPE_TRACK_APPROXIMATED.
+    const singularResult = buildSteepAlphaResult(0.0001);
+    const singularAlphaCurve = extractAlphaCurve(singularResult.scene);
+    const sampleTimes = [
+      0, 0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.002, 0.005, 0.01, 1 / 60, 0.05, 0.25, 0.5, 0.75, 1,
+    ];
+
+    for (const t of sampleTimes) {
+      const val = singularAlphaCurve.getValue(t);
+
+      expect(val).toBeGreaterThanOrEqual(-1e-4);
+      expect(val).toBeLessThanOrEqual(1 + 1e-4);
+    }
+    expect(singularResult.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'GE_SHAPE_TRACK_APPROXIMATED',
+        severity: 'warning',
+        action: 'approximated',
+        feature: 'fills.0.color',
+      }),
+    );
+  });
+
+  it('keeps near-singular rectangle roundness fitting bounded within 0..100 and emits an approximation diagnostic', () => {
+    const result = convertIRSceneToGE(createTestIRScene(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'singular-rect-roundness',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: 40, outTangent: { x: 0.0001, y: 1 } },
+                  { frame: 30, value: 200, inTangent: { x: 0.0001, y: 1 } },
+                ],
+              },
+              height: { type: 'static', value: 200 },
+              cornerRadius: { type: 'static', value: 15 },
+              position: { type: 'static', value: [0, 0] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ])));
+    const miscById = new Map(
+      (result.scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const roundnessTrack = Array.from(miscById.values()).find(misc => misc['path'] === 'shape.roundness')!;
+    const roundnessClip = miscById.get((roundnessTrack['clips'] as Array<{ id: string }>)[0].id)!;
+    const roundnessCurve = new BezierCurve((roundnessClip['curveData'] as [number, BezierKeyframeValue[]])[1]);
+
+    for (const t of [0, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.25, 0.5, 1]) {
+      const pct = roundnessCurve.getValue(t);
+
+      expect(pct).toBeGreaterThanOrEqual(-1e-3);
+      expect(pct).toBeLessThanOrEqual(100 + 1e-3);
+    }
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'GE_SHAPE_TRACK_APPROXIMATED',
+        severity: 'warning',
+        action: 'approximated',
+        feature: 'shape.roundness',
+      }),
+    );
+  });
+
+  it('preserves arch-shaped color.a * opacity without collapsing when endpoints round to 0', () => {
+    const scene = convertIRToGE(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'arch-alpha-opacity',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              position: { type: 'static', value: [0, 0] },
+              fills: [
+                {
+                  type: IRPaintType.Solid,
+                  color: {
+                    type: 'keyframed',
+                    keyframes: [
+                      { frame: 0, value: [1, 1, 1, 0] },
+                      { frame: 30, value: [1, 1, 1, 1] },
+                    ],
+                  },
+                  opacity: {
+                    type: 'keyframed',
+                    keyframes: [
+                      { frame: 0, value: 1 },
+                      { frame: 30, value: 0.00004 },
+                    ],
+                  },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]));
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const colorTrack = Array.from(miscById.values()).find(misc => misc['path'] === 'fills.0.color')!;
+    const colorClip = miscById.get((colorTrack['clips'] as Array<{ id: string }>)[0].id)!;
+    const [, , , aRaw] = (colorClip['curveData'] as [number, Array<[number, BezierKeyframeValue[]]>])[1];
+    const alphaCurve = new BezierCurve(aRaw[1]);
+
+    expect(alphaCurve.getValue(0)).toBeCloseTo(0, 4);
+    expect(alphaCurve.getValue(0.5)).toBeCloseTo(0.25, 3);
+    expect(alphaCurve.getValue(1)).toBeCloseTo(0, 4);
+  });
+
+  it('attaches parenting and trackMatte references to every epoch item of a topology-switching child shape layer', () => {
+    const triangle = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'parent-null',
+        orderIndex: 0,
+        name: 'parent-null',
+        type: 'null',
+        time: { inFrame: 0, outFrame: 60 },
+      }),
+      createMinimalLayer({
+        id: 'matte-source',
+        orderIndex: 1,
+        name: 'matte-source',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 60 },
+        content: { color: [1, 1, 1, 1] },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+      }),
+      createMinimalLayer({
+        id: 'child-epoch-shape',
+        orderIndex: 2,
+        name: 'child-epoch-shape',
+        type: 'shape',
+        parentId: 'parent-null',
+        matte: { sourceLayerId: 'matte-source', mode: IRMatteMode.Geometry },
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [triangle], hold: true },
+                  { frame: 30, value: [quad] },
+                ],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const scene = convertIRToGE(ir);
+    const items = scene.items as unknown as Array<Record<string, unknown>>;
+    const components = scene.components as unknown as Array<Record<string, unknown>>;
+    const componentById = new Map(components.map(c => [String(c['id']), c]));
+    const outerParent = items.find(item => item['name'] === 'parent-null')!;
+    const wrapperNull = items.find(item => item['type'] === ItemType.null && item['name'] === 'child-epoch-shape')!;
+    const epochItems = items.filter(item => item['type'] === ItemType.shape);
+    const matteSourceComp = components.find(c => c['dataType'] === DataType.SpriteComponent)!;
+
+    expect(wrapperNull['parentId']).toBe(outerParent['id']);
+    expect(epochItems).toHaveLength(2);
+    for (const epochItem of epochItems) {
+      expect(epochItem['parentId']).toBe(wrapperNull['id']);
+      const compId = (epochItem['components'] as Array<{ id: string }>)[0].id;
+      const comp = componentById.get(compId)!;
+
+      expect(comp['trackMatte']).toEqual({
+        references: [{ source: { id: matteSourceComp['id'] } }],
+      });
+    }
+  });
+
+  it('re-normalizes layer transform animations per epoch instead of replaying whole-layer preservedData verbatim', () => {
+    const triangle = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'epoch-preserved-pos',
+        orderIndex: 0,
+        name: 'epoch-preserved-pos',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        transform: {
+          position: {
+            type: 'keyframed',
+            keyframes: [
+              { frame: 0, value: [360, 640, 0] },
+              { frame: 60, value: [560, 640, 0] },
+            ],
+          },
+          anchor: { type: 'static', value: [0, 0, 0] },
+          scale: { type: 'static', value: [1, 1, 1] },
+          rotation: { z: { type: 'static', value: 0 } },
+          opacity: { type: 'static', value: 1 },
+        },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [triangle], hold: true },
+                  { frame: 30, value: [quad] },
+                ],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const preservedScene = convertIRWithPreservedData(ir, {
+      'epoch-preserved-pos': {
+        positionOverLifetime: { path: [ValueType.CONSTANT_VEC3, [99, 99, 0]] },
+      },
+    }).scene;
+    const transformAssets = (preservedScene.miscs as unknown as Array<Record<string, unknown>>).filter(
+      misc => misc['dataType'] === DataType.TransformPlayableAsset,
+    );
+
+    expect(transformAssets).toHaveLength(2);
+    for (const asset of transformAssets) {
+      const posOverLifetime = asset['positionOverLifetime'] as { path: [number, unknown] };
+
+      expect(posOverLifetime.path[0]).toBe(ValueType.BEZIER_CURVE_PATH);
+    }
+  });
+
+  it('lowers static parent shape layers with and without localBounds cleanly', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'parent-shape-no-bounds',
+        orderIndex: 0,
+        name: 'parent-shape-no-bounds',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 80 },
+              height: { type: 'static', value: 40 },
+              position: { type: 'static', value: [20, -10] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+      createMinimalLayer({
+        id: 'child-solid-a',
+        orderIndex: 1,
+        name: 'child-solid-a',
+        type: 'solid',
+        parentId: 'parent-shape-no-bounds',
+        content: { color: [0, 1, 0, 1] },
+        localBounds: { x: 0, y: 0, width: 20, height: 20 },
+      }),
+    ]);
+    const scene = convertIRToGE(ir);
+    const ratio = get2dTo3dRatio(ir.width, ir.height);
+    const items = scene.items as unknown as Array<Record<string, unknown>>;
+    const nullParent = items.find(item => item['type'] === ItemType.null && item['name'] === 'parent-shape-no-bounds')!;
+    const shapeChild = items.find(item => item['type'] === ItemType.shape)!;
+    const childSolid = items.find(item => item['name'] === 'child-solid-a')!;
+    const shapePos = (shapeChild['transform'] as { position: { x: number; y: number } }).position;
+
+    expect(shapeChild['parentId']).toBe(nullParent['id']);
+    expect(childSolid['parentId']).toBe(nullParent['id']);
+    expect((shapeChild['transform'] as Record<string, unknown>)['size']).toBeUndefined();
+    expect(shapePos.x).toBeCloseTo(20 * ratio, 4);
+    expect(shapePos.y).toBeCloseTo(10 * ratio, 4);
+  });
+
+  it('does not double-apply preserved shapeTransform when a shape splits into multiple stroke render styles', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'multi-stroke-preserved',
+        orderIndex: 0,
+        name: 'multi-stroke-preserved',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 60 },
+              position: { type: 'static', value: [40, 0] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } }],
+              strokes: [
+                {
+                  paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } },
+                  width: { type: 'static', value: 2 },
+                  cap: 'butt',
+                  join: 'miter',
+                },
+                {
+                  paint: { type: IRPaintType.Solid, color: { type: 'static', value: [0, 0, 1, 1] } },
+                  width: { type: 'static', value: 6 },
+                  cap: 'round',
+                  join: 'round',
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRWithPreservedData(ir, {
+      'multi-stroke-preserved': {
+        shapeTransform: {
+          position: { x: 1, y: 0, z: 0 },
+          eulerHint: { x: 0, y: 0, z: 0 },
+          scale: { x: 1, y: 1, z: 1 },
+        },
+        componentTimeline: {
+          root: { id: 'ct-root' },
+          objects: [
+            { id: 'ct-root', dataType: DataType.ObjectBindingTrack, children: [{ id: 'ct-pos' }], clips: [] },
+            { id: 'ct-pos', dataType: DataType.Vector2PropertyTrack, path: 'shape.transform.position', children: [], clips: [] },
+          ],
+        },
+      },
+    }).scene;
+    const shapeComponents = (scene.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === DataType.ShapeComponent,
+    );
+
+    expect(shapeComponents).toHaveLength(2);
+    for (const comp of shapeComponents) {
+      expect(comp['transform']).toBeUndefined();
+    }
+  });
+
+  it('emits valid indexed diagnostic paths for animated gradient opacity and multi-component matte sources', () => {
+    const triangle = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const result = convertIRSceneToGE(createTestIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'multi-epoch-matte-source',
+        orderIndex: 0,
+        name: 'multi-epoch-matte-source',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [triangle], hold: true },
+                  { frame: 30, value: [quad] },
+                ],
+              },
+              fills: [
+                {
+                  type: IRPaintType.LinearGradient,
+                  gradientStops: {
+                    type: 'static',
+                    value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]],
+                  },
+                  gradientStart: { type: 'static', value: [0, 0] },
+                  gradientEnd: { type: 'static', value: [40, 0] },
+                  opacity: {
+                    type: 'keyframed',
+                    keyframes: [{ frame: 0, value: 1 }, { frame: 60, value: 0.2 }],
+                  },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+      createMinimalLayer({
+        id: 'matte-target-solid',
+        orderIndex: 1,
+        name: 'matte-target-solid',
+        type: 'solid',
+        matte: { sourceLayerId: 'multi-epoch-matte-source', mode: IRMatteMode.Geometry },
+        time: { inFrame: 0, outFrame: 60 },
+        content: { color: [1, 1, 1, 1] },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+      }),
+    ])));
+
+    const opacityDiags = result.diagnostics.filter(d => d.code === 'GE_SHAPE_ANIMATED_PAINT_OPACITY_APPROXIMATED');
+
+    expect(opacityDiags).toHaveLength(1);
+    expect(opacityDiags[0].path).toContain('.content.shapes[0].fills[0].opacity');
+    expect(result.diagnostics.filter(d => d.code === 'GE_MATTE_SOURCE_MULTI_COMPONENT')).toHaveLength(1);
+  });
+
+  it('clamps rectangle roundness within 0..100 when cornerRadius easing overshoots maxRadius on static dimensions', () => {
+    const scene = convertIRToGE(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'overshoot-corner-radius',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              cornerRadius: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: 0, outTangent: { x: 0.33, y: 1.8 } },
+                  { frame: 30, value: 50, inTangent: { x: 0.67, y: 1.8 } },
+                ],
+              },
+              position: { type: 'static', value: [0, 0] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]));
+    const miscById = new Map(
+      (scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const track = Array.from(miscById.values()).find(misc => misc['path'] === 'shape.roundness')!;
+    const clip = miscById.get((track['clips'] as Array<{ id: string }>)[0].id)!;
+    const curve = new BezierCurve((clip['curveData'] as [number, BezierKeyframeValue[]])[1]);
+
+    for (const t of [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]) {
+      expect(curve.getValue(t)).toBeGreaterThanOrEqual(-1e-3);
+      expect(curve.getValue(t)).toBeLessThanOrEqual(100 + 1e-3);
+    }
+  });
+
+  it('preserves root clips when merging preserved componentTimeline into generated shape property tracks', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'shape-with-root-clip',
+        orderIndex: 0,
+        name: 'shape-with-root-clip',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              width: {
+                type: 'keyframed',
+                keyframes: [{ frame: 0, value: 100 }, { frame: 30, value: 200 }],
+              },
+              height: { type: 'static', value: 100 },
+              position: { type: 'static', value: [0, 0] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRWithPreservedData(ir, {
+      'shape-with-root-clip': {
+        componentTimeline: {
+          root: { id: 'preserved-root-track' },
+          objects: [
+            {
+              id: 'preserved-root-track',
+              dataType: DataType.ObjectBindingTrack,
+              children: [],
+              clips: [{ id: 'preserved-root-clip' }],
+            },
+            {
+              id: 'preserved-root-clip',
+              dataType: DataType.FloatPropertyPlayableAsset,
+              start: 0,
+              duration: 1,
+              endBehavior: EndBehavior.freeze,
+            },
+          ],
+        },
+      },
+    }).scene;
+    const miscs = scene.miscs as unknown as Array<Record<string, unknown>>;
+    const compTrack = miscs.find(
+      m =>
+        m['dataType'] === DataType.ObjectBindingTrack &&
+        Array.isArray(m['clips']) &&
+        (m['clips'] as Array<{ id: string }>).some(c => c.id === 'preserved-root-clip'),
+    );
+
+    expect(compTrack).toBeDefined();
+    expect(Array.isArray(compTrack?.['children']) && (compTrack['children'] as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('clones preserved componentTimeline with unique IDs onto every split topology epoch', () => {
+    const triangle = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 20, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const quad = {
+      points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        id: 'epoch-preserved-timeline',
+        orderIndex: 0,
+        name: 'epoch-preserved-timeline',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [triangle], hold: true },
+                  { frame: 30, value: [quad] },
+                ],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRWithPreservedData(ir, {
+      'epoch-preserved-timeline': {
+        componentTimeline: {
+          root: { id: 'epoch-ct-root' },
+          objects: [
+            {
+              id: 'epoch-ct-root',
+              dataType: DataType.ObjectBindingTrack,
+              children: [{ id: 'epoch-ct-color' }],
+              clips: [],
+            },
+            {
+              id: 'epoch-ct-color',
+              dataType: DataType.FloatPropertyTrack,
+              path: 'strokeWidth',
+              children: [],
+              clips: [{ id: 'epoch-ct-clip' }],
+            },
+            {
+              id: 'epoch-ct-clip',
+              dataType: DataType.FloatPropertyPlayableAsset,
+              start: 0,
+              duration: 2,
+              endBehavior: EndBehavior.freeze,
+            },
+          ],
+        },
+      },
+    }).scene;
+    const miscs = scene.miscs as unknown as Array<Record<string, unknown>>;
+    const compComp = (scene.components as unknown as Array<Record<string, unknown>>).find(
+      c => c['dataType'] === DataType.CompositionComponent,
+    )!;
+    const shapeComponents = (scene.components as unknown as Array<Record<string, unknown>>).filter(
+      c => c['dataType'] === DataType.ShapeComponent,
+    );
+    const bindings = compComp['sceneBindings'] as Array<{ key: { id: string }; value: { id: string } }>;
+    const restoredTracks = miscs.filter(m => m['path'] === 'strokeWidth');
+    const restoredClips = miscs.filter(m => m['dataType'] === DataType.FloatPropertyPlayableAsset);
+
+    expect(shapeComponents).toHaveLength(2);
+    expect(restoredTracks).toHaveLength(2);
+    expect(new Set(restoredTracks.map(t => t['id'])).size).toBe(2);
+    expect(restoredClips).toHaveLength(2);
+    // Both epoch clips keep composition-time start=0, duration=2 so Epoch 0 samples [0..1s] and Epoch 1 samples [1..2s].
+    for (const clip of restoredClips) {
+      expect(clip['start']).toBe(0);
+      expect(clip['duration']).toBe(2);
+    }
+    for (const shapeComp of shapeComponents) {
+      expect(bindings.some(b => b.value.id === shapeComp['id'])).toBe(true);
+    }
   });
 
   it('splits divergent stroke geometry into independent GE Shape components', () => {
@@ -1963,6 +3130,39 @@ describe('convertIRToGE', () => {
     expect(orderedComponents[1]?.['fills']).toEqual([]);
     expect(orderedComponents[1]).toMatchObject({ strokeCap: LineCap.Square, strokeJoin: LineJoin.Bevel });
     expect(orderedComponents[1]?.['strokeWidth']).toBeCloseTo(6 * ratio, 4);
+  });
+
+  it('emits explicit strokeWidth=0 on fill-only ShapeComponents so runtime does not default to 1 world unit', () => {
+    const ir = createMinimalIR([createMinimalLayer({
+      orderIndex: 0,
+      name: 'fill-only-shape',
+      type: 'shape',
+      content: {
+        shapes: [{
+          primitiveType: IRShapePrimitiveType.Custom,
+          customPaths: {
+            type: 'static',
+            value: [{
+              points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 40 }],
+              inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+              outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+              closed: true,
+            }],
+          },
+          fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } }],
+          strokes: [],
+          position: { type: 'static', value: [0, 0] },
+        }],
+      },
+    })]);
+    const scene = convertIRToGE(ir);
+    const shapeComponent = (scene.components as unknown as Record<string, unknown>[]).find(
+      candidate => candidate['dataType'] === DataType.ShapeComponent,
+    );
+
+    expect(shapeComponent).toBeDefined();
+    expect(shapeComponent?.['strokes']).toEqual([]);
+    expect(shapeComponent?.['strokeWidth']).toBe(0);
   });
 
   it('maps visibility.visible=false onto GE 3.10 ComponentData.enabled=false', () => {

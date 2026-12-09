@@ -219,6 +219,7 @@ constant values (`{ type: 'static', value }`):
 | Ellipse `xRadius`, `yRadius`; polygon `radius`; star `innerRadius`, `outerRadius` | Non-negative local pixels |
 | Polygon `roundness`; star `innerRoundness`, `outerRoundness` | Optional percentages in `0..100`, default `0` |
 | Custom `customPaths` | Non-empty `IRBezierPath[]`; `fillRule` selects combined interior coverage |
+| Shape `trimPath` (`start`, `end`, `offset`) | Optional `0..1` start/end fractions and phase `offset` in revolutions |
 
 Paint opacity multiplies the solid color, gradient stop, or texture alpha independently of layer opacity.
 Stroke cap/join, paint type, texture asset/scale mode, primitive type, and polygon/star point count remain static.
@@ -231,7 +232,17 @@ require equal path counts, equal vertex counts per path, and matching `closed` f
 by index, and points and relative Bézier handles interpolate component-wise without implicit resampling.
 Compatibility is checked between `current.value` and `current.endValue ?? next.value`. `hold` segments may change
 stop counts or path topology; an explicit `endValue` may also precede a discontinuous next value.
-Trim paths, repeaters, and arbitrary fill/stroke interleaving are outside the core model and should produce diagnostics.
+Repeaters and arbitrary fill/stroke interleaving are outside the core model and should produce diagnostics.
+
+#### Trim paths
+
+`Shape.trimPath` trims both fills and strokes synchronously by normalized arc length (`start` default `0`, `end`
+default `1`, `offset` default `0` in revolutions where `1` advances by one full contour cycle). When `start > end`,
+the active interval swaps its endpoints before applying the wrapped phase offset. `mode` defaults to `simultaneous`
+(trimming every subpath independently in parallel) and also accepts `sequential` (measuring cumulative arc length
+across all subpaths in authored order). For parametric primitives (`rectangle`, `ellipse`, `polygon`, `star`), the
+zero-length start vertex and contour winding follow the target runtime; converters that require cross-format start and
+direction parity should lower trimmed primitives to `custom` Bézier paths.
 
 #### Fill rules
 

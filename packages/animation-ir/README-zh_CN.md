@@ -201,6 +201,7 @@ Stroke。支持的图元包括 Custom、Rectangle、Ellipse、Polygon 和 Star�
 | Ellipse 的 `xRadius`、`yRadius`；Polygon 的 `radius`；Star 的 `innerRadius`、`outerRadius` | 非负局部像素 |
 | Polygon 的 `roundness`；Star 的 `innerRoundness`、`outerRoundness` | 可选 `0..100` 百分比，默认 `0` |
 | Custom 的 `customPaths` | 非空 `IRBezierPath[]`，由 `fillRule` 确定组合填充区域 |
+| Shape 的 `trimPath`（`start`、`end`、`offset`） | 可选 `0..1` 起止比例与以圈为单位的相位 `offset` |
 
 Paint opacity 与颜色、色标或纹理自身的 alpha 相乘，并与 Layer opacity 独立保存。
 描边 cap/join、Paint 类型、纹理资源与缩放模式、图元类型、Polygon/Star 的 pointCount 保持静态。
@@ -215,7 +216,15 @@ Texture Paint 通过 `assetId` 引用 Image Asset。`scaleMode` 支持 `fill`、
 按索引对应，顶点和相对贝塞尔控制柄逐分量插值，不隐式重采样。
 结构一致性比较的是 `current.value` 与 `current.endValue ?? next.value`；`hold` 允许切换色标数量或
 路径拓扑，显式 `endValue` 也允许在下一关键帧发生跳变。
-Shape 不表示 trim path、repeater 或任意 Fill/Stroke 交错；转换器应通过诊断说明无法进入核心模型的部分。
+Shape 不表示 repeater 或任意 Fill/Stroke 交错；转换器应通过诊断说明无法进入核心模型的部分。
+
+#### 路径裁剪
+
+`Shape.trimPath` 按归一化弧长对同一 Shape 的填充与描边同步裁剪（`start` 默认 `0`，`end` 默认 `1`，
+`offset` 默认 `0`，以圈为单位，`1` 表示偏移一整周弧长）。若采样时 `start > end`，先交换起止端点再叠加折算后的相位偏移。
+`mode` 默认为 `simultaneous`（各子路径各自按 `[0, 1]` 并行裁剪），设为 `sequential` 时按子路径顺序在总弧长上依次裁剪。
+对于原生参数化图元（`rectangle`、`ellipse`、`polygon`、`star`），裁剪零点起点与绕向依目标运行时约定；
+跨格式需要严格对齐起点与方向时，转换器应将带裁剪的参数图元降级为 `custom` 贝塞尔路径。
 
 #### 填充规则
 

@@ -17,7 +17,11 @@ import { convertIRMasksToLottie, type MaskCoordinateTransform } from '../convert
 import { convertIRShapesToLottie } from '../converter/convert-ir-shapes';
 import { buildSpriteSheetPrecompAsset } from '../converter/convert-ir-sprite-sheet';
 import { convertIRTextLayerContent } from '../converter/convert-ir-text';
-import { convertIRLayerTiming } from '../converter/convert-ir-timing';
+import {
+  convertIRLayerTiming,
+  freezeIRShapesAtFrame,
+  freezeIRTransformAtFrame,
+} from '../converter/convert-ir-timing';
 import { convertIRTransform } from '../converter/convert-ir-transform';
 import { acquireLottieImageAssetRef } from './build-lottie-assets';
 import { markPreservedTextDataFonts } from './build-lottie-fonts';
@@ -231,7 +235,7 @@ function buildNullLottieLayer(
     diagnostics: ctx.diagnostics,
   });
   const { ks, is3D } = convertIRTransform({
-    transform: layer.transform,
+    transform: freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
     preservedLayerData,
     layerPath,
     layerId: layer.id,
@@ -271,15 +275,6 @@ function buildSolidLottieLayer(
     }));
   }
 
-  const quantized = scaleTransformForQuantizedBounds(
-    layer.transform,
-    layer.localBounds.width,
-    layer.localBounds.height,
-    sw,
-    sh,
-    layer.localBounds.x,
-    layer.localBounds.y,
-  );
   const timing = convertIRLayerTiming({
     layer,
     parentComposition: ctx.composition,
@@ -287,6 +282,15 @@ function buildSolidLottieLayer(
     layerPath,
     diagnostics: ctx.diagnostics,
   });
+  const quantized = scaleTransformForQuantizedBounds(
+    freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
+    layer.localBounds.width,
+    layer.localBounds.height,
+    sw,
+    sh,
+    layer.localBounds.x,
+    layer.localBounds.y,
+  );
   const { ks, is3D } = convertIRTransform({
     transform: quantized.transform,
     boundsOriginOffset: quantized.boundsOriginOffset,
@@ -327,16 +331,6 @@ function buildImageLottieLayer(
   const hasSubRegionOrSheet = layer.content.sourceRect != null || layer.content.spriteSheet != null;
 
   if (hasSubRegionOrSheet) {
-    const loweredSheet = buildSpriteSheetPrecompAsset(layer, ctx);
-    const quantized = scaleTransformForQuantizedBounds(
-      layer.transform,
-      layer.localBounds.width,
-      layer.localBounds.height,
-      loweredSheet.viewportWidth,
-      loweredSheet.viewportHeight,
-      layer.localBounds.x,
-      layer.localBounds.y,
-    );
     const baseTiming = convertIRLayerTiming({
       layer,
       parentComposition: ctx.composition,
@@ -344,6 +338,16 @@ function buildImageLottieLayer(
       layerPath,
       diagnostics: ctx.diagnostics,
     });
+    const loweredSheet = buildSpriteSheetPrecompAsset(layer, ctx, baseTiming.op);
+    const quantized = scaleTransformForQuantizedBounds(
+      freezeIRTransformAtFrame(layer.transform, baseTiming.freezeAtFrame),
+      layer.localBounds.width,
+      layer.localBounds.height,
+      loweredSheet.viewportWidth,
+      loweredSheet.viewportHeight,
+      layer.localBounds.x,
+      layer.localBounds.y,
+    );
     const { ks, is3D } = convertIRTransform({
       transform: quantized.transform,
       boundsOriginOffset: quantized.boundsOriginOffset,
@@ -390,15 +394,6 @@ function buildImageLottieLayer(
     preservedData: ctx.preservedData,
   });
 
-  const quantized = scaleTransformForQuantizedBounds(
-    layer.transform,
-    layer.localBounds.width,
-    layer.localBounds.height,
-    imageAssetRef.width,
-    imageAssetRef.height,
-    layer.localBounds.x,
-    layer.localBounds.y,
-  );
   const timing = convertIRLayerTiming({
     layer,
     parentComposition: ctx.composition,
@@ -406,6 +401,15 @@ function buildImageLottieLayer(
     layerPath,
     diagnostics: ctx.diagnostics,
   });
+  const quantized = scaleTransformForQuantizedBounds(
+    freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
+    layer.localBounds.width,
+    layer.localBounds.height,
+    imageAssetRef.width,
+    imageAssetRef.height,
+    layer.localBounds.x,
+    layer.localBounds.y,
+  );
   const { ks, is3D } = convertIRTransform({
     transform: quantized.transform,
     boundsOriginOffset: quantized.boundsOriginOffset,
@@ -524,7 +528,7 @@ function buildShapeLottieLayer(
     diagnostics: ctx.diagnostics,
   });
   const { ks, is3D } = convertIRTransform({
-    transform: layer.transform,
+    transform: freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
     preservedLayerData,
     layerPath,
     layerId: layer.id,
@@ -591,7 +595,7 @@ function buildShapeLottieLayer(
   }
 
   const shapes = convertIRShapesToLottie({
-    shapes: layer.content.shapes,
+    shapes: freezeIRShapesAtFrame(layer.content.shapes, timing.freezeAtFrame),
     layerPath,
     layerId: layer.id,
     diagnostics: ctx.diagnostics,
@@ -631,7 +635,7 @@ function buildTextLottieLayer(
     const rawChars = ctx.preservedData?.sourceDocument?.chars;
     const dependsOnDocumentChars = rawChars != null;
     const { ks, is3D } = convertIRTransform({
-      transform: layer.transform,
+      transform: freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
       preservedLayerData,
       layerPath,
       layerId: layer.id,
@@ -740,7 +744,7 @@ function buildTextLottieLayer(
     diagnostics: ctx.diagnostics,
   });
   const { ks, is3D } = convertIRTransform({
-    transform: layer.transform,
+    transform: freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
     boundsOriginOffset: convertedText.boundsOriginOffset,
     opacityMultiplier: convertedText.opacityMultiplier,
     preservedLayerData,
@@ -798,7 +802,7 @@ function buildParticleFallbackLayer(
       diagnostics: ctx.diagnostics,
     });
     const { ks, is3D } = convertIRTransform({
-      transform: layer.transform,
+      transform: freezeIRTransformAtFrame(layer.transform, timing.freezeAtFrame),
       preservedLayerData,
       layerPath,
       layerId: layer.id,

@@ -2,7 +2,7 @@
 import type {
   IRAnimatedProperty, IRAsset, IRComposition, IRGradientPaint, IRImageContent,
   IRLayer, IRParticleBurst, IRScene, IRShape, IRShapeStroke,
-  IRTextContent, IRTextStroke, IRTextStyle, IRTransform,
+  IRShapeTrimPath, IRTextContent, IRTextStroke, IRTextStyle, IRTransform,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
@@ -20,8 +20,14 @@ const gradient: IRGradientPaint = {
   gradientTransform: { type: 'static', value: [1, 0, 0, 2, 3, 4] },
   opacity,
 };
+const trimPath: IRShapeTrimPath = {
+  start: { type: 'static', value: 0.1 },
+  end: { type: 'keyframed', keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 1 }] },
+  offset: { type: 'static', value: -0.5 },
+  mode: 'sequential',
+};
 const shape: IRShape = {
-  primitiveType: 'custom', fillRule: 'evenodd',
+  primitiveType: 'custom', fillRule: 'evenodd', trimPath,
   customPaths: { type: 'keyframed', keyframes: [{ frame: 0, value: [{
     points: [{ x: 0, y: 0 }], inTangents: [{ x: 0, y: 0 }], outTangents: [{ x: 0, y: 0 }], closed: true,
   }] }] },
@@ -123,6 +129,8 @@ void ({ type: 'static', value: [1, 0, 0, 1] } satisfies IRGradientPaint['gradien
 void ({ primitiveType: 'rectangle', fills: [], strokes: [], position: shape.position } satisfies IRShape);
 // @ts-expect-error Stroke geometry belongs to each stroke.
 void ({ paint: gradient } satisfies IRShapeStroke);
+// @ts-expect-error Trim path mode is constrained to supported multi-contour policies.
+void ({ mode: 'individual' } satisfies IRShapeTrimPath);
 // @ts-expect-error Sprite-sheet grid requires both rows and columns.
 void ({ assetId: 'image', spriteSheet: { rows: 2 } } satisfies IRImageContent);
 // @ts-expect-error Conversion diagnostics describe non-fatal observations.

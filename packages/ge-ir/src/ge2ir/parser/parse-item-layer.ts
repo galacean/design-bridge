@@ -11,10 +11,14 @@ import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping
 import { createId } from '../../common/id';
 import { resolveDataPathId } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
+import {
+  hasPreservedCustomVertexTrack, hasPreservedShapeTransformTrack,
+} from '../../common/shape-timeline-paths';
 import { mapEndBehaviorToIR, mapLayerTimingToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import { parseOpacityAnimation, parseTransformAnimation } from './animation';
 import { parseComponent, parseItemMaskComponent } from './component';
+import { parseShapeComponentTimeline } from './parse-shape-timeline';
 import { parseComponentTimeline, parseTimeline } from './timeline';
 import { parseStaticTransform } from './transform';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
@@ -475,8 +479,30 @@ export function parseItemToLayer(
   if (type === 'text' && text != null) {
     (layer as IRTextLayer).content = text;
   }
+  const GEComponentId = componentData?.GEComponentId;
+  const sourceComponent = GEComponentId == null ? undefined : ctx.componentById.get(GEComponentId);
+  let consumedShapeTrackIds: ReadonlySet<string> | undefined;
+
   if (type === 'shape') {
-    (layer as IRShapeLayer).content = { shapes: componentData?.shapes ?? [] };
+    const rawShapes = componentData?.shapes ?? [];
+
+    if (rawShapes.length === 1 && GEComponentId != null && sourceComponent != null) {
+      const applied = parseShapeComponentTimeline({
+        shape: rawShapes[0],
+        component: sourceComponent,
+        componentId: GEComponentId,
+        inFrame: time.inFrame,
+        outFrame: time.outFrame,
+        fillIndexMap: componentData?.shapeFillIndexMap,
+        strokeIndexMap: componentData?.shapeStrokeIndexMap,
+        ctx,
+      });
+
+      (layer as IRShapeLayer).content = { shapes: [applied.shape] };
+      consumedShapeTrackIds = applied.consumedTrackIds;
+    } else {
+      (layer as IRShapeLayer).content = { shapes: rawShapes };
+    }
   }
   if (type === 'particle' && componentData?.particle != null) {
     (layer as IRParticleLayer).content = componentData.particle;
@@ -500,9 +526,7 @@ export function parseItemToLayer(
     layer.masks = parsedMaskComponent.masks;
   }
   const normalizedMaskIdSet = new Set(parsedMaskComponent.normalizedComponentIds);
-  const GEComponentId = componentData?.GEComponentId;
   const rawMask = componentData?.rawMask;
-  const sourceComponent = GEComponentId == null ? undefined : ctx.componentById.get(GEComponentId);
   const sourceRenderer = sourceComponent?.['renderer'];
   const renderer = isRecord(sourceRenderer) ? normalizeJSONValue(sourceRenderer) : undefined;
 
@@ -517,7 +541,30 @@ export function parseItemToLayer(
 
     return id != null && id !== GEComponentId && !normalizedMaskIdSet.has(id) && ctx.componentById.has(id) ? [id] : [];
   }) : [];
-  const componentTimeline = GEComponentId == null ? undefined : parseComponentTimeline(GEComponentId, ctx);
+  const componentTimeline = GEComponentId == null
+    ? undefined
+    : parseComponentTimeline(GEComponentId, ctx, consumedShapeTrackIds);
+  const customShapeGeometry =
+    hasPreservedCustomVertexTrack(componentTimeline) &&
+    sourceComponent != null &&
+    Array.isArray(sourceComponent['points']) &&
+    Array.isArray(sourceComponent['shapes'])
+      ? normalizeJSONValue({
+          points: sourceComponent['points'],
+          ...(Array.isArray(sourceComponent['easingIns']) && { easingIns: sourceComponent['easingIns'] }),
+          ...(Array.isArray(sourceComponent['easingOuts']) && { easingOuts: sourceComponent['easingOuts'] }),
+          shapes: sourceComponent['shapes'],
+        })
+      : undefined;
+  const shapeTransform = hasPreservedShapeTransformTrack(componentTimeline)
+    ? (isRecord(sourceComponent?.['transform'])
+        ? normalizeJSONValue(sourceComponent['transform'])
+        : {
+            position: { x: 0, y: 0, z: 0 },
+            eulerHint: { x: 0, y: 0, z: 0 },
+            scale: { x: 1, y: 1, z: 1 },
+          })
+    : undefined;
 
   if (type === 'precomp' && precompCompositionId != null) {
     const referencedStartFrame = typeof topLevelRefId === 'string'
@@ -549,6 +596,8 @@ export function parseItemToLayer(
     ) && { itemTiming: { duration: item['duration'], delay: typeof item['delay'] === 'number' ? item['delay'] : 0 } }),
     ...(renderer != null && { renderer }),
     ...(isRecord(geometry) && { geometry: normalizeJSONValue(geometry) }),
+    ...(customShapeGeometry != null && { customShapeGeometry }),
+    ...(shapeTransform != null && { shapeTransform }),
     ...(componentTimeline != null && { componentTimeline }),
     sourceItemIds: [itemId],
     ...(itemAnchor != null && { itemAnchorById: { [itemId]: itemAnchor } }),

@@ -1,7 +1,7 @@
 import { IRMaskMode } from '../schema/layer.js';
 import {
   IRFillRule, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType,
-  IRTextureScaleMode,
+  IRTextureScaleMode, IRTrimPathMode,
 } from '../schema/shape.js';
 import type { IRValidationErrorCode } from './contract.js';
 import type { ValidationContext } from './context.js';
@@ -507,6 +507,29 @@ function validatePathTopology(
   }
 }
 
+function validateShapeTrimPath(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId: string | undefined,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_SHAPE_DATA_INVALID', path, 'must be an object', layerId);
+
+    return;
+  }
+  validateShapeNumber(ctx, value['start'], `${path}.start`, layerId, 1);
+  validateShapeNumber(ctx, value['end'], `${path}.end`, layerId, 1);
+  validateAnimatedProperty(ctx, value['offset'], (sample, samplePath) => {
+    if (!isFiniteNumber(sample)) {
+      ctx.error('IR_SHAPE_DATA_INVALID', samplePath, 'must be a finite number', layerId);
+    }
+  }, `${path}.offset`, layerId);
+  if (value['mode'] !== undefined && !isOneOfConst(value['mode'], IRTrimPathMode)) {
+    ctx.error('IR_SHAPE_DATA_INVALID', `${path}.mode`, 'must be simultaneous or sequential', layerId);
+  }
+}
+
 export function validateShapeData(ctx: ValidationContext, value: unknown, path: string, layerId: string | undefined): void {
   if (!isRecord(value)) {
     ctx.error('IR_SHAPE_DATA_INVALID', path, 'must be an object', layerId);
@@ -518,6 +541,9 @@ export function validateShapeData(ctx: ValidationContext, value: unknown, path: 
   }
   if (value['fillRule'] !== undefined && !isOneOfConst(value['fillRule'], IRFillRule)) {
     ctx.error('IR_SHAPE_DATA_INVALID', `${path}.fillRule`, 'must be nonzero or evenodd', layerId);
+  }
+  if (value['trimPath'] !== undefined) {
+    validateShapeTrimPath(ctx, value['trimPath'], `${path}.trimPath`, layerId);
   }
   validateAnimatedProperty(ctx, value['position'], 2, `${path}.position`, layerId, { required: true });
   const fills = value['fills'];

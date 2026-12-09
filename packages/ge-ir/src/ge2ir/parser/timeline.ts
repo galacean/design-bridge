@@ -92,7 +92,7 @@ export function parseTimeline(itemId: string, ctx: GESceneContext): ParsedTimeli
   return { delay, duration, activationEndBehavior, subCompositionStart, transformAsset, spriteColorAsset };
 }
 
-function resolveTimelineClip(clip: unknown, ctx: GESceneContext): ResolvedTimelineClip | undefined {
+export function resolveTimelineClip(clip: unknown, ctx: GESceneContext): ResolvedTimelineClip | undefined {
   if (!isRecord(clip)) {
     return undefined;
   }
@@ -118,6 +118,7 @@ function isSupportedTimelineDataType(value: unknown): boolean {
 export function parseComponentTimeline(
   componentId: string,
   ctx: GESceneContext,
+  consumedTrackIds?: ReadonlySet<string>,
 ): EffectsLayerPreservedData['componentTimeline'] {
   const rootId = ctx.itemIdToTrackId.get(componentId);
 
@@ -127,17 +128,40 @@ export function parseComponentTimeline(
   const objects: Record<string, unknown>[] = [];
   const visited = new Set<string>();
   const collect = (id: string): void => {
+    if (consumedTrackIds?.has(id) === true) {
+      return;
+    }
     const object = ctx.miscById.get(id);
 
     if (object == null || visited.has(id)) {
       return;
     }
     visited.add(id);
-    objects.push(normalizeJSONValue(object));
-    visitDataPathReferences(object, collect);
+    const copy = normalizeJSONValue(object);
+
+    if (id === rootId && consumedTrackIds != null && consumedTrackIds.size > 0 && Array.isArray(copy['children'])) {
+      copy['children'] = copy['children'].filter(ref => {
+        const refId = isRecord(ref) ? resolveDataPathId(ref) : undefined;
+
+        return refId == null || !consumedTrackIds.has(refId);
+      });
+    }
+    objects.push(copy);
+    visitDataPathReferences(copy, collect);
   };
 
   collect(rootId);
+  const rootObject = objects[0];
+
+  if (
+    consumedTrackIds != null &&
+    consumedTrackIds.size > 0 &&
+    rootObject != null &&
+    (!Array.isArray(rootObject['children']) || rootObject['children'].length === 0) &&
+    (!Array.isArray(rootObject['clips']) || rootObject['clips'].length === 0)
+  ) {
+    return undefined;
+  }
   const unsupported = objects.find(object => !isSupportedTimelineDataType(object['dataType']));
 
   if (unsupported != null) {

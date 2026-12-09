@@ -1,10 +1,11 @@
 import type {
   IRBlendMode, IRColor, IRBezierPath, IRImageSourceRect, IRMask, IRStaticProperty,
   IRFontAsset, IRLocalBounds, IRParticleContent, IRShape, IRShapePaint,
-  IRShapeStyle, IRSpriteSheetAnimation, IRTextContent,
+  IRShapeStyle, IRShapeTrimPath, IRSpriteSheetAnimation, IRTextContent,
 } from '@galacean/animation-ir';
 import {
-  IRMaskMode, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode,
+  IRMaskMode, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType,
+  IRTextureScaleMode, IRTrimPathMode,
 } from '@galacean/animation-ir';
 import {
   createIRResourceSource, resolveIRResourceUrl,
@@ -12,11 +13,13 @@ import {
 import { isIRId } from '@galacean/animation-ir/validator';
 import {
   DataType, type DataPath, FillType, LineCap, LineJoin,
-  ItemType, MaskOperation, ShapePrimitiveType, TextAlignment, TextSizeMode, TexturePaintScaleMode,
+  ItemType, MaskOperation, ShapePrimitiveType, TextAlignment, TextSizeMode,
+  TexturePaintScaleMode, TrimPathMode,
 } from '@galacean/effects-specification';
 import { resolveDataPath, resolveDataPathId } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
+import { clampPercentage, clampUnit } from '../../common/math';
 import { mapBlendModeToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import type {
@@ -35,6 +38,10 @@ interface ParsedComponentData {
   text?: IRTextContent;
   textBounds?: IRLocalBounds;
   shapes?: IRShape[];
+  /** Maps raw GE `fills` indices to emitted `IRShape.fills` indices when invalid paints were dropped. */
+  shapeFillIndexMap?: ReadonlyMap<number, number>;
+  /** Maps raw GE `strokes` indices to emitted `IRShape.strokes` indices when invalid paints were dropped. */
+  shapeStrokeIndexMap?: ReadonlyMap<number, number>;
   blendMode?: IRBlendMode;
   anchorScale?: [number, number];
   spriteSplits?: EffectsSpriteSplit[];
@@ -482,16 +489,26 @@ function parseShapeComponent(component: Record<string, unknown>, ctx: GESceneCon
     blendMode = mapBlendModeToIR(renderer['blending'] as number | undefined);
   }
 
-  const shapeData = parseShapeOptions(component, ctx);
+  const parsed = parseShapeOptions(component, ctx);
 
   return {
     type: 'shape',
-    shapes: shapeData != null ? [shapeData] : undefined,
+    shapes: parsed != null ? [parsed.shape] : undefined,
+    ...(parsed != null && {
+      shapeFillIndexMap: parsed.fillIndexMap,
+      shapeStrokeIndexMap: parsed.strokeIndexMap,
+    }),
     blendMode,
   };
 }
 
-function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneContext): IRShape | undefined {
+interface ParsedShapeOptions {
+  shape: IRShape;
+  fillIndexMap: Map<number, number>;
+  strokeIndexMap: Map<number, number>;
+}
+
+function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneContext): ParsedShapeOptions | undefined {
   const GEType = component['type'] as ShapePrimitiveType | undefined;
   const primitiveType = mapShapePrimitiveTypeToIR(GEType ?? ShapePrimitiveType.Custom);
   const style: IRShapeStyle = {
@@ -505,16 +522,39 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
   const componentPath = sourceComponentId == null
     ? '$.components[shape]'
     : `$.components[id=${JSON.stringify(sourceComponentId)}]`;
+  const componentTransform = isRecord(component['transform']) ? component['transform'] : undefined;
+  const transformPos = readVector2Record(componentTransform?.['position']);
 
-  if (GEFills != null) {
-    style.fills = GEFills.map((fill, index) =>
-      parseShapePaint(fill, ctx, `${componentPath}.fills[${index}]`, sourceComponentId),
-    ).filter(
-      (fill): fill is IRShapePaint => fill != null,
-    );
+  if (transformPos != null) {
+    style.position = { type: 'static', value: [transformPos.x / ctx.ratio, -transformPos.y / ctx.ratio] };
+  }
+  const transformAffine = parseGEContourAffine2D(componentTransform);
+
+  if (
+    transformAffine != null &&
+    (Math.abs(transformAffine.a - 1) > 1e-4 ||
+      Math.abs(transformAffine.b) > 1e-4 ||
+      Math.abs(transformAffine.c) > 1e-4 ||
+      Math.abs(transformAffine.d - 1) > 1e-4)
+  ) {
+    ctx.diagnostics.push({
+      code: 'GE_SHAPE_TRANSFORM_UNSUPPORTED',
+      severity: 'warning',
+      action: 'dropped',
+      path: `${componentPath}.transform`,
+      ...(sourceComponentId != null && { sourceId: sourceComponentId }),
+      feature: 'shape-transform',
+      message:
+        'Static rotation or scale on GE ShapeComponent.transform is not represented in IR shape.position ' +
+        'and was omitted.',
+    });
+  }
+  const trimPath = parseShapeTrimPath(component, ctx, componentPath, sourceComponentId);
+
+  if (trimPath != null) {
+    style.trimPath = trimPath;
   }
 
-  const GEStrokes = component['strokes'] as Record<string, unknown>[] | undefined;
   const GEStrokeWidth = component['strokeWidth'];
   const strokeWidth = typeof GEStrokeWidth === 'number' && Number.isFinite(GEStrokeWidth) && GEStrokeWidth >= 0
     ? GEStrokeWidth / ctx.ratio
@@ -526,33 +566,23 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
     typeof component['strokeJoin'] === 'number' ? component['strokeJoin'] : LineJoin.Miter,
   );
 
-  if (GEStrokes != null) {
-    style.strokes = GEStrokes.flatMap((stroke, index) => {
-      const paint = parseShapePaint(
-        stroke,
-        ctx,
-        `${componentPath}.strokes[${index}]`,
-        sourceComponentId,
-      );
-
-      return paint == null ? [] : [{ paint, width: { type: 'static', value: strokeWidth }, cap: strokeCap, join: strokeJoin }];
-    });
-  }
+  let shape: IRShape | undefined;
 
   switch (primitiveType) {
     case IRShapePrimitiveType.Custom: {
       const customPaths = parseCustomPaths(component, ctx.ratio);
-      const firstPath = customPaths[0];
 
-      return firstPath != null
+      shape = customPaths[0] != null
         ? { ...style, primitiveType, customPaths: { type: 'static', value: customPaths } }
         : undefined;
+
+      break;
     }
     case IRShapePrimitiveType.Rectangle: {
       const width = readScaledNumber(component, 'width', ctx.ratio);
       const height = readScaledNumber(component, 'height', ctx.ratio);
 
-      return width != null && height != null
+      shape = width != null && height != null
         ? {
             ...style,
             primitiveType,
@@ -561,48 +591,108 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
             ...readRectangleCornerRadius(component, width, height),
           }
         : undefined;
+
+      break;
     }
     case IRShapePrimitiveType.Ellipse: {
       const xRadius = readScaledNumber(component, 'xRadius', ctx.ratio);
       const yRadius = readScaledNumber(component, 'yRadius', ctx.ratio);
 
-      return xRadius != null && yRadius != null ? {
-        ...style, primitiveType,
-        xRadius: { type: 'static', value: xRadius }, yRadius: { type: 'static', value: yRadius },
-      } : undefined;
+      shape = xRadius != null && yRadius != null
+        ? {
+            ...style,
+            primitiveType,
+            xRadius: { type: 'static', value: xRadius },
+            yRadius: { type: 'static', value: yRadius },
+          }
+        : undefined;
+
+      break;
     }
     case IRShapePrimitiveType.Polygon: {
       const pointCount = readPointCount(component);
       const radius = readScaledNumber(component, 'radius', ctx.ratio);
 
-      return pointCount != null && radius != null
+      shape = pointCount != null && radius != null
         ? {
             ...style,
             primitiveType,
             pointCount,
             radius: { type: 'static', value: radius },
-            ...readOptionalNumberField(component, 'roundness'),
+            ...readOptionalNumberField(component, 'roundness', clampPercentage),
           }
         : undefined;
+
+      break;
     }
     case IRShapePrimitiveType.Star: {
       const pointCount = readPointCount(component);
       const innerRadius = readScaledNumber(component, 'innerRadius', ctx.ratio);
       const outerRadius = readScaledNumber(component, 'outerRadius', ctx.ratio);
 
-      return pointCount != null && innerRadius != null && outerRadius != null
+      shape = pointCount != null && innerRadius != null && outerRadius != null
         ? {
             ...style,
             primitiveType,
             pointCount,
             innerRadius: { type: 'static', value: innerRadius },
             outerRadius: { type: 'static', value: outerRadius },
-            ...readOptionalNumberField(component, 'innerRoundness'),
-            ...readOptionalNumberField(component, 'outerRoundness'),
+            ...readOptionalNumberField(component, 'innerRoundness', clampPercentage),
+            ...readOptionalNumberField(component, 'outerRoundness', clampPercentage),
           }
         : undefined;
+
+      break;
     }
   }
+
+  if (shape == null) {
+    return undefined;
+  }
+
+  const fillIndexMap = new Map<number, number>();
+
+  if (GEFills != null) {
+    for (let index = 0; index < GEFills.length; index++) {
+      const parsedFill = parseShapePaint(
+        GEFills[index],
+        ctx,
+        `${componentPath}.fills[${index}]`,
+        sourceComponentId,
+      );
+
+      if (parsedFill != null) {
+        fillIndexMap.set(index, shape.fills.length);
+        shape.fills.push(parsedFill);
+      }
+    }
+  }
+
+  const GEStrokes = component['strokes'] as Record<string, unknown>[] | undefined;
+  const strokeIndexMap = new Map<number, number>();
+
+  if (GEStrokes != null) {
+    for (let index = 0; index < GEStrokes.length; index++) {
+      const paint = parseShapePaint(
+        GEStrokes[index],
+        ctx,
+        `${componentPath}.strokes[${index}]`,
+        sourceComponentId,
+      );
+
+      if (paint != null) {
+        strokeIndexMap.set(index, shape.strokes.length);
+        shape.strokes.push({
+          paint,
+          width: { type: 'static', value: strokeWidth },
+          cap: strokeCap,
+          join: strokeJoin,
+        });
+      }
+    }
+  }
+
+  return { shape, fillIndexMap, strokeIndexMap };
 }
 
 const GE_TO_SHAPE_PRIMITIVE_TYPE: Record<ShapePrimitiveType, IRShape['primitiveType']> = {
@@ -626,13 +716,21 @@ function parseShapePaint(
   const GEType = paint['type'] as FillType | undefined;
 
   if (GEType === FillType.Solid) {
-    const color = paint['color'] as { r: number; g: number; b: number; a: number } | undefined;
+    const color = isRecord(paint['color']) ? paint['color'] : undefined;
 
     if (color == null) {
       return undefined;
     }
+    const r = typeof color['r'] === 'number' && Number.isFinite(color['r']) ? clampUnit(color['r']) : undefined;
+    const g = typeof color['g'] === 'number' && Number.isFinite(color['g']) ? clampUnit(color['g']) : undefined;
+    const b = typeof color['b'] === 'number' && Number.isFinite(color['b']) ? clampUnit(color['b']) : undefined;
+    const a = typeof color['a'] === 'number' && Number.isFinite(color['a']) ? clampUnit(color['a']) : 1;
 
-    return { type: IRPaintType.Solid, color: { type: 'static', value: [color.r, color.g, color.b, color.a] } };
+    if (r == null || g == null || b == null) {
+      return undefined;
+    }
+
+    return { type: IRPaintType.Solid, color: { type: 'static', value: [r, g, b, a] } };
   }
 
   if (GEType === FillType.GradientLinear || GEType === FillType.GradientRadial || GEType === FillType.GradientAngular) {
@@ -643,13 +741,33 @@ function parseShapePaint(
     };
 
     const gradientStopsRaw = paint['gradientStops'] as [number, unknown] | undefined;
-    const stops =
-      Array.isArray(gradientStopsRaw) && gradientStopsRaw.length >= 2
-        ? (gradientStopsRaw[1] as [number, number, number, number, number][])
+    const rawStops =
+      Array.isArray(gradientStopsRaw) && gradientStopsRaw.length >= 2 && Array.isArray(gradientStopsRaw[1])
+        ? (gradientStopsRaw[1] as unknown[])
         : [];
+    const stops: [number, number, number, number, number][] = [];
 
-    const startPoint = readFinitePoint(paint['startPoint']);
-    const endPoint = readFinitePoint(paint['endPoint']);
+    for (const stop of rawStops) {
+      if (
+        Array.isArray(stop) &&
+        stop.length >= 5 &&
+        stop.slice(0, 5).every(v => typeof v === 'number' && Number.isFinite(v))
+      ) {
+        const tuple = stop as [number, number, number, number, number];
+
+        stops.push([
+          clampUnit(tuple[0]),
+          clampUnit(tuple[1]),
+          clampUnit(tuple[2]),
+          clampUnit(tuple[3]),
+          clampUnit(tuple[4]),
+        ]);
+      }
+    }
+    stops.sort((a, b) => a[0] - b[0]);
+
+    const startPoint = readVector2Record(paint['startPoint']);
+    const endPoint = readVector2Record(paint['endPoint']);
 
     if (startPoint == null || endPoint == null) {
       ctx.diagnostics.push({
@@ -685,24 +803,12 @@ function parseShapePaint(
     return {
       type: IRPaintType.Texture,
       assetId,
-      ...readOptionalNumberField(paint, 'opacity'),
+      ...readOptionalNumberField(paint, 'opacity', clampUnit),
       ...(scaleMode != null && { scaleMode }),
     };
   }
 
   return undefined;
-}
-
-function readFinitePoint(value: unknown): { x: number; y: number } | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const x = value['x'];
-  const y = value['y'];
-
-  return typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y)
-    ? { x, y }
-    : undefined;
 }
 
 function mapLineCapToIR(GECode: number): IRLineCap {
@@ -725,6 +831,211 @@ function mapLineJoinToIR(GECode: number): IRLineJoin {
   return lineJoinByCode[GECode] ?? IRLineJoin.Miter;
 }
 
+export function readStaticGETrimField(
+  component: Record<string, unknown>,
+  target: 'strokeTrimPath' | 'fillTrimPath',
+  field: 'start' | 'end' | 'offset',
+): number {
+  const rawObj = isRecord(component[target]) ? component[target] : undefined;
+  const rawVal = rawObj?.[field];
+  const defaultVal = field === 'end' ? 1 : 0;
+
+  if (typeof rawVal !== 'number' || !Number.isFinite(rawVal)) {
+    return defaultVal;
+  }
+
+  return field === 'offset' ? rawVal : clampUnit(rawVal);
+}
+
+function normalizeGETrimMode(rawMode: unknown): IRTrimPathMode {
+  return rawMode === TrimPathMode.Sequential ? IRTrimPathMode.Sequential : IRTrimPathMode.Simultaneous;
+}
+
+export function pushAsymmetricTrimPathDiagnosticOnce(
+  ctx: GESceneContext,
+  path: string,
+  sourceId?: string,
+  message = 'GE strokeTrimPath and fillTrimPath differ; IR trimPath applies synchronously to fills and strokes.',
+): void {
+  const alreadyEmitted = ctx.diagnostics.some(
+    diag =>
+      diag.code === 'GE_SHAPE_ASYMMETRIC_TRIM_PATH' &&
+      (sourceId != null ? diag.sourceId === sourceId : diag.path === path),
+  );
+
+  if (alreadyEmitted) {
+    return;
+  }
+  ctx.diagnostics.push({
+    code: 'GE_SHAPE_ASYMMETRIC_TRIM_PATH',
+    severity: 'warning',
+    action: 'approximated',
+    path,
+    ...(sourceId != null && { sourceId }),
+    feature: 'trimPath',
+    message,
+  });
+}
+
+function parseShapeTrimPath(
+  component: Record<string, unknown>,
+  ctx: GESceneContext,
+  componentPath: string,
+  sourceId?: string,
+): IRShapeTrimPath | undefined {
+  const strokeTrim = isRecord(component['strokeTrimPath']) ? component['strokeTrimPath'] : undefined;
+  const fillTrim = isRecord(component['fillTrimPath']) ? component['fillTrimPath'] : undefined;
+
+  if (strokeTrim == null && fillTrim == null) {
+    return undefined;
+  }
+  const hasFills = Array.isArray(component['fills']) && component['fills'].length > 0;
+  const hasStrokes = Array.isArray(component['strokes']) && component['strokes'].length > 0;
+  const primaryTarget: 'strokeTrimPath' | 'fillTrimPath' = hasStrokes
+    ? (strokeTrim != null ? 'strokeTrimPath' : 'fillTrimPath')
+    : (fillTrim != null ? 'fillTrimPath' : 'strokeTrimPath');
+  const primaryObj = primaryTarget === 'strokeTrimPath' ? strokeTrim : fillTrim;
+  const start = readStaticGETrimField(component, primaryTarget, 'start');
+  const end = readStaticGETrimField(component, primaryTarget, 'end');
+  const offset = readStaticGETrimField(component, primaryTarget, 'offset');
+  const mode = normalizeGETrimMode(primaryObj?.['mode']);
+
+  if (strokeTrim != null && fillTrim != null) {
+    const startDiff = Math.abs(
+      readStaticGETrimField(component, 'strokeTrimPath', 'start') -
+        readStaticGETrimField(component, 'fillTrimPath', 'start'),
+    );
+    const endDiff = Math.abs(
+      readStaticGETrimField(component, 'strokeTrimPath', 'end') -
+        readStaticGETrimField(component, 'fillTrimPath', 'end'),
+    );
+    const offsetDiff = Math.abs(
+      readStaticGETrimField(component, 'strokeTrimPath', 'offset') -
+        readStaticGETrimField(component, 'fillTrimPath', 'offset'),
+    );
+    const modeDiff = normalizeGETrimMode(strokeTrim['mode']) !== normalizeGETrimMode(fillTrim['mode']);
+
+    if (startDiff > 1e-4 || endDiff > 1e-4 || offsetDiff > 1e-4 || modeDiff) {
+      pushAsymmetricTrimPathDiagnosticOnce(ctx, `${componentPath}.fillTrimPath`, sourceId);
+    }
+  } else if (hasFills && hasStrokes && (start > 1e-4 || end < 1 - 1e-4)) {
+    const missingField = strokeTrim == null ? 'strokeTrimPath' : 'fillTrimPath';
+
+    pushAsymmetricTrimPathDiagnosticOnce(
+      ctx,
+      `${componentPath}.${missingField}`,
+      sourceId,
+      `GE component defines only ${strokeTrim != null ? 'strokeTrimPath' : 'fillTrimPath'} while both fills and ` +
+        'strokes are present; IR trimPath applies synchronously to fills and strokes.',
+    );
+  }
+
+  return {
+    start: { type: 'static', value: start },
+    end: { type: 'static', value: end },
+    offset: { type: 'static', value: offset },
+    mode,
+  };
+}
+
+interface GEContourAffine2D {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  tx: number;
+  ty: number;
+}
+
+export function parseGEContourAffine2D(rawTransform: unknown): GEContourAffine2D | undefined {
+  if (!isRecord(rawTransform)) {
+    return undefined;
+  }
+  const pos = isRecord(rawTransform['position']) ? rawTransform['position'] : undefined;
+  const euler = isRecord(rawTransform['eulerHint']) ? rawTransform['eulerHint'] : undefined;
+  const quat = isRecord(rawTransform['quat']) ? rawTransform['quat'] : undefined;
+  const scale = isRecord(rawTransform['scale']) ? rawTransform['scale'] : undefined;
+  const size = isRecord(rawTransform['size']) ? rawTransform['size'] : undefined;
+  const anchor = isRecord(rawTransform['anchor']) ? rawTransform['anchor'] : undefined;
+  const px = typeof pos?.['x'] === 'number' && Number.isFinite(pos['x']) ? pos['x'] : 0;
+  const py = typeof pos?.['y'] === 'number' && Number.isFinite(pos['y']) ? pos['y'] : 0;
+  const ax = typeof anchor?.['x'] === 'number' && Number.isFinite(anchor['x']) ? anchor['x'] : 0;
+  const ay = typeof anchor?.['y'] === 'number' && Number.isFinite(anchor['y']) ? anchor['y'] : 0;
+  const sx = (typeof scale?.['x'] === 'number' && Number.isFinite(scale['x']) ? scale['x'] : 1) *
+    (typeof size?.['x'] === 'number' && Number.isFinite(size['x']) ? size['x'] : 1);
+  const sy = (typeof scale?.['y'] === 'number' && Number.isFinite(scale['y']) ? scale['y'] : 1) *
+    (typeof size?.['y'] === 'number' && Number.isFinite(size['y']) ? size['y'] : 1);
+  let rad = 0;
+
+  if (
+    typeof quat?.['x'] === 'number' &&
+    typeof quat?.['y'] === 'number' &&
+    typeof quat?.['z'] === 'number' &&
+    typeof quat?.['w'] === 'number'
+  ) {
+    rad = Math.atan2(
+      2 * (quat['w'] * quat['z'] + quat['x'] * quat['y']),
+      1 - 2 * (quat['y'] * quat['y'] + quat['z'] * quat['z']),
+    );
+  } else if (typeof euler?.['z'] === 'number' && Number.isFinite(euler['z'])) {
+    // GE Euler Z positive angle rotates clockwise on screen (-rad in +Y-up GE world coordinates).
+    rad = (-euler['z'] * Math.PI) / 180;
+  }
+
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const a = cos * sx;
+  const b = sin * sx;
+  const c = -sin * sy;
+  const d = cos * sy;
+
+  // Matches `Matrix4.compose(position, quat, scale, anchor)`: T(position) * T(+anchor) * R * S * T(-anchor).
+  return {
+    a,
+    b,
+    c,
+    d,
+    tx: px + ax - (a * ax + c * ay),
+    ty: py + ay - (b * ax + d * ay),
+  };
+}
+
+export function projectGEVertexToIR(
+  gx: number,
+  gy: number,
+  gInX: number,
+  gInY: number,
+  gOutX: number,
+  gOutY: number,
+  affine: GEContourAffine2D | undefined,
+  ratio: number,
+  finalize: (value: number) => number = value => value,
+): {
+  point: { x: number; y: number };
+  inTangent: { x: number; y: number };
+  outTangent: { x: number; y: number };
+} {
+  if (affine == null) {
+    return {
+      point: { x: finalize(gx / ratio), y: finalize(-gy / ratio) },
+      inTangent: { x: finalize(gInX / ratio), y: finalize(-gInY / ratio) },
+      outTangent: { x: finalize(gOutX / ratio), y: finalize(-gOutY / ratio) },
+    };
+  }
+  const tx = affine.a * gx + affine.c * gy + affine.tx;
+  const ty = affine.b * gx + affine.d * gy + affine.ty;
+  const tInX = affine.a * gInX + affine.c * gInY;
+  const tInY = affine.b * gInX + affine.d * gInY;
+  const tOutX = affine.a * gOutX + affine.c * gOutY;
+  const tOutY = affine.b * gOutX + affine.d * gOutY;
+
+  return {
+    point: { x: finalize(tx / ratio), y: finalize(-ty / ratio) },
+    inTangent: { x: finalize(tInX / ratio), y: finalize(-tInY / ratio) },
+    outTangent: { x: finalize(tOutX / ratio), y: finalize(-tOutY / ratio) },
+  };
+}
+
 function parseCustomPaths(component: Record<string, unknown>, ratio: number): IRBezierPath[] {
   const points = component['points'] as Array<{ x: number; y: number }> | undefined;
   const easingIns = component['easingIns'] as Array<{ x: number; y: number }> | undefined;
@@ -733,6 +1044,7 @@ function parseCustomPaths(component: Record<string, unknown>, ratio: number): IR
     | Array<{
         close: boolean;
         indexes: Array<{ point: number; easingIn: number; easingOut: number }>;
+        transform?: unknown;
       }>
     | undefined;
 
@@ -744,24 +1056,39 @@ function parseCustomPaths(component: Record<string, unknown>, ratio: number): IR
     const pathPoints: Array<{ x: number; y: number }> = [];
     const pathInTangents: Array<{ x: number; y: number }> = [];
     const pathOutTangents: Array<{ x: number; y: number }> = [];
+    const affine = parseGEContourAffine2D(shape.transform);
 
     for (const pathIndex of shape.indexes) {
       const point = points[pathIndex.point];
+
+      if (point == null) {
+        continue;
+      }
       const easingIn = easingIns?.[pathIndex.easingIn];
       const easingOut = easingOuts?.[pathIndex.easingOut];
+      const projected = projectGEVertexToIR(
+        point.x ?? 0,
+        point.y ?? 0,
+        easingIn?.x ?? 0,
+        easingIn?.y ?? 0,
+        easingOut?.x ?? 0,
+        easingOut?.y ?? 0,
+        affine,
+        ratio,
+      );
 
-      pathPoints.push({ x: point.x / ratio, y: -point.y / ratio });
-      pathInTangents.push({ x: (easingIn?.x ?? 0) / ratio, y: -(easingIn?.y ?? 0) / ratio });
-      pathOutTangents.push({ x: (easingOut?.x ?? 0) / ratio, y: -(easingOut?.y ?? 0) / ratio });
+      pathPoints.push(projected.point);
+      pathInTangents.push(projected.inTangent);
+      pathOutTangents.push(projected.outTangent);
     }
 
     return {
       points: pathPoints,
       inTangents: pathInTangents,
       outTangents: pathOutTangents,
-      closed: shape.close,
+      closed: shape.close === true,
     };
-  });
+  }).filter(path => path.points.length > 0);
 }
 
 function readScaledNumber(component: Record<string, unknown>, key: string, ratio: number): number | undefined {
@@ -777,11 +1104,13 @@ function readScaledNumber(component: Record<string, unknown>, key: string, ratio
 function readOptionalNumberField<K extends string>(
   component: Record<string, unknown>,
   key: K,
+  normalize: (value: number) => number = value => value,
 ): Partial<Record<K, IRStaticProperty<number>>> {
   const value = component[key];
 
   return typeof value === 'number' && Number.isFinite(value)
-    ? ({ [key]: { type: 'static', value } } as Record<K, IRStaticProperty<number>>) : {};
+    ? ({ [key]: { type: 'static', value: normalize(value) } } as Record<K, IRStaticProperty<number>>)
+    : {};
 }
 
 function readRectangleCornerRadius(
@@ -999,17 +1328,11 @@ function parseMaskPathData(
     return undefined;
   }
   const pointsRaw = rawPath['points'];
-  const easingInsRaw = rawPath['easingIns'];
-  const easingOutsRaw = rawPath['easingOuts'];
+  const easingInsRaw = Array.isArray(rawPath['easingIns']) ? rawPath['easingIns'] : [];
+  const easingOutsRaw = Array.isArray(rawPath['easingOuts']) ? rawPath['easingOuts'] : [];
   const shapesRaw = rawPath['shapes'];
 
-  if (
-    !Array.isArray(pointsRaw) ||
-    !Array.isArray(easingInsRaw) ||
-    !Array.isArray(easingOutsRaw) ||
-    !Array.isArray(shapesRaw) ||
-    shapesRaw.length !== 1
-  ) {
+  if (!Array.isArray(pointsRaw) || !Array.isArray(shapesRaw) || shapesRaw.length !== 1) {
     return undefined;
   }
   const contour: unknown = shapesRaw[0];
