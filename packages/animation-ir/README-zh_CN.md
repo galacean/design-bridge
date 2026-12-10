@@ -84,7 +84,7 @@ assertIRScene(scene);
 | `image` | `content.assetId` 引用图片资源，可选 `sourceRect` 图集裁剪与 `spriteSheet` 序列帧 | 必填，定义显示尺寸 |
 | `text` | 文本、字体、样式及文本块布局 | 固定宽高或自动高度模式必需；其他模式可选 |
 | `shape` | `content.shapes` 保存矢量图形、填充和描边 | 可选 |
-| `particle` | `content` 保存粒子数量上限、寿命和发射参数 | 必填，定义编辑区域 |
+| `particle` | `content` 保存自包含的 2D/3D 出生、发射、几何形状、渲染、生命周期、序列帧与拖尾参数 | 必填，定义编辑区域 |
 | `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪，`preserve3D` 控制向最近二维压平祖先穿透三维变换 | 可选 |
 | `null` | 可作为一组图层的变换父节点 | 可选 |
 
@@ -292,29 +292,43 @@ Shape 的所有子路径共同参与判定。开放子路径仅在填充时隐�
 
 ## 粒子
 
-`startLifetime` 是粒子出生时取样的寿命，单位是所属合成的帧，允许小数。下面的发射器在 30 fps 合成中生成寿命为 0.25 至 0.5 秒的粒子。
+粒子图层与普通图层共享同一右手等比例像素三维空间：空间量（`startSize`、发射器 `shape` 尺寸与 `offset`、爆发 `offset`、`startSpeed`、`rateOverDistance`、`linear`、`orbital.center`/`radial`、`gravity`、拖尾最小间距与宽度）统一使用像素（`px`、`px/s`、`px/s²`），时长量（`duration`、`startLifetime`、`startDelay`、`trails.lifetime`）统一使用所属合成的帧数。
 
 ```ts
 import type { IRParticleContent } from '@galacean/animation-ir';
 
 const particles: IRParticleContent = {
   maxParticles: 100,
+  duration: 60,
+  looping: true,
   startLifetime: { type: 'randomBetweenConstants', min: 7.5, max: 15 },
+  startSpeed: { type: 'constant', value: 180 },
+  startSize: { type: 'constant', value: 16 },
+  startRotation: { type: 'randomBetweenConstants', min: 0, max: 360 },
+  startColor: { type: 'randomBetweenColors', min: [1, 0.8, 0.2, 1], max: [1, 0.3, 0.1, 1] },
+  randomSeed: 42,
   emission: {
     rateOverTime: { type: 'constant', value: 12 },
-    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15 }],
+    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15, probability: 1, offset: [0, -8, 0] }],
+  },
+  shape: { type: 'cone', angle: 25, radius: 32, arc: 360, alignToDirection: true, spread: 10 },
+  renderer: { assetId: 'spark', renderMode: 'billboard', blendMode: 'add' },
+  velocityOverLifetime: {
+    gravity: [0, 600, 0],
+    gravityModifier: { type: 'curve', keyframes: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] },
   },
 };
 ```
 
-| 示例参数 | 播放效果 |
+| 模块 / 字段 | 规范契约 |
 | --- | --- |
-| `maxParticles: 100` | 同时存活的粒子最多 100 个 |
-| `startLifetime` | 每个粒子的寿命在 7.5 至 15 帧之间均匀随机取值 |
-| `emission.rateOverTime` | 持续发射，每秒 12 个粒子 |
-| `emission.bursts` | 相对图层起点，第 5 帧和第 20 帧各发射 8 个粒子 |
+| 系统与出生选项 | `maxParticles`、`duration`、`looping`、`startDelay`、`startLifetime`、`startSpeed`、`startSize`（标量或 `{ x, y, z? }`）、`startRotation`（标量 Z 简写或 `{ x?, y?, z? }`）、`startColor`、`randomSeed` |
+| `emission` | `rateOverTime`（每秒粒子数）、可选 `rateOverDistance`（每像素位移粒子数）与 `bursts`（支持 `probability` 与像素三维 `offset`） |
+| `shape` | `point`、`line`、`circle`、`rectangle`、`sphere`、`hemisphere`、`cone`、`torus`、`points`（共享 `offset`、`rotation`、`alignToDirection`、`spread`，有界几何统一用 `0..1` `thickness` 控制体/壳分布） |
+| `renderer` | 可选 `assetId`（省略时渲染为纯白 `[1, 1, 1, 1]` 方形面片）、`sourceRect`、`renderMode`、`blendMode`、`pivot`、`side` |
+| 生命周期与拖尾 | `velocityOverLifetime`（`linear`、`orbital` + `radial`、`speedModifier`、`gravity` + `gravityModifier`）、`sizeOverLifetime`、`rotationOverLifetime`、`colorOverLifetime`、`textureSheetAnimation`、`trails` |
 
-寿命和持续发射率都支持常量、随机区间和曲线。曲线横轴 `progress` 是发射周期内的归一化进度（`0..1`），纵轴 `value` 使用对应参数的单位。
+出生阶段曲线以发射器周期归一化 `progress`（`0..1`）为横轴；`*OverLifetime` 曲线以粒子个体归一化寿命（`0..1`）为横轴。
 
 **迁移按秒保存的粒子寿命**
 

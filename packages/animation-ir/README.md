@@ -88,7 +88,7 @@ Pass shared assets as its second argument.
 | `image` | `content.assetId` references an image, with optional `sourceRect` and `spriteSheet` | Required, sets the display size |
 | `text` | Text, font, styles, and block layout | Required for fixed or auto-height layout; otherwise optional |
 | `shape` | `content.shapes` holds vector geometry, fills, and strokes | Optional |
-| `particle` | `content` holds capacity, lifetime, and emission parameters | Required, defines the editing area |
+| `particle` | `content` holds self-contained 2D/3D birth, emission, shape, renderer, lifetime, flipbook, and trail parameters | Required, defines the editing area |
 | `precomp` | `content.compositionId` selects the source, `clipToBounds` controls canvas clipping, `preserve3D` passes 3D transforms to the nearest 2D-flattening ancestor | Optional |
 | `null` | Transform parent for other layers | Optional |
 
@@ -322,31 +322,47 @@ frame order, clamping before the first and after the last keyframe, with `[A.fra
 
 ## Particles
 
-`startLifetime` is sampled at birth and measured in the owning composition's frames, including fractional frames.
-In a 30 fps composition, this emitter produces particles that live for 0.25 to 0.5 seconds.
+Particle layers share the same right-handed pixel 3D space as ordinary layers. Spatial quantities (`startSize`, emitter
+`shape` dimensions and `offset`, burst `offset`, `startSpeed`, `rateOverDistance`, `linear`, `orbital.center`/`radial`,
+`gravity`, and trail distances/widths) use pixels (`px`, `px/s`, `px/s²`), while durations (`duration`,
+`startLifetime`, `startDelay`, and `trails.lifetime`) use the owning composition's frames.
 
 ```ts
 import type { IRParticleContent } from '@galacean/animation-ir';
 
 const particles: IRParticleContent = {
   maxParticles: 100,
+  duration: 60,
+  looping: true,
   startLifetime: { type: 'randomBetweenConstants', min: 7.5, max: 15 },
+  startSpeed: { type: 'constant', value: 180 },
+  startSize: { type: 'constant', value: 16 },
+  startRotation: { type: 'randomBetweenConstants', min: 0, max: 360 },
+  startColor: { type: 'randomBetweenColors', min: [1, 0.8, 0.2, 1], max: [1, 0.3, 0.1, 1] },
+  randomSeed: 42,
   emission: {
     rateOverTime: { type: 'constant', value: 12 },
-    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15 }],
+    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15, probability: 1, offset: [0, -8, 0] }],
+  },
+  shape: { type: 'cone', angle: 25, radius: 32, arc: 360, alignToDirection: true, spread: 10 },
+  renderer: { assetId: 'spark', renderMode: 'billboard', blendMode: 'add' },
+  velocityOverLifetime: {
+    gravity: [0, 600, 0],
+    gravityModifier: { type: 'curve', keyframes: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] },
   },
 };
 ```
 
-| Example setting | Playback |
+| Module / field | Contract |
 | --- | --- |
-| `maxParticles: 100` | Up to 100 particles alive at once |
-| `startLifetime` | Uniform random duration from 7.5 to 15 frames per particle |
-| `emission.rateOverTime` | Continuous emission at 12 particles per second |
-| `emission.bursts` | Eight particles at each of two offsets, 5 and 20 frames after the layer starts |
+| System & birth | `maxParticles`, `duration`, `looping`, `startDelay`, `startLifetime`, `startSpeed`, `startSize` (scalar or `{ x, y, z? }`), `startRotation` (scalar Z or `{ x?, y?, z? }`), `startColor`, `randomSeed` |
+| `emission` | `rateOverTime` (particles/sec), optional `rateOverDistance` (particles/px), and `bursts` (with optional `probability` and pixel 3D `offset`) |
+| `shape` | `point`, `line`, `circle`, `rectangle`, `sphere`, `hemisphere`, `cone`, `torus`, or `points` (with shared `offset`, `rotation`, `alignToDirection`, `spread`, and `0..1` `thickness` where applicable) |
+| `renderer` | Optional `assetId` (omitted renders a white `[1, 1, 1, 1]` quad), `sourceRect`, `renderMode`, `blendMode`, `pivot`, `side` |
+| Lifetime & trails | `velocityOverLifetime` (`linear`, `orbital` + `radial`, `speedModifier`, `gravity` + `gravityModifier`), `sizeOverLifetime`, `rotationOverLifetime`, `colorOverLifetime`, `textureSheetAnimation`, `trails` |
 
-Lifetime and continuous emission rate each accept a constant, a random range, or a curve. A curve's horizontal axis
-is normalized emitter `progress` (`0..1`). The vertical axis, `value`, uses the parameter's unit.
+Birth curves evaluate over normalized emitter cycle `progress` (`0..1`), whereas `*OverLifetime` curves evaluate over
+normalized particle age (`0..1`).
 
 **Migrating lifetimes stored in seconds**
 
