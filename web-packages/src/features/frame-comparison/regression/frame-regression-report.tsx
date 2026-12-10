@@ -2,6 +2,7 @@ import './frame-regression.css';
 import { useEffect, useState, type ReactNode } from 'react';
 import WorkbenchHeader from '../../../components/workbench-header';
 import { runFrameRegression, type FrameRegressionOptions } from './run-frame-regression';
+import { startFrameRegressionReporting, type FrameRegressionProgress } from './frame-regression-progress';
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -82,11 +83,15 @@ export default function FrameRegressionReport({
   controlsAs: Controls = 'p', collapsibleLog = false, galleryTitle,
 }: FrameRegressionReportProps) {
   const [status, setStatus] = useState('准备中...');
+  const [deliveryError, setDeliveryError] = useState('');
 
   useEffect(() => {
     let disposed = false;
     const abortController = new AbortController();
     let stopSession: (() => void) | null = null;
+
+    let currentProgress: FrameRegressionProgress = { status: 'loading', total: 0, passed: 0, failed: 0, skipped: 0 };
+    const stopReporting = startFrameRegressionReporting(() => currentProgress, setDeliveryError);
     const stop = () => {
       abortController.abort();
       stopSession?.();
@@ -121,17 +126,25 @@ export default function FrameRegressionReport({
           mochaRoot,
           galleryRoot,
           signal: abortController.signal,
+          onProgress: progress => {
+            currentProgress = progress;
+            setStatus(progress.error ??
+              `${progress.status === 'completed' ? '已完成' : '执行中'}：` +
+              `${progress.passed + progress.failed + progress.skipped}/${progress.total}，` +
+              `通过 ${progress.passed}，失败 ${progress.failed}，跳过 ${progress.skipped}`);
+          },
         });
 
         stopSession = session.stop;
         if (abortController.signal.aborted) { stopSession(); }
-
-        if (!disposed && !abortController.signal.aborted) {
-          setStatus(`已加载 ${session.fixtureCount} 个文件，下方报告显示执行进度与结果`);
-        }
       } catch (error) {
         if (!disposed && !abortController.signal.aborted) {
-          setStatus(`初始化失败: ${(error as Error).message}`);
+          const message = `初始化失败: ${error instanceof Error ? error.message : String(error)}`;
+
+          setStatus(message);
+          currentProgress = {
+            status: 'error', total: 0, passed: 0, failed: 0, skipped: 0, error: message,
+          };
         }
       }
     }
@@ -140,6 +153,7 @@ export default function FrameRegressionReport({
 
     return () => {
       disposed = true;
+      stopReporting();
       signal?.removeEventListener('abort', stop);
       stop();
     };
@@ -154,6 +168,7 @@ export default function FrameRegressionReport({
           {children}
         </Controls>
         <p role="status" className="mb-3 text-[12px] text-[var(--workbench-muted)]">{status}</p>
+        {deliveryError !== '' && <p role="alert" className="mb-3 text-[var(--coral)]">{deliveryError}</p>}
 
         {collapsibleLog ? (
           <details className="ui-soft-panel ui-regression-log">
