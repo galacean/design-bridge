@@ -1,8 +1,11 @@
+import type { FrameRegressionProgress } from './frame-regression-progress';
+
 export interface FrameRegressionOptions {
   mochaRoot: HTMLElement;
   galleryRoot: HTMLElement;
   signal?: AbortSignal;
   registerSuite: (root: HTMLElement, options: { signal?: AbortSignal }) => Promise<number>;
+  onProgress?: (progress: FrameRegressionProgress) => void;
 }
 
 interface FrameRegressionSession {
@@ -15,6 +18,7 @@ type MochaLike = {
   reporter?: (name: string) => void;
   run: () => {
     abort?: () => void;
+    on?: (event: 'pass' | 'fail' | 'pending' | 'end', listener: () => void) => unknown;
   };
   dispose?: () => void;
   suite?: {
@@ -68,7 +72,7 @@ function configureMocha(mochaApi: MochaLike): void {
 }
 
 export async function runFrameRegression(options: FrameRegressionOptions): Promise<FrameRegressionSession> {
-  const { mochaRoot, galleryRoot, signal, registerSuite } = options;
+  const { mochaRoot, galleryRoot, signal, registerSuite, onProgress } = options;
 
   if (!window.Mocha && !window.mocha) {
     throw new Error('Mocha is not loaded');
@@ -99,11 +103,34 @@ export async function runFrameRegression(options: FrameRegressionOptions): Promi
     };
   }
 
+  let stopped = false;
+  const progress: FrameRegressionProgress = {
+    status: fixtureCount === 0 ? 'error' : 'running',
+    total: fixtureCount, passed: 0, failed: 0, skipped: 0,
+    ...(fixtureCount === 0 ? { error: '没有匹配的测试素材。' } : {}),
+  };
+  const reportProgress = () => {
+    if (!stopped && !signal?.aborted) { onProgress?.({ ...progress }); }
+  };
+
+  reportProgress();
   const runner = mochaApi.run();
+
+  for (const [event, field] of [['pass', 'passed'], ['fail', 'failed'], ['pending', 'skipped']] as const) {
+    runner.on?.(event, () => {
+      progress[field]++;
+      reportProgress();
+    });
+  }
+  runner.on?.('end', () => {
+    if (fixtureCount > 0) { progress.status = 'completed'; }
+    reportProgress();
+  });
 
   return {
     fixtureCount,
     stop: () => {
+      stopped = true;
       runner?.abort?.();
     },
   };

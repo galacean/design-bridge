@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "test:dsl-validator": "pnpm --filter @galacean/dsl-ir exec vitest run tests/validator.test.ts",
+    "test:frame": "node scripts/run-frame-tests.mjs",
     "test": "vitest run"
   },
   "dependencies": {

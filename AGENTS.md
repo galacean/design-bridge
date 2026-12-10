@@ -43,14 +43,16 @@ pnpm dev:site
 pnpm lint
 pnpm check:ts
 pnpm test
+pnpm test:frame
 pnpm build
 make build-site
 ```
 
-- `pnpm dev` 启动 `web-packages`，默认地址为 `http://localhost:8080`。
+- `pnpm dev` 启动 `web-packages`，优先使用 `http://localhost:8080`；端口被占用时自动递增，实际地址以终端输出为准。
 - `pnpm dev:site` 启动 `site`，默认地址为 `http://localhost:8081`，开发时使用 workspace 依赖源码。
 - `pnpm check:ts` 使用根 `tsconfig.check.json` 检查包、前端和测试，不逐包执行独立配置。
 - `pnpm test` 递归执行所有子 workspace 的 `test` 脚本，包含转换包、工作台和站点。
+- `pnpm test:frame` 启动本地服务并并行打开三个帧对比页面，等待全部完成后按结果退出；可用 `--max=1` 抽样验证。
 - `pnpm build` 构建所有包；仅在需要验证发布产物时运行。
 - `make site-data` 经共享 docs-tools 依次同步手册、生成 API 文档与 package README JSON、构建搜索索引，数据写入 `site/data/`。
 - `make build-site` 先执行 `site-data`，再构建静态站点和路由；分别发布 `site/data/` 到 CDN、`site/dist/` 到站点托管环境。
