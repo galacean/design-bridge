@@ -85,7 +85,7 @@ assertIRScene(scene);
 | `text` | 文本、字体、样式及文本块布局 | 固定宽高或自动高度模式必需；其他模式可选 |
 | `shape` | `content.shapes` 保存矢量图形、填充和描边 | 可选 |
 | `particle` | `content` 保存自包含的 2D/3D 出生、发射、几何形状、渲染、生命周期、序列帧与拖尾参数 | 必填，定义编辑区域 |
-| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪，`preserve3D` 控制向最近二维压平祖先穿透三维变换 | 可选 |
+| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪，`preserve3D` 控制向最近二维压平祖先穿透三维变换（要求 `normal` 混合且不含 `clipToBounds`、`masks`、`matte`） | 可选 |
 | `null` | 可作为一组图层的变换父节点 | 可选 |
 
 `layers[0]` 位于最底层，最后一项位于最顶层。`parentId` 让子图层继承同一合成中父图层的变换。子图层的绘制顺序、可见性和活动区间各自独立。
@@ -324,9 +324,9 @@ const particles: IRParticleContent = {
 | --- | --- |
 | 系统与出生选项 | `maxParticles`、`duration`、`looping`、`startDelay`、`startLifetime`、`startSpeed`、`startSize`（标量或 `{ x, y, z? }`）、`startRotation`（标量 Z 简写或 `{ x?, y?, z? }`）、`startColor`、`randomSeed` |
 | `emission` | `rateOverTime`（每秒粒子数）、可选 `rateOverDistance`（每像素位移粒子数）与 `bursts`（支持 `probability` 与像素三维 `offset`） |
-| `shape` | `point`、`line`、`circle`、`rectangle`、`sphere`、`hemisphere`、`cone`、`torus`、`points`（共享 `offset`、`rotation`、`alignToDirection`、`spread`，有界几何统一用 `0..1` `thickness` 控制体/壳分布） |
+| `shape` | `point`、`line`、`circle`、`rectangle`、`sphere`、`hemisphere`、`cone`、`torus`、`points`（共享 `offset`、`rotation`、`arcMode`、`alignToDirection`、`upDirection`、`spread`，有界几何统一用 `0..1` `thickness` 控制体/壳分布；`0..360` `arc` 在局部 XY 平面从 `+X` 向 `-Y` 逆时针扫掠） |
 | `renderer` | 可选 `assetId`（省略时渲染为纯白 `[1, 1, 1, 1]` 方形面片）、`sourceRect`、`renderMode`、`blendMode`、`pivot`、`side` |
-| 生命周期与拖尾 | `velocityOverLifetime`（`linear`、`orbital` + `radial`、`speedModifier`、`gravity` + `gravityModifier`）、`sizeOverLifetime`、`rotationOverLifetime`、`colorOverLifetime`、`textureSheetAnimation`、`trails` |
+| 生命周期与拖尾 | `velocityOverLifetime`（`linear`、`orbital` + `radial`、`speedModifier`、`gravity` + `gravityModifier`）、`sizeOverLifetime`、`rotationOverLifetime`（`deg/s` 角速度）、`colorOverLifetime`、`textureSheetAnimation`、`trails` |
 
 出生阶段曲线以发射器周期归一化 `progress`（`0..1`）为横轴；`*OverLifetime` 曲线以粒子个体归一化寿命（`0..1`）为横轴。
 
@@ -337,7 +337,7 @@ const particles: IRParticleContent = {
 
 ## 资源
 
-图片图层和形状纹理通过 `assetId` 共享图片，文字图层通过 `fontAssetId` 选择字体。
+图片图层、形状纹理以及粒子渲染器/拖尾通过 `assetId` 共享图片，文字图层通过 `fontAssetId` 选择字体。
 
 | `source.kind` | 数据 | 适用资源 |
 | --- | --- | --- |

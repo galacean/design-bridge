@@ -89,7 +89,7 @@ Pass shared assets as its second argument.
 | `text` | Text, font, styles, and block layout | Required for fixed or auto-height layout; otherwise optional |
 | `shape` | `content.shapes` holds vector geometry, fills, and strokes | Optional |
 | `particle` | `content` holds self-contained 2D/3D birth, emission, shape, renderer, lifetime, flipbook, and trail parameters | Required, defines the editing area |
-| `precomp` | `content.compositionId` selects the source, `clipToBounds` controls canvas clipping, `preserve3D` passes 3D transforms to the nearest 2D-flattening ancestor | Optional |
+| `precomp` | `content.compositionId` selects the source, `clipToBounds` controls canvas clipping, `preserve3D` passes 3D transforms to the nearest 2D-flattening ancestor (requires `normal` blend without `clipToBounds`, `masks`, or `matte`) | Optional |
 | `null` | Transform parent for other layers | Optional |
 
 `layers[0]` draws at the back and the last layer draws at the front. Set `parentId` to inherit a transform from a layer
@@ -357,9 +357,9 @@ const particles: IRParticleContent = {
 | --- | --- |
 | System & birth | `maxParticles`, `duration`, `looping`, `startDelay`, `startLifetime`, `startSpeed`, `startSize` (scalar or `{ x, y, z? }`), `startRotation` (scalar Z or `{ x?, y?, z? }`), `startColor`, `randomSeed` |
 | `emission` | `rateOverTime` (particles/sec), optional `rateOverDistance` (particles/px), and `bursts` (with optional `probability` and pixel 3D `offset`) |
-| `shape` | `point`, `line`, `circle`, `rectangle`, `sphere`, `hemisphere`, `cone`, `torus`, or `points` (with shared `offset`, `rotation`, `alignToDirection`, `spread`, and `0..1` `thickness` where applicable) |
+| `shape` | `point`, `line`, `circle`, `rectangle`, `sphere`, `hemisphere`, `cone`, `torus`, or `points` (with shared `offset`, `rotation`, `arcMode`, `alignToDirection`, `upDirection`, `spread`, and `0..1` `thickness` where applicable; `arc` in `0..360` sweeps counter-clockwise from `+X` toward `-Y`) |
 | `renderer` | Optional `assetId` (omitted renders a white `[1, 1, 1, 1]` quad), `sourceRect`, `renderMode`, `blendMode`, `pivot`, `side` |
-| Lifetime & trails | `velocityOverLifetime` (`linear`, `orbital` + `radial`, `speedModifier`, `gravity` + `gravityModifier`), `sizeOverLifetime`, `rotationOverLifetime`, `colorOverLifetime`, `textureSheetAnimation`, `trails` |
+| Lifetime & trails | `velocityOverLifetime` (`linear`, `orbital` + `radial`, `speedModifier`, `gravity` + `gravityModifier`), `sizeOverLifetime`, `rotationOverLifetime` (`deg/s`), `colorOverLifetime`, `textureSheetAnimation`, `trails` |
 
 Birth curves evaluate over normalized emitter cycle `progress` (`0..1`), whereas `*OverLifetime` curves evaluate over
 normalized particle age (`0..1`).
@@ -372,7 +372,7 @@ normalized particle age (`0..1`).
 
 ## Assets
 
-Image layers and shape textures share images by `assetId`. Text layers select a font by `fontAssetId`.
+Image layers, shape textures, and particle renderers/trails share images by `assetId`. Text layers select a font by `fontAssetId`.
 
 | `source.kind` | Data | Used by |
 | --- | --- | --- |

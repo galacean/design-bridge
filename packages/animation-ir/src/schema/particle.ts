@@ -226,7 +226,8 @@ export interface IRParticleLineShape extends IRParticleShapeBase {
 }
 
 /**
- * Planar XY circular emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`).
+ * Planar XY circular emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`,
+ * sweeping counter-clockwise from `+X` toward `-Y` in local space).
  * `thickness` in `0..1` controls radial fill (`1` default = filled disc, `0` = outer perimeter ring).
  */
 export interface IRParticleCircleShape extends IRParticleShapeBase {
@@ -248,7 +249,8 @@ export interface IRParticleRectangleShape extends IRParticleShapeBase {
 }
 
 /**
- * 3D spherical emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`).
+ * 3D spherical emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`,
+ * sweeping counter-clockwise from `+X` toward `-Y` in the local XY plane).
  * `thickness` in `0..1` controls radial fill (`1` default = solid sphere, `0` = spherical shell).
  */
 export interface IRParticleSphereShape extends IRParticleShapeBase {
@@ -259,7 +261,8 @@ export interface IRParticleSphereShape extends IRParticleShapeBase {
 }
 
 /**
- * 3D hemisphere emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`).
+ * 3D hemisphere emitter (`radius >= 0` in pixels, `arc` in `0..360` degrees, default `360`,
+ * sweeping counter-clockwise from `+X` toward `-Y` in the local XY plane).
  * `thickness` in `0..1` controls radial fill (`1` default = solid hemisphere, `0` = hemispherical shell).
  */
 export interface IRParticleHemisphereShape extends IRParticleShapeBase {
@@ -270,7 +273,8 @@ export interface IRParticleHemisphereShape extends IRParticleShapeBase {
 }
 
 /**
- * 3D cone / frustum emitter (`angle` in `0..90` degrees, `radius >= 0` base radius in pixels).
+ * 3D cone / frustum emitter (`angle` in `0..90` degrees, `radius >= 0` base radius in pixels;
+ * `arc` in `0..360` sweeps counter-clockwise from `+X` toward `-Y` in the local XY base plane).
  * `emitFrom` defaults to `'base'`; `'volume'` distributes births along `length` (`>= 0` pixels, default `radius`).
  */
 export interface IRParticleConeShape extends IRParticleShapeBase {
@@ -283,7 +287,8 @@ export interface IRParticleConeShape extends IRParticleShapeBase {
 }
 
 /**
- * 3D torus emitter (`radius >= 0` major ring radius and `tubeRadius >= 0` cross-section tube radius in pixels).
+ * 3D torus emitter (`radius >= 0` major ring radius and `tubeRadius >= 0` cross-section tube radius in pixels;
+ * `arc` in `0..360` sweeps counter-clockwise from `+X` toward `-Y` in the local XY plane).
  * `thickness` in `0..1` controls tube fill (`1` default = solid tube, `0` = tube surface).
  */
 export interface IRParticleTorusShape extends IRParticleShapeBase {
@@ -353,7 +358,10 @@ export interface IRParticleRenderer {
 export interface IRParticleVelocityOverLifetime {
   /** Additive linear velocity (`px/s`) in pixel 3D space. */
   linear?: IRParticleAxisExpressions;
-  /** Orbital angular velocity (`deg/s`) around local `center` (`px`, default `[0, 0, 0]`) plus optional radial speed (`px/s`). */
+  /**
+   * Orbital angular velocity (`deg/s`) around local `center` (`px`, default `[0, 0, 0]`)
+   * plus optional radial speed (`px/s`).
+   */
   orbital?: IRParticleAxisExpressions & {
     center?: IRVec3;
     radial?: IRParticleScalarExpression;
@@ -380,7 +388,10 @@ export interface IRParticleTextureSheetAnimation {
   columns: number;
   /** Active frame count in row-major order (`1 .. rows * columns`); defaults to `rows * columns`. */
   totalFrames?: number;
-  /** Initial zero-based frame index (`>= 0`) sampled at birth (supports random static tile selection); defaults to `0`. */
+  /**
+   * Initial zero-based frame index (`>= 0`) sampled at birth (supports random static tile selection);
+   * defaults to `0`.
+   */
   startFrame?: IRParticleScalarExpression;
   /** Normalized `0..1` frame progression curve over particle age `0..1`; defaults to linear `0 -> 1`. */
   frameOverLifetime?: IRParticleScalarExpression;
@@ -417,7 +428,8 @@ export interface IRParticleTrail {
  * Birth curves (`startLifetime`, `startSpeed`, `startSize`, `startRotation`, `startColor` gradient, `emission.rate*`)
  * evaluate over normalized emitter cycle progress `((frame - inFrame - startDelay) / cycleDuration) mod 1` in `[0, 1]`,
  * where `cycleDuration` defaults to `outFrame - inFrame`.
- * Lifetime modifiers (`*OverLifetime`, `textureSheetAnimation.frameOverLifetime`) evaluate over normalized particle age `0..1`.
+ * Lifetime modifiers (`*OverLifetime`, `textureSheetAnimation.frameOverLifetime`) evaluate
+ * over normalized particle age `0..1`.
  * Deterministic seek-invariant playback derives per-candidate random draws statelessly from
  * `(randomSeed ?? 0, candidateIndex, channel)`, discarding candidate births while live count equals
  * `maxParticles` without rewinding `candidateIndex`.
@@ -433,11 +445,20 @@ export interface IRParticleContent {
   startDelay?: IRParticleStartDelayExpression;
   /** Positive particle lifetime in owning Composition frames, sampled at birth. Fractional frames are supported. */
   startLifetime: IRParticleScalarExpression;
-  /** Initial speed along the emitter shape's birth direction in `px/s`; defaults to `{ type: 'constant', value: 0 }`. */
+  /**
+   * Initial speed along the emitter shape's birth direction in `px/s`;
+   * defaults to `{ type: 'constant', value: 0 }`.
+   */
   startSpeed?: IRParticleScalarExpression;
-  /** Initial quad size in pixels (`>= 0`, uniform scalar or `{ x, y, z? }`); defaults to `{ type: 'constant', value: 10 }`. */
+  /**
+   * Initial quad size in pixels (`>= 0`, uniform scalar or `{ x, y, z? }`);
+   * defaults to `{ type: 'constant', value: 10 }`.
+   */
   startSize?: IRParticleSizeExpression;
-  /** Initial Z-axis angle (scalar shorthand) or 3D Euler rotation (`{ x?, y?, z? }` in `Rx * Ry * Rz` degrees); defaults to `0`. */
+  /**
+   * Initial Z-axis angle (scalar shorthand) or 3D Euler rotation (`{ x?, y?, z? }` in `Rx * Ry * Rz` degrees);
+   * defaults to `0`.
+   */
   startRotation?: IRParticleRotationExpression;
   /** Initial straight-alpha sRGB color; defaults to `{ type: 'constant', color: [1, 1, 1, 1] }`. */
   startColor?: IRParticleColorExpression;

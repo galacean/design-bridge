@@ -62,8 +62,9 @@ independent binding and its original Item order. Because GE does not provide pri
 stores `[0, 0, previewWidth, previewHeight]` as fallback `authoringBounds`, marked `authoringBoundsSource: 'source_preview'`.
 Pass `particleAuthoringBounds` to import authored or reviewed activity regions by source GE Composition ID.
 Source GE may omit an unused `animations` collection; when present, it must be an array.
-Scenes without ParticleSystem components store empty group and Layer arrays. Complete renderer, shape, and resource
-data remains in the GE-owned layer payload rather than this layout index.
+Scenes without ParticleSystem components store empty group and Layer arrays. Normalized emitter, shape, renderer,
+motion, color, flipbook, and trail parameters enter `IRParticleContent`, while GE-only fields remain in the optional
+GE-owned layer payload rather than this layout index.
 
 ### Particle spatial adaptation
 
@@ -183,11 +184,12 @@ const roundTripped = convertIRToGE(imported.scene, {
 });
 ```
 
-The IR scene remains valid without the sidecar. Most supported layer types are also exportable without it. Particle
-layers require their trusted GE sidecar for export because renderer, shape, and resource bindings are outside the
-source-neutral particle contract. Supplying the sidecar restores compatible GE object-pool data, raw
-animation payloads, component property tracks, camera configuration, renderer and geometry settings, masks,
-precomposition payloads, sprite metadata, particle payloads, and source hierarchy data.
+The IR scene remains valid without the sidecar, and all supported IR layer types — including 2D/3D particle layers —
+can be exported directly to playable GE 3.10 JSONScene without `preservedData`. Supplying the sidecar restores
+compatible GE object-pool data, raw animation payloads, component property tracks, camera configuration, renderer and
+geometry settings, masks, precomposition payloads, sprite metadata, GE-only particle fields (`particleFollowParent`,
+`forceTarget`, `asMovement`/`asRotation`, `interaction`, `occlusion`, per-cycle `burstOffsets`, and unedited raw
+expressions), and source hierarchy data.
 
 ### Export edited IR with retained GE data
 
@@ -237,13 +239,13 @@ requires approximation or GE-owned preserved data. Keeping a raw payload does no
 | Transform animation | Partial | Maps isotropic 3D pixel coordinates (`z_ir = -z_ge / ratio`), 3D spatial tangents, `Rx*Ry*Rz` rotations (`rx = -gx`), and base-scale multipliers; raw encodings stay in the sidecar. |
 | GE runtime graphs | Preserved | Effect, post-processing, model/lighting, FFD, video, camera controllers, and Animator objects remain GE-owned. |
 | Component property tracks | Partial | Reconnects source component tracks and playable assets through preserved data. |
-| Camera and renderer settings | Partial | Normalizes static axis-aligned cameras into `IRComposition.perspective` (and exports `IRPerspective` without sidecars); retains rotated cameras, depth/render settings, and geometry in preserved data. |
+| Camera and renderer settings | Partial | Normalizes static axis-aligned cameras into `IRComposition.perspective` (exports `IRPerspective` without sidecars and warns on far-plane clipping via `GE_PERSPECTIVE_FAR_CLIPPED`); retains rotated cameras, depth/render settings, and geometry in preserved data. |
 | Sprite metadata | Partial | Tint, atlas splits, sampling settings, alternate image URLs, and texture sheets use preserved data. |
 | Text and shape paints | Partial | Normalizes text metrics; gradients missing endpoints are dropped with a warning. |
 | Shape property & trim export | Partial | Maps static and keyframed custom path morphing, parametric dimensions/roundness, synchronous `strokeTrimPath` / `fillTrimPath`, stroke width, solid colors/opacity, and gradient endpoints via `ShapeComponent` property tracks (animated gradient color stops use initial stops with a warning). |
 | Mask references | Partial | Single resolvable masks; multiple or unresolved references remain source-specific. |
-| Precomp export | Partial | Opacity, nonzero source start, and stretch can cause diagnostics; clipping composes with masks. |
-| Particle editing | Partial | Maps supported parameters; export needs trusted source renderer, shape, and resources. |
+| Precomp & 3D pass-through | Partial | Maps `preserve3D` (propagating 3D `intrinsicScale` and reporting `GE_PRECOMP_3D_FLATTENED` / `GE_PRECOMP_2D_FLATTEN_UNSUPPORTED` when 2D modifiers or flattening differ from GE); opacity, nonzero source start, and stretch can cause diagnostics; clipping composes with masks. |
+| Particle conversion | Partial | Bidirectionally maps 2D/3D `IRParticleContent` (cycle timing, birth options, emission & burst offsets, emitter shapes, renderer & UV splits, velocity/gravity, size/rotation/color over lifetime, flipbook sheets, and trails) in pixel-3D space and synthesizes `ParticleSystem` directly from pure IR without `preservedData`; GE-only and IR-only features emit diagnostics while GE-only payloads round-trip via `preservedData`. |
 | Particle opacity animation | Unsupported | Static opacity is applied; animated opacity produces an export warning. |
 | Luminance matte export | Unsupported | Not generated; reports `GE_MATTE_MODE_UNSUPPORTED`. |
 | Other item / plugin types | Preserved | Items outside the mapped subset remain in the sidecar with `GE_RUNTIME_ITEM_PRESERVED`. |
@@ -309,11 +311,14 @@ are omitted and reported as
 
 Use `updateGEToIRPreservedData` for an edited scene. It derives all supported invalidations from the difference
 between the baseline and updated IR scenes; layer-level lookup and invalidation remain internal implementation details.
-Composition bindings also retain camera configuration. Property tracks are discarded when layer type or timing changes;
+Composition bindings also retain camera configuration. Editing a composition's `width`, `height`, or `perspective`
+invalidates its retained camera, world-space `position`/`anchor` bindings, and affected Precomp `scale` bindings while
+rescaling retained world-space particle fields. Property tracks are discarded when layer type or timing changes;
 content or bounds edits invalidate property tracks, and opacity edits invalidate color tracks. Asset replacement
-invalidates texture metadata; scale edits invalidate both the raw scale curve and its base.
-Composition bindings cover imported content. Newly authored compositions do not need a source binding, while particle
-layers still require their trusted GE payload. Export retains the source minimum web player version and binary slots.
+invalidates texture metadata; scale edits invalidate both the raw scale curve and its base; editing particle
+`startLifetime` (or composition `frameRate`) invalidates coupled `textureSheetAnimation` and `rotationOverLifetime`
+payloads. Composition bindings cover imported content; newly authored compositions and particle layers do not require a
+source binding. Export retains the source minimum web player version and binary slots when `preservedData` is supplied.
 
 ## Data boundaries
 
@@ -325,13 +330,20 @@ layers still require their trusted GE payload. Export retains the source minimum
 - External image and font resources entering IR must resolve to absolute URLs or Data URLs.
 - Conversion diagnostics report normalization, approximation, dropped data, and unsupported features.
 - Applications compose GE and DSL adapters through Animation IR. Their production code must not depend on each other.
-- Particle import maps editable GE `options` fields to flat IR particle content, normalizes supported GE scalar forms
-  to the IR curve model, and keeps engine-only particle data in the trusted sidecar. GE `options.startLifetime`
-  uses seconds. Import and export convert it to and from IR `startLifetime` using the owning composition's
-  frame rate. Export applies `maxParticles`, the lifetime expression,
-  `rateOverTime`, `bursts`, Layer blend mode, anchor, and static opacity to that baseline instead of fabricating
-  renderer, shape, or resource defaults. Animated Particle Layer opacity is reported as unsupported because GE has
-  no timeline-compatible Particle renderer opacity target.
+- Particle conversion bidirectionally maps GE `ParticleSystem` modules (`options`, `emission` and `burstOffsets`,
+  `shape`, `renderer` and `splits`, `positionOverLifetime`, `sizeOverLifetime`, `rotationOverLifetime`,
+  `colorOverLifetime`, `textureSheetAnimation`, and `trails`) to and from pixel-3D `IRParticleContent`. Particle emitter
+  local origin is `[0, 0, 0]` (GE `(0, 0, 0)` maps directly to IR canvas center `[width / 2, height / 2, 0]` without
+  Sprite bounds offset). Durations, lifetimes, and `textureSheetAnimation.animationDuration` convert with the owning
+  composition's frame rate; `rotationOverLifetime` converts between IR angular velocity (`deg/s`) and GE `2.11.0`
+  cumulative angle curves (`asRotation: true`); spatial lengths/speeds/accelerations convert with the camera `ratio`;
+  3D vectors map via `(x, -y, -z)`; static 3D particle Euler rotations decompose exactly between GE particle
+  `Rz(-gz)*Ry(-gy)*Rx(-gx)` and IR `Rx*Ry*Rz` (dynamic multi-axis rotations report an approximation diagnostic); quad
+  `renderer.pivot` maps to GE `renderer.anchor` (`[pivotX - 0.5, 0.5 - pivotY]`); `options.startColor` uses `0..1`
+  floats while lifetime/trail color ramps use `0..255` bytes. Pure-IR particle layers synthesize complete GE 3.10
+  `ParticleSystem` components without requiring `preservedData`; when `preservedData` is supplied, normalized IR edits
+  override conflicting fields while retaining GE-only particle properties. Animated Particle Layer opacity is reported
+  as unsupported because GE has no timeline-compatible Particle renderer opacity target.
 - Particle random endpoints are ordered for IR validation, and curves are cropped to emitter progress `[0, 1]`.
   Unedited parameters retain their original GE expressions to preserve evaluation and seeded random order. Negative
   item dimensions become positive local bounds with reflection in the scale channel.
@@ -384,6 +396,10 @@ interface IRToGEResult {
 interface GEToIROptions {
   frameRate: number;
   resourceBaseUrl?: string;
+  particleAuthoringBounds?: Readonly<Record<string, {
+    bounds: readonly [x: number, y: number, width: number, height: number];
+    source: 'authored' | 'reviewed_multiframe_playback';
+  }>>;
 }
 
 interface IRToGEOptions {
@@ -393,6 +409,9 @@ interface IRToGEOptions {
     scene: IRScene;
     preservedData: GEToIRPreservedData;
     idMap: Readonly<Record<string, string>>;
+    authoringBounds?: readonly [x: number, y: number, width: number, height: number];
+    particleTextureFills?: Readonly<Record<string, number>>;
+    sizeCompensation?: boolean | number;
   }[];
 }
 ```
@@ -426,7 +445,7 @@ src/
   ge2ir/                   GE parsing, mapping, assembly, and post-processing
   ir2ge/                   IR conversion, GE generation, assembly, and post-processing
   particle/                Particle fragment extraction, layout, and host-scene merge
-  common/                  Coordinate, DataPath, JSON, ID, and math utilities
+  common/                  Coordinate, camera/3D spatial, particle, DataPath, JSON, ID, and math utilities
   conversion.ts            Public conversion result and option types
   preserved-data.ts        GE-owned composition and layer data contract
   layer-preserved-data.ts  Layer data lookup and field invalidation

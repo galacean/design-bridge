@@ -44,9 +44,10 @@ export function resolveLayerGenerationStrategy(
   const bounds = getLayerLocalBounds(layer);
   const anchor = getStaticAnchor3D(layer);
   const needs3DZPivot =
-    (layer.type === 'image' || layer.type === 'solid' || layer.type === 'text') &&
-    bounds.width > 0 &&
-    bounds.height > 0 &&
+    (layer.type === 'particle' ||
+      ((layer.type === 'image' || layer.type === 'solid' || layer.type === 'text') &&
+        bounds.width > 0 &&
+        bounds.height > 0)) &&
     Math.abs(anchor[2]) > 1e-6 &&
     has3DPivotTransform(layer);
 
@@ -64,6 +65,24 @@ export function resolveLayerGenerationStrategy(
 }
 
 function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds, anchor: [number, number, number]): boolean {
+  if (layer.type === 'particle') {
+    const hasNonZeroAnchor =
+      Math.abs(anchor[0]) > 1e-6 || Math.abs(anchor[1]) > 1e-6 || Math.abs(anchor[2]) > 1e-6;
+
+    if (!hasNonZeroAnchor) {
+      return false;
+    }
+    const rotation = layer.transform?.rotation;
+    const scale = layer.transform?.scale;
+    const hasRotation =
+      hasNonZeroStaticValue(rotation?.x) || hasNonZeroStaticValue(rotation?.y) || hasNonZeroStaticValue(rotation?.z) ||
+      hasMultipleKeyframes(rotation?.x) || hasMultipleKeyframes(rotation?.y) || hasMultipleKeyframes(rotation?.z);
+    const hasNonUnitOrAnimatedScale =
+      hasMultipleKeyframes(scale) ||
+      (scale?.type === 'static' && (Math.abs(scale.value[0] - 1) > 1e-6 || Math.abs(scale.value[1] - 1) > 1e-6));
+
+    return hasRotation || hasNonUnitOrAnimatedScale;
+  }
   if (layer.type !== 'image' && layer.type !== 'solid' && layer.type !== 'text') {
     return false;
   }

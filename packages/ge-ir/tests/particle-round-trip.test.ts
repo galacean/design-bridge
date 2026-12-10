@@ -111,13 +111,35 @@ function findParticleComponent(scene: Record<string, unknown>): Record<string, u
 
 describe('particle GE preservation', () => {
   it.each([
-    ['deletion', (bursts: IRParticleLayer['content']['emission']['bursts']) => bursts?.slice(1)],
-    ['insertion', (bursts: IRParticleLayer['content']['emission']['bursts']) => [
-      ...(bursts ?? []),
-      { frameOffset: 45, count: 5, cycleCount: 1, repeatIntervalFrames: 0 },
-    ]],
-    ['reordering', (bursts: IRParticleLayer['content']['emission']['bursts']) => [...(bursts ?? [])].reverse()],
-  ])('removes GE burstOffsets after Burst %s', (_operation, editBursts) => {
+    [
+      'deletion',
+      (bursts: IRParticleLayer['content']['emission']['bursts']) => bursts?.slice(1),
+      [{ index: 0, x: 4, y: 5, z: 6 }],
+    ],
+    [
+      'insertion',
+      (bursts: IRParticleLayer['content']['emission']['bursts']) => [
+        ...(bursts ?? []),
+        { frameOffset: 45, count: 5, cycleCount: 1, repeatIntervalFrames: 0 },
+      ],
+      [{ index: 0, x: 1, y: 2, z: 3 }, { index: 1, x: 4, y: 5, z: 6 }],
+    ],
+    [
+      'reordering',
+      (bursts: IRParticleLayer['content']['emission']['bursts']) => [...(bursts ?? [])].reverse(),
+      [{ index: 0, x: 4, y: 5, z: 6 }, { index: 1, x: 1, y: 2, z: 3 }],
+    ],
+    [
+      'offset clearing',
+      (bursts: IRParticleLayer['content']['emission']['bursts']) =>
+        bursts?.map(({ offset: _offset, ...rest }) => rest),
+      undefined,
+    ],
+  ])('invalidates raw GE burstOffsets and re-indexes IR burst.offset after Burst %s', (
+    _operation,
+    editBursts,
+    expectedBurstOffsets,
+  ) => {
     const sourceScene = createParticleGEScene();
     const sourceComponent = findParticleComponent(sourceScene);
     const sourceEmission = sourceComponent['emission'] as Record<string, unknown>;
@@ -151,11 +173,11 @@ describe('particle GE preservation', () => {
     const emission = findParticleComponent(exported.scene as unknown as Record<string, unknown>)['emission'] as
       Record<string, unknown>;
 
-    expect(emission['burstOffsets']).toBeUndefined();
+    expect(emission['burstOffsets']).toEqual(expectedBurstOffsets);
     expect(invalidations).toContain('particleContent.emission.burstOffsets');
   });
 
-  it('keeps GE burstOffsets when Burst values change at the same array indices', () => {
+  it('keeps GE burstOffsets when Burst values change at the same array indices with unchanged offset', () => {
     const imported = convertGEToIR(createParticleGEScene(), { frameRate: 30 });
     const updatedScene = structuredClone(imported.scene);
     const particle = getIRSceneEntryComposition(updatedScene).layers[0];
@@ -164,6 +186,7 @@ describe('particle GE preservation', () => {
       throw new Error('Expected a particle IR layer.');
     }
     particle.content.emission.bursts = [{
+      ...particle.content.emission.bursts?.[0],
       frameOffset: 30,
       count: 12,
       cycleCount: 1,
@@ -231,6 +254,7 @@ describe('particle GE preservation', () => {
     particle.content.maxParticles = 120;
     particle.content.emission.rateOverTime = { type: 'constant', value: 42 };
     particle.content.emission.bursts = [{
+      ...particle.content.emission.bursts?.[0],
       frameOffset: 30,
       count: 12,
       cycleCount: 1,
@@ -273,7 +297,7 @@ describe('particle GE preservation', () => {
     expect(spriteColorTracks).toEqual([]);
   });
 
-  it('applies normalized blend mode, anchor, and static opacity to the preserved Particle renderer', () => {
+  it('applies normalized blend mode, quad pivot, and static opacity to the preserved Particle renderer', () => {
     const imported = convertGEToIR(createParticleGEScene(), { frameRate: 30 });
     const particle = getIRSceneEntryComposition(imported.scene).layers[0];
 
@@ -281,10 +305,13 @@ describe('particle GE preservation', () => {
       throw new Error('Expected a particle IR layer.');
     }
 
-    particle.blendMode = IRBlendMode.Multiply;
+    particle.content.renderer = {
+      ...particle.content.renderer,
+      blendMode: IRBlendMode.Multiply,
+      pivot: [0.75, 0.25],
+    };
     particle.transform = {
       ...particle.transform,
-      anchor: { type: 'static', value: [100, 225, 0] },
       opacity: { type: 'static', value: 0.25 },
     };
 
@@ -295,21 +322,21 @@ describe('particle GE preservation', () => {
 
     expect(exported.diagnostics).toEqual([]);
     expect(renderer['blending']).toBe(BlendingMode.MULTIPLY);
-    expect(renderer['anchor']).toEqual([0.25, 0.75]);
+    expect(renderer['anchor']).toEqual([0.25, 0.25]);
     expect(options['startColor']).toEqual([ValueType.RGBA_COLOR, [1, 1, 1, 0.25]]);
     expect((exported.scene.miscs as unknown as Array<Record<string, unknown>>).filter(
       misc => misc['dataType'] === DataType.SpriteColorTrack,
     )).toEqual([]);
   });
 
-  it('imports Particle renderer blend mode and anchor into the common Layer contract', () => {
+  it('imports Particle renderer blend mode and quad pivot into IRParticleContent.renderer', () => {
     const scene = createParticleGEScene();
     const component = findParticleComponent(scene);
 
     component['renderer'] = {
       ...(component['renderer'] as Record<string, unknown>),
       blending: BlendingMode.MULTIPLY,
-      anchor: [0.25, 0.75],
+      anchor: [0.25, -0.25],
     };
 
     const imported = convertGEToIR(scene, { frameRate: 30 });
@@ -317,8 +344,13 @@ describe('particle GE preservation', () => {
 
     expect(particle).toMatchObject({
       type: 'particle',
-      blendMode: IRBlendMode.Multiply,
-      transform: { anchor: { type: 'static', value: [100, 225, 0] } },
+      transform: { position: { type: 'static', value: [200, 150, 0] } },
+      content: {
+        renderer: {
+          blendMode: IRBlendMode.Multiply,
+          pivot: [0.75, 0.75],
+        },
+      },
     });
   });
 
@@ -429,6 +461,7 @@ describe('particle GE preservation', () => {
     const emission = component['emission'] as Record<string, unknown>;
 
     emission['bursts'] = [{ time: 0.5, count: 20 }];
+    delete emission['burstOffsets'];
 
     const imported = convertGEToIR(scene, { frameRate: 30 });
     const layer = getIRSceneEntryComposition(imported.scene).layers[0];
@@ -537,7 +570,7 @@ describe('particle GE preservation', () => {
     expect(() => convertGEToIR(scene, { frameRate: 30 })).toThrow(error);
   });
 
-  it('refuses to fabricate a visually incomplete GE particle without trusted data', () => {
+  it('synthesizes a playable GE ParticleSystem directly from pure IR without preservedData', () => {
     const layer: IRParticleLayer = {
       id: 'particle',
       type: 'particle',
@@ -561,6 +594,24 @@ describe('particle GE preservation', () => {
       layers: [layer],
     };
 
-    expect(() => convertIRToGE(createIRScene(composition))).toThrow(/trusted GE particle data/);
+    const exported = convertIRToGE(createIRScene(composition));
+    const component = findParticleComponent(exported.scene as unknown as Record<string, unknown>);
+    const options = component['options'] as Record<string, unknown>;
+    const emission = component['emission'] as Record<string, unknown>;
+    const renderer = component['renderer'] as Record<string, unknown>;
+
+    expect(exported.diagnostics).toEqual([]);
+    expect(options).toMatchObject({
+      maxCount: 100,
+      looping: true,
+      startLifetime: [ValueType.CONSTANT, 2],
+      startColor: [ValueType.RGBA_COLOR, [1, 1, 1, 1]],
+    });
+    expect((options['startSize'] as [number, number])[1]).toBeGreaterThan(0);
+    expect(emission['rateOverTime']).toEqual([ValueType.CONSTANT, 10]);
+    expect(renderer).toMatchObject({
+      renderMode: 0,
+      anchor: [0, 0],
+    });
   });
 });

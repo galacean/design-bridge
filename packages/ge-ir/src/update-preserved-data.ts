@@ -4,11 +4,14 @@ import {
   perspectivesMatch, resolveGECameraMapping, resolveIRCameraExport, type IRCameraExportResult,
 } from './common/camera-mapping';
 import { visitDataPathReferences } from './common/data-path';
+import { scaleIRParticleScalar } from './common/particle-expression';
+import { areIRValuesClose } from './common/particle-math';
 import { compositionHas3DContent } from './common/spatial-analysis';
 import {
   invalidateEffectsLayerPreservedData,
   type EffectsLayerPreservedDataInvalidationTarget,
 } from './layer-preserved-data';
+import { scaleParticleValue } from './particle/sample-particle-values';
 import {
   assertGEToIRPreservedDataMatchesScene,
   type EffectsLayerPreservedData, type GECompositionSourceBinding, type GEToIRPreservedData,
@@ -294,9 +297,24 @@ function invalidateChangedLayerData(
         }
       }
     }
-    if (baselineLayer.type === 'particle' && updatedLayer.type === 'particle' &&
-      hasParticleBurstStructureChanged(baselineLayer, updatedLayer)) {
-      removeParticleBurstOffsets(preservedData, compositionId, baselineLayer.id, options);
+    if (baselineLayer.type === 'particle' && updatedLayer.type === 'particle') {
+      const baselineHostRatio = baselineCameraById.get(baselineComposition.id)?.ratio;
+      const updatedHostRatio = updatedCameraById.get(updatedComposition.id)?.ratio;
+
+      reconcileParticleLayerPreservedData(
+        baselineScene.assets,
+        updatedScene.assets,
+        baselineLayer,
+        updatedLayer,
+        baselineComposition.frameRate,
+        updatedComposition.frameRate,
+        hostRatioChanged,
+        baselineHostRatio,
+        updatedHostRatio,
+        preservedData,
+        compositionId,
+        options,
+      );
     }
     if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp') {
       const baselineRef = baselineCompositionById.get(baselineLayer.content.compositionId);
@@ -376,7 +394,15 @@ function invalidateChangedLayerData(
     }
   }
 
-  if (layerData?.itemTiming != null && !isValueEqual(baselineLayer.time, updatedLayer.time)) {
+  const changedParticleDuration =
+    baselineLayer.type === 'particle' &&
+    updatedLayer.type === 'particle' &&
+    baselineLayer.content.duration !== updatedLayer.content.duration;
+
+  if (
+    layerData?.itemTiming != null &&
+    (!isValueEqual(baselineLayer.time, updatedLayer.time) || changedParticleDuration)
+  ) {
     delete layerData.itemTiming;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'itemTiming' });
   }
@@ -543,6 +569,300 @@ function reframePreservedAnimation(
       }
     }
   }
+}
+
+function reconcileParticleLayerPreservedData(
+  baselineAssets: IRAsset[],
+  updatedAssets: IRAsset[],
+  baselineLayer: Extract<IRLayer, { type: 'particle' }>,
+  updatedLayer: Extract<IRLayer, { type: 'particle' }>,
+  baselineFrameRate: number,
+  updatedFrameRate: number,
+  hostRatioChanged: boolean,
+  baselineRatio: number | undefined,
+  updatedRatio: number | undefined,
+  preservedData: GEToIRPreservedData,
+  compositionId: string,
+  options: UpdateGEToIRPreservedDataOptions,
+): void {
+  const layerId = baselineLayer.id;
+  const particleContent = preservedData.compositionBindings[compositionId]?.layerDataById[layerId]?.particleContent;
+
+  if (!isRecord(particleContent)) {
+    return;
+  }
+
+  const baseContent = baselineLayer.content;
+  const nextContent = updatedLayer.content;
+  const startLifetimeSecondsChanged = !areIRValuesClose(
+    scaleIRParticleScalar(baseContent.startLifetime, 1 / baselineFrameRate),
+    scaleIRParticleScalar(nextContent.startLifetime, 1 / updatedFrameRate),
+  );
+
+  if (
+    hostRatioChanged ||
+    hasParticleBurstStructureChanged(baselineLayer, updatedLayer) ||
+    !areParticleBurstOffsetsEqual(baseContent.emission.bursts, nextContent.emission.bursts)
+  ) {
+    removeParticleBurstOffsets(preservedData, compositionId, layerId, options);
+  }
+
+  const rawOptions = isRecord(particleContent['options']) ? particleContent['options'] : undefined;
+
+  if (
+    rawOptions != null &&
+    Object.hasOwn(rawOptions, 'sizeAspect') &&
+    !isValueEqual(baseContent.startSize, nextContent.startSize)
+  ) {
+    delete rawOptions['sizeAspect'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.options.sizeAspect' });
+  }
+
+  const rawRenderer = isRecord(particleContent['renderer']) ? particleContent['renderer'] : undefined;
+
+  if (
+    rawRenderer != null &&
+    Object.hasOwn(rawRenderer, 'texture') &&
+    hasAssetIdOrResourceChanged(
+      baselineAssets,
+      updatedAssets,
+      baseContent.renderer?.assetId,
+      nextContent.renderer?.assetId,
+    )
+  ) {
+    delete rawRenderer['texture'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.renderer.texture' });
+  }
+
+  if (
+    Object.hasOwn(particleContent, 'splits') &&
+    !isValueEqual(baseContent.renderer?.sourceRect, nextContent.renderer?.sourceRect)
+  ) {
+    delete particleContent['splits'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.splits' });
+  }
+
+  const rawTrails = isRecord(particleContent['trails']) ? particleContent['trails'] : undefined;
+
+  if (
+    rawTrails != null &&
+    Object.hasOwn(rawTrails, 'texture') &&
+    hasAssetIdOrResourceChanged(
+      baselineAssets,
+      updatedAssets,
+      baseContent.trails?.assetId,
+      nextContent.trails?.assetId,
+    )
+  ) {
+    delete rawTrails['texture'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.trails.texture' });
+  }
+
+  if (Object.hasOwn(particleContent, 'shape') && !isValueEqual(baseContent.shape, nextContent.shape)) {
+    const rawShape = isRecord(particleContent['shape']) ? particleContent['shape'] : undefined;
+
+    if (rawShape == null || baseContent.shape?.type !== nextContent.shape?.type) {
+      delete particleContent['shape'];
+      options.onChange?.({ compositionId, layerId, field: 'particleContent.shape' });
+    } else {
+      if (
+        !isValueEqual(baseContent.shape?.rotation, nextContent.shape?.rotation) ||
+        baseContent.shape?.spread !== nextContent.shape?.spread
+      ) {
+        const hadTurb =
+          Object.hasOwn(rawShape, 'turbulenceX') ||
+          Object.hasOwn(rawShape, 'turbulenceY') ||
+          Object.hasOwn(rawShape, 'turbulenceZ');
+
+        delete rawShape['turbulenceX'];
+        delete rawShape['turbulenceY'];
+        delete rawShape['turbulenceZ'];
+        if (hadTurb) {
+          options.onChange?.({ compositionId, layerId, field: 'particleContent.shape.turbulence' });
+        }
+      }
+      if (
+        baseContent.shape?.type === 'points' &&
+        nextContent.shape?.type === 'points' &&
+        !isValueEqual(baseContent.shape.points, nextContent.shape.points)
+      ) {
+        delete rawShape['detail'];
+        delete rawShape['random'];
+        options.onChange?.({ compositionId, layerId, field: 'particleContent.shape.detail' });
+      }
+    }
+  }
+
+  const rawMotion = isRecord(particleContent['positionOverLifetime'])
+    ? particleContent['positionOverLifetime']
+    : undefined;
+
+  if (rawMotion != null) {
+    const baseLinear = baseContent.velocityOverLifetime?.linear;
+    const nextLinear = nextContent.velocityOverLifetime?.linear;
+
+    if (!isValueEqual(baseLinear, nextLinear)) {
+      if (Object.hasOwn(rawMotion, 'asMovement')) {
+        delete rawMotion['asMovement'];
+        delete rawMotion['linearX'];
+        delete rawMotion['linearY'];
+        delete rawMotion['linearZ'];
+        options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.asMovement' });
+      } else {
+        if (!isValueEqual(baseLinear?.x, nextLinear?.x)) {
+          delete rawMotion['linearX'];
+        }
+        if (!isValueEqual(baseLinear?.y, nextLinear?.y)) {
+          delete rawMotion['linearY'];
+        }
+        if (!isValueEqual(baseLinear?.z, nextLinear?.z)) {
+          delete rawMotion['linearZ'];
+        }
+      }
+    }
+
+    const baseOrbital = baseContent.velocityOverLifetime?.orbital;
+    const nextOrbital = nextContent.velocityOverLifetime?.orbital;
+
+    if (!isValueEqual(baseOrbital, nextOrbital)) {
+      if (Object.hasOwn(rawMotion, 'asRotation')) {
+        delete rawMotion['asRotation'];
+        delete rawMotion['orbitalX'];
+        delete rawMotion['orbitalY'];
+        delete rawMotion['orbitalZ'];
+        delete rawMotion['orbCenter'];
+        options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.asRotation' });
+      } else {
+        if (!isValueEqual(baseOrbital?.x, nextOrbital?.x)) {
+          delete rawMotion['orbitalX'];
+        }
+        if (!isValueEqual(baseOrbital?.y, nextOrbital?.y)) {
+          delete rawMotion['orbitalY'];
+        }
+        if (!isValueEqual(baseOrbital?.z, nextOrbital?.z)) {
+          delete rawMotion['orbitalZ'];
+        }
+        if (!isValueEqual(baseOrbital?.center, nextOrbital?.center)) {
+          delete rawMotion['orbCenter'];
+        }
+      }
+    }
+  }
+
+  if (
+    Object.hasOwn(particleContent, 'rotationOverLifetime') &&
+    (startLifetimeSecondsChanged ||
+      !isValueEqual(baseContent.rotationOverLifetime, nextContent.rotationOverLifetime))
+  ) {
+    const rawRot = isRecord(particleContent['rotationOverLifetime'])
+      ? particleContent['rotationOverLifetime']
+      : undefined;
+    const baseRot = baseContent.rotationOverLifetime;
+    const nextRot = nextContent.rotationOverLifetime;
+    const bothPerAxis =
+      !startLifetimeSecondsChanged &&
+      baseRot != null && !('type' in baseRot) &&
+      nextRot != null && !('type' in nextRot);
+
+    if (rawRot != null && rawRot['asRotation'] !== true && bothPerAxis) {
+      if (!isValueEqual(baseRot.x, nextRot.x)) {
+        delete rawRot['x'];
+      }
+      if (!isValueEqual(baseRot.y, nextRot.y)) {
+        delete rawRot['y'];
+      }
+      if (!isValueEqual(baseRot.z, nextRot.z)) {
+        delete rawRot['z'];
+      }
+    } else {
+      delete particleContent['rotationOverLifetime'];
+      options.onChange?.({ compositionId, layerId, field: 'particleContent.rotationOverLifetime' });
+    }
+  }
+
+  if (
+    Object.hasOwn(particleContent, 'textureSheetAnimation') &&
+    (startLifetimeSecondsChanged ||
+      !isValueEqual(baseContent.textureSheetAnimation, nextContent.textureSheetAnimation))
+  ) {
+    delete particleContent['textureSheetAnimation'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.textureSheetAnimation' });
+  }
+
+  if (hostRatioChanged && baselineRatio != null && updatedRatio != null && baselineRatio > 0 && updatedRatio > 0) {
+    const ratioScale = updatedRatio / baselineRatio;
+
+    if (rawMotion != null) {
+      for (const vecField of ['target', 'orbCenter'] as const) {
+        if (Array.isArray(rawMotion[vecField]) && rawMotion[vecField].length >= 3) {
+          const tuple: unknown[] = rawMotion[vecField];
+
+          if (
+            typeof tuple[0] === 'number' &&
+            typeof tuple[1] === 'number' &&
+            typeof tuple[2] === 'number'
+          ) {
+            rawMotion[vecField] = [tuple[0] * ratioScale, tuple[1] * ratioScale, tuple[2] * ratioScale];
+          }
+        }
+      }
+      if (rawMotion['asMovement'] === true) {
+        for (const axisKey of ['linearX', 'linearY', 'linearZ']) {
+          if (rawMotion[axisKey] != null) {
+            rawMotion[axisKey] = tryScaleParticleValue(rawMotion[axisKey], ratioScale);
+          }
+        }
+      }
+    }
+    const interaction = isRecord(particleContent['interaction']) ? particleContent['interaction'] : undefined;
+
+    if (interaction != null && typeof interaction['radius'] === 'number' && Number.isFinite(interaction['radius'])) {
+      interaction['radius'] = interaction['radius'] * ratioScale;
+    }
+  }
+}
+
+function tryScaleParticleValue(rawExpr: unknown, factor: number): unknown {
+  try {
+    return scaleParticleValue(rawExpr, factor);
+  } catch (ignoreError) {
+    return rawExpr;
+  }
+}
+
+function areParticleBurstOffsetsEqual(
+  baselineBursts: Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts'],
+  updatedBursts: Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts'],
+): boolean {
+  const left = baselineBursts ?? [];
+  const right = updatedBursts ?? [];
+
+  return left.length === right.length && left.every((burst, index) => {
+    const candidate = right[index];
+    const hasOffset = burst.offset != null || candidate?.offset != null;
+
+    return isValueEqual(burst.offset, candidate?.offset) &&
+      (!hasOffset || burst.cycleCount === candidate?.cycleCount);
+  });
+}
+
+function hasAssetIdOrResourceChanged(
+  baselineAssets: IRAsset[],
+  updatedAssets: IRAsset[],
+  baselineAssetId: string | undefined,
+  updatedAssetId: string | undefined,
+): boolean {
+  if (baselineAssetId !== updatedAssetId) {
+    return true;
+  }
+  if (baselineAssetId == null) {
+    return false;
+  }
+
+  const baselineAsset = baselineAssets.find(asset => asset.id === baselineAssetId);
+  const updatedAsset = updatedAssets.find(asset => asset.id === updatedAssetId);
+
+  return !isValueEqual(baselineAsset, updatedAsset);
 }
 
 function hasParticleBurstStructureChanged(

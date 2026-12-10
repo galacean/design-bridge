@@ -742,7 +742,7 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
       false,
     );
 
-    // Preserved GE 3D ParticleSystem (e.g. SPHERE) is also detected for preserve3D and unconsumed M2 fields warn.
+    // Preserved GE 3D ParticleSystem (e.g. SPHERE) is detected for preserve3D, and edited IR shape overrides it.
     const geParticleComp = {
       id: 'ge-particle-comp',
       width: 400,
@@ -808,11 +808,17 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
         particleSourceData: { particleEffectGroups: [], layers: [] },
       },
     });
+    const exportedParticle = (particleExport.scene.components as unknown as Array<Record<string, unknown>>).find(
+      candidate => candidate['dataType'] === DataType.ParticleSystem,
+    );
+    const exportedShape = exportedParticle?.['shape'] as Record<string, unknown> | undefined;
 
+    expect(exportedShape?.['type']).toBe(ParticleEmitterShapeType.SPHERE);
+    expect(exportedShape?.['radius'] as number).toBeCloseTo(60 * get2dTo3dRatio(400, 400), 5);
     expect(particleExport.diagnostics).toContainEqual(
       expect.objectContaining({
-        code: 'GE_PARTICLE_IR_FIELDS_UNSUPPORTED',
-        action: 'dropped',
+        code: 'GE_PARTICLE_SHAPE_THICKNESS_APPROXIMATED',
+        action: 'approximated',
       }),
     );
   });

@@ -266,7 +266,28 @@ function mergeNullAndVisual(
   const childPosition = childTransform?.['position'] as { x: number; y: number; z: number } | undefined;
   const childSize = readItemSize(childTransform);
 
-  if (childPosition != null && childSize != null) {
+  if (childLayer.type === 'particle') {
+    if (childPosition != null) {
+      const anchorX = normalizeZero(-childPosition.x / ctx.ratio);
+      const anchorY = normalizeZero(childPosition.y / ctx.ratio);
+      const anchorZ = normalizeZero((childPosition.z ?? 0) / ctx.ratio);
+
+      if (Math.abs(anchorX) > 1e-6 || Math.abs(anchorY) > 1e-6 || Math.abs(anchorZ) > 1e-6) {
+        if (merged.transform == null) {
+          merged.transform = {};
+        }
+        merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, anchorZ] };
+      }
+    }
+    if (childSize != null) {
+      merged.localBounds = {
+        x: 0,
+        y: 0,
+        width: Math.abs(childSize.x) / ctx.ratio,
+        height: Math.abs(childSize.y) / ctx.ratio,
+      };
+    }
+  } else if (childPosition != null && childSize != null) {
     const sizeRatio = childLayer.type === 'text'
       ? TEXT_WORLD_UNITS_PER_PIXEL
       : ctx.ratio;

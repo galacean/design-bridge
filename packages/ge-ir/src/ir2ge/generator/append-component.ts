@@ -17,53 +17,18 @@ import { TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { createId } from '../../common/id';
 import { normalizeJSONValue } from '../../common/json-normalization';
 import { roundNumber } from '../../common/math';
+import { mapSourceRectToGESplit } from '../../common/sprite-split';
 import { mapBlendModeToGE } from '../mapping';
 import { getLayerLocalBounds } from '../converter/transform';
-import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } from '../types';
-import type {
-  EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
-} from '../../preserved-data';
+import type { GeneratedComponentData, LayerGenerationContext } from '../types';
+import type { EffectsSpriteSplit, EffectsTextureSheetAnimation } from '../../preserved-data';
 import { hasAnimatedScalarVariation } from '../../common/scalar-curve';
 import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
 import { appendParticleComponent } from './append-particle-component';
 import {
-  copyPreservedMaskToComponent,
-  resolveComponentId,
-  restoreComponentRenderData,
-  shouldDisableComponent,
+  copyPreservedMaskToComponent, registerGETexture, resolveComponentId,
+  restoreComponentRenderData, shouldDisableComponent,
 } from './component-preservation';
-
-function registerTexture(
-  collector: ECSCollector,
-  imageUrl: string,
-  cache: Map<string, DataPath>,
-  preserved?: EffectsLayerPreservedData['spriteTexture'],
-): DataPath {
-  const cacheKey = JSON.stringify([imageUrl, preserved]);
-  const cached = cache.get(cacheKey);
-
-  if (cached != null) {
-    return cached;
-  }
-
-  const imageId = createId();
-  const textureId = createId();
-
-  collector.images.push({ ...preserved?.image, id: imageId, url: imageUrl });
-  collector.textures.push({
-    flipY: true,
-    ...preserved?.texture,
-    id: textureId,
-    dataType: DataType.Texture,
-    source: toDataPath(imageId),
-  });
-
-  const dataPathRef = toDataPath(textureId);
-
-  cache.set(cacheKey, dataPathRef);
-
-  return dataPathRef;
-}
 
 export function appendComponent(
   layer: IRLayer,
@@ -79,7 +44,7 @@ export function appendComponent(
     case 'text':
       return appendTextComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
     case 'particle':
-      return appendParticleComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
+      return appendParticleComponent(layer, itemId, ctx);
     default:
       return undefined;
   }
@@ -128,7 +93,7 @@ function appendSpriteComponent(
   const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
 
   if (textureUrl != null && textureUrl !== '' && textureUrl !== 'mask://placeholder') {
-    textureDataPath = registerTexture(ctx.collector, textureUrl, ctx.textureCache, layerData?.spriteTexture);
+    textureDataPath = registerGETexture(ctx.collector, textureUrl, ctx.textureCache, layerData?.spriteTexture);
   }
 
   const useLegacyMultiSplits = splits != null && splits.length > 1;
@@ -188,18 +153,6 @@ function appendSpriteComponent(
 
 function copySpriteSplit(split: EffectsSpriteSplit): SplitParameter {
   return [split[0], split[1], split[2], split[3], split[4]];
-}
-
-function mapSourceRectToGESplit(
-  sourceRect: NonNullable<Extract<IRLayer, { type: 'image' }>['content']['sourceRect']>,
-): SplitParameter {
-  const rotated = sourceRect.rotated === true;
-  const sx = roundNumber(sourceRect.u, 6);
-  const sy = roundNumber(Math.max(0, 1 - sourceRect.v - sourceRect.height), 6);
-  const sw = roundNumber(rotated ? sourceRect.height : sourceRect.width, 6);
-  const sh = roundNumber(rotated ? sourceRect.width : sourceRect.height, 6);
-
-  return [sx, sy, sw, sh, rotated ? 1 : 0];
 }
 
 function mapSpriteSheetToGE(
@@ -618,7 +571,9 @@ function mapShapePaint(
       const imageAsset = ctx?.imageAssetById.get(paint.assetId);
       const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
       const texture =
-        textureUrl != null && ctx != null ? registerTexture(ctx.collector, textureUrl, ctx.textureCache) : undefined;
+        textureUrl != null && ctx != null
+          ? registerGETexture(ctx.collector, textureUrl, ctx.textureCache)
+          : undefined;
 
       return {
         type: FILL_TYPE_TO_GE[paint.type],

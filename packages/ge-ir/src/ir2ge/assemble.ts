@@ -9,7 +9,7 @@ import type {
   RGBAColorValue,
   TimelineAssetData,
 } from '@galacean/effects-specification';
-import { DataType, EndBehavior, JSONSceneVersion } from '@galacean/effects-specification';
+import { DataType, EndBehavior, ItemType, JSONSceneVersion } from '@galacean/effects-specification';
 import { toDataPath } from '../common/data-path';
 import { createId } from '../common/id';
 import { normalizeJSONValue } from '../common/json-normalization';
@@ -41,6 +41,7 @@ export function assembleGEScene(
 
   for (const { id, ir, camera, itemBindings, items } of generatedCompositions) {
     const itemById = new Map(items.map(item => [item.id, item]));
+    const layerById = new Map(ir.layers.map(layer => [layer.id, layer] as const));
     const children: DataPath[] = [];
     const sourceInPoint = sourceCompositionById.get(ir.id)?.inPoint ?? ir.inPoint;
     const inPointShiftSeconds = (ir.inPoint - sourceInPoint) / ir.frameRate;
@@ -49,12 +50,23 @@ export function assembleGEScene(
       if (binding.isTopologyEpoch === true) {
         continue;
       }
+      const layer = binding.layerId == null ? undefined : layerById.get(binding.layerId);
       const item = itemById.get(binding.itemId);
       const timing = binding.layerId == null ? undefined
         : preservedData?.compositionBindings[ir.id]?.layerDataById[binding.layerId]?.itemTiming;
 
       if (item != null && timing != null) {
-        item.duration = timing.duration;
+        if (layer?.type === 'particle') {
+          if (item.type === ItemType.particle) {
+            const expectedFrames = layer.content.duration ?? (layer.time.outFrame - layer.time.inFrame);
+
+            if (Math.abs(timing.duration * ir.frameRate - expectedFrames) <= 1e-3) {
+              item.duration = timing.duration;
+            }
+          }
+        } else {
+          item.duration = timing.duration;
+        }
         item.delay = roundNumber(timing.delay - inPointShiftSeconds, 4);
       }
     }

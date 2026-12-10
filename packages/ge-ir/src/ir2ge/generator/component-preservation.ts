@@ -1,12 +1,13 @@
 import { IRShapePrimitiveType, type IRLayer } from '@galacean/animation-ir';
-import { DataType, ShapePrimitiveType } from '@galacean/effects-specification';
+import { DataType, type DataPath, ShapePrimitiveType } from '@galacean/effects-specification';
+import { toDataPath } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { createId } from '../../common/id';
 import {
   hasPreservedCustomVertexTrack, hasPreservedShapeTransformTrack,
 } from '../../common/shape-timeline-paths';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
-import type { GeneratedComponentData, LayerGenerationContext } from '../types';
+import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } from '../types';
 
 export function resolveComponentId(layer: IRLayer, ctx: LayerGenerationContext): string {
   const sourceComponentId = ctx.layerDataById[layer.id]?.sourceComponentId;
@@ -127,4 +128,36 @@ export function restoreComponentRenderData(
   ) {
     component['transform'] = normalizeJSONValue(data.shapeTransform);
   }
+}
+
+export function registerGETexture(
+  collector: ECSCollector,
+  imageUrl: string,
+  cache: Map<string, DataPath>,
+  preserved?: EffectsLayerPreservedData['spriteTexture'],
+): DataPath {
+  const cacheKey = JSON.stringify([imageUrl, preserved]);
+  const cached = cache.get(cacheKey);
+
+  if (cached != null) {
+    return cached;
+  }
+
+  const imageId = createId();
+  const textureId = createId();
+
+  collector.images.push({ ...preserved?.image, id: imageId, url: imageUrl });
+  collector.textures.push({
+    flipY: true,
+    ...preserved?.texture,
+    id: textureId,
+    dataType: DataType.Texture,
+    source: toDataPath(imageId),
+  });
+
+  const dataPathRef = toDataPath(textureId);
+
+  cache.set(cacheKey, dataPathRef);
+
+  return dataPathRef;
 }
