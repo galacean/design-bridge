@@ -3,7 +3,9 @@ import { BezierCurve, BezierCurvePath } from '@galacean/effects';
 import {
   DataType, ValueType, type JSONScene, type TransformPlayableAssetData, type SpriteColorPlayableAssetData,
 } from '@galacean/effects-specification';
-import { IREndBehavior, type IRLayer, type IRScene, type IRTransform, type IRVec3 } from '@galacean/animation-ir';
+import {
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRLayer, type IRScene, type IRTransform, type IRVec3,
+} from '@galacean/animation-ir';
 import { convertGEToIR, convertIRToGE, updateGEToIRPreservedData } from '../src';
 
 function solid(id: string, transform: IRTransform = {}): IRLayer {
@@ -16,7 +18,7 @@ function solid(id: string, transform: IRTransform = {}): IRLayer {
 
 function scene(layers: IRLayer[]): IRScene {
   return {
-    format: 'animation-ir', schemaVersion: '1.0.0', entryCompositionId: 'root', assets: [],
+    format: 'animation-ir', schemaVersion: ANIMATION_IR_SCHEMA_VERSION, entryCompositionId: 'root', assets: [],
     compositions: [{
       id: 'root', width: 100, height: 100, frameRate: 30, inPoint: 0, outPoint: 60,
       endBehavior: IREndBehavior.Freeze, layers,

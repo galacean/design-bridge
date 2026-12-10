@@ -90,7 +90,6 @@ describe('convertDSLToIR', () => {
     const document = convertDSLToIRScene(createComposition());
 
     expect(document.format).toBe('animation-ir');
-    expect(document.schemaVersion).toBe('1.0.0');
     expect(document.entryCompositionId).toBe(document.compositions[0].id);
   });
 

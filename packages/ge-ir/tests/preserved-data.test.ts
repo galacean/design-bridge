@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { IREndBehavior, type IRScene } from '@galacean/animation-ir';
+import { ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRScene } from '@galacean/animation-ir';
 import { convertGEToIR, convertIRToGE } from '../src';
 
 function createPrecompScene(): IRScene {
   return {
     format: 'animation-ir',
-    schemaVersion: '1.0.0',
+    schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId: 'root',
     compositions: [{
       id: 'root',

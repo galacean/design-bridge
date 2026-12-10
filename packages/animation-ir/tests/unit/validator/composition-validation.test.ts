@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { IRComposition, IRMask, IRScene, IRShape } from '@galacean/animation-ir';
 import {
-  IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode, IRShapePrimitiveType,
-  IRTextureScaleMode,
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode,
+  IRShapePrimitiveType, IRTextureScaleMode,
 } from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
@@ -27,7 +27,7 @@ function createValidationScene(
 
   return {
     format: 'animation-ir',
-    schemaVersion: '1.0.0',
+    schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId: 'composition',
     compositions: [composition],
     assets,
@@ -415,4 +415,71 @@ describe('assertComposition', () => {
     ]);
   });
 
+  it('validates Composition perspective parameters and near-plane bounds', () => {
+    expect(() => assertComposition(makeComposition({
+      perspective: { distance: 600, vanishingPoint: [400, 300], near: 4, orthographic: false },
+    }))).not.toThrow();
+    expect(() => assertComposition(makeComposition({
+      perspective: { distance: 100, near: 200, orthographic: true },
+    }))).not.toThrow();
+
+    const invalid = validateComposition(makeComposition({
+      width: 400,
+      perspective: {
+        distance: 0,
+        vanishingPoint: [200] as never,
+        near: 500,
+        orthographic: 'no' as never,
+      },
+    }));
+
+    expect(invalid.errors.map(issue => `${issue.code}:${issue.path}`)).toEqual([
+      'IR_COMPOSITION_PERSPECTIVE_INVALID:compositions[0].perspective.distance',
+      'IR_COMPOSITION_PERSPECTIVE_INVALID:compositions[0].perspective.vanishingPoint',
+      'IR_COMPOSITION_PERSPECTIVE_INVALID:compositions[0].perspective.orthographic',
+      'IR_COMPOSITION_PERSPECTIVE_INVALID:compositions[0].perspective.near',
+    ]);
+  });
+
+  it('rejects 2D raster clipping, masks, matte and blendMode on preserve3D Precomp instances', () => {
+    const child = makeComposition({ id: 'child', layers: [] });
+    const maskPath: IRMask['path'] = {
+      points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const validScene = createIRScene(makeComposition({
+      layers: [makeLayer({
+        id: 'precomp-3d',
+        type: 'precomp',
+        content: { compositionId: 'child', clipToBounds: false, preserve3D: true },
+      })],
+    }));
+
+    validScene.compositions.push(child);
+    expect(validateIRScene(validScene).valid).toBe(true);
+
+    const invalidScene = createIRScene(makeComposition({
+      layers: [
+        makeLayer({ id: 'matte-src' }),
+        makeLayer({
+          id: 'precomp-bad',
+          type: 'precomp',
+          blendMode: 'multiply',
+          masks: [{ mode: IRMaskMode.Add, path: maskPath }],
+          matte: { sourceLayerId: 'matte-src', mode: 'alpha' },
+          content: { compositionId: 'child', clipToBounds: true, preserve3D: true },
+        }),
+      ],
+    }));
+
+    invalidScene.compositions.push(child);
+    expect(validateIRScene(invalidScene).errors.map(issue => issue.path)).toEqual([
+      'compositions[0].layers[1].content.clipToBounds',
+      'compositions[0].layers[1].masks',
+      'compositions[0].layers[1].matte',
+      'compositions[0].layers[1].blendMode',
+    ]);
+  });
 });

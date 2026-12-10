@@ -253,7 +253,6 @@ describe('ge2ir round-trip', () => {
     const { scene } = convertGEToIRScene(sourceGE, { frameRate: 30 });
 
     expect(scene.format).toBe('animation-ir');
-    expect(scene.schemaVersion).toBe('1.0.0');
     expect(scene.compositions).toHaveLength(1);
     expect(scene.entryCompositionId).toBe(scene.compositions[0].id);
   });

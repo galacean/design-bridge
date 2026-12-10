@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { IREndBehavior, type IRScene } from '@galacean/animation-ir';
+import { ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRScene } from '@galacean/animation-ir';
 import { type GEToIRPreservedData, updateGEToIRPreservedData } from '../src';
 import { GE_PRESERVED_DATA_VERSION } from '../src/preserved-data';
 
 function createScene(): IRScene {
   return {
     format: 'animation-ir',
-    schemaVersion: '1.0.0',
+    schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId: 'root',
     compositions: [{
       id: 'root',

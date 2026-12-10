@@ -14,7 +14,7 @@ import { validateIRScene } from '@galacean/animation-ir/validator';
 
 const scene: IRScene = {
   format: 'animation-ir',
-  schemaVersion: '1.0.0',
+  schemaVersion: '1.1.0',
   entryCompositionId: 'main',
   compositions: [{
     id: 'main',

@@ -1,9 +1,25 @@
 import type { IRAsset } from './asset.js';
 import type { IRLayer } from './layer.js';
-import type { IRColor, IREndBehavior } from './value-types.js';
+import type { IRColor, IREndBehavior, IRVec2 } from './value-types.js';
 
 /** Schema revision accepted by the validator and stored in IRScene.schemaVersion. */
-export const ANIMATION_IR_SCHEMA_VERSION = '1.0.0' as const;
+export const ANIMATION_IR_SCHEMA_VERSION = '1.1.0' as const;
+
+/**
+ * Composition camera projection in right-handed pixel 3D space (+X right, +Y down, +Z into screen).
+ * Orthographic mode projects with scale 1 without perspective near-plane culling. Perspective mode clips
+ * to z >= -distance + near and scales around vanishingPoint by distance / (distance + z).
+ */
+export interface IRPerspective {
+  /** Focal distance in pixels (> 0); defaults to width / (2 * tan(30 deg)). */
+  distance?: number;
+  /** Principal point [cx, cy] in canvas pixels; defaults to [width / 2, height / 2]. */
+  vanishingPoint?: IRVec2;
+  /** Positive near-plane offset in pixels (0 < near < distance); defaults to distance / 80. */
+  near?: number;
+  /** Disables perspective foreshortening when true; defaults to false. */
+  orthographic?: boolean;
+}
 
 /** Independent timeline and canvas. Playback t seconds from the start samples inPoint + t * frameRate. */
 export interface IRComposition {
@@ -21,6 +37,8 @@ export interface IRComposition {
   /** Exclusive end in Composition frames; must be greater than inPoint. */
   outPoint: number;
   backgroundColor?: IRColor;
+  /** Optional 3D projection parameters; omission uses the default 60-degree pinhole perspective. */
+  perspective?: IRPerspective;
   endBehavior: IREndBehavior;
   /** Back-to-front painter order: first is bottommost, last is topmost. */
   layers: IRLayer[];

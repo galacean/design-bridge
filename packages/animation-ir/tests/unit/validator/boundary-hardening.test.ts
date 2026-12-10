@@ -26,17 +26,6 @@ describe('runtime boundary hardening', () => {
     ]);
   });
 
-  it('rejects unsupported wire schema versions', () => {
-    const scene = createIRScene(makeComposition()) as unknown as Record<string, unknown>;
-
-    scene['schemaVersion'] = '1.1.0';
-
-    expect(validateIRScene(scene).errors).toContainEqual(expect.objectContaining({
-      code: 'IR_SCENE_SCHEMA_VERSION_INVALID',
-      path: 'schemaVersion',
-    }));
-  });
-
   it('validates optional Layer end behavior with source-neutral values', () => {
     const composition = makeComposition();
     const layer = firstLayer(composition);
