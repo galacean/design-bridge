@@ -9,9 +9,14 @@ import {
   computeBezierXInflectionParameter,
   roundLottieNumber,
   solveCubicBezierParameterForX,
-  solveCubicBezierY,
+  splitCubicBezierSlice,
 } from '../../common/bezier-math';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
+import {
+  findEnclosingKeyframeIndex,
+  haveMatchingKeyframeSchedules,
+  sampleIRScalarAtFrame,
+} from '../../common/ir-property-sampling';
 
 export { clampUnit, roundLottieNumber };
 
@@ -308,10 +313,6 @@ export function convertIRVec2Property(
   };
 }
 
-function lerp2D(a: [number, number], b: [number, number], t: number): [number, number] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-}
-
 /** Collects keyframe frames plus interior cubic-Bezier easing extremum frames so every sub-segment is monotonic. */
 function collectMonotonicScalarSplitFrames(
   ...properties: Array<IRAnimatedProperty<number> | undefined>
@@ -432,214 +433,12 @@ export function hasPropertyDiscontinuityAtFrame<T extends number | IRVec2>(
   return { jumped: false, explicitEndJump: false };
 }
 
-/** Collects strictly ascending unique keyframe frame numbers across multiple animated properties. */
-export function collectSortedKeyframeFrames(
-  ...properties: Array<IRAnimatedProperty | undefined>
-): number[] {
-  const rawFrames: number[] = [];
-
-  for (const prop of properties) {
-    if (prop?.type === 'keyframed') {
-      for (const kf of prop.keyframes) {
-        rawFrames.push(roundLottieNumber(kf.frame));
-      }
-    }
-  }
-  rawFrames.sort((a, b) => a - b);
-
-  const unique: number[] = [];
-
-  for (const frame of rawFrames) {
-    if (unique.length === 0 || frame - unique[unique.length - 1] > 1e-6) {
-      unique.push(frame);
-    }
-  }
-
-  return unique;
-}
-
 interface ScalarSubSegment {
   startValue: number;
   endValue: number;
   isConstant: boolean;
   outTangent: IRBezierHandle;
   inTangent: IRBezierHandle;
-}
-
-function findEnclosingKeyframeIndex<T extends IRPropertyValue>(
-  keyframes: readonly IRKeyframe<T>[],
-  startFrame: number,
-  endFrame: number,
-): number {
-  const midFrame = 0.5 * (startFrame + endFrame);
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    if (midFrame >= keyframes[index].frame && midFrame < keyframes[index + 1].frame) {
-      return index;
-    }
-  }
-
-  return keyframes.length - 2;
-}
-
-/**
- * Evaluates a scalar `IRAnimatedProperty<number>` inside an elementary sub-interval `[startFrame, endFrame]`
- * at normalized `progress` in `[0, 1]`, preserving left-limits at `progress = 1` across `hold` and `endValue`.
- */
-export function sampleIRScalarOnSubInterval(
-  property: IRAnimatedProperty<number> | undefined,
-  defaultValue: number,
-  startFrame: number,
-  endFrame: number,
-  progress: number,
-): number {
-  if (property == null) {
-    return defaultValue;
-  }
-  if (property.type === 'static') {
-    return property.value;
-  }
-  const keyframes = property.keyframes;
-
-  if (keyframes.length === 0) {
-    return defaultValue;
-  }
-  if (keyframes.length === 1 || endFrame <= keyframes[0].frame + 1e-6) {
-    return keyframes[0].value;
-  }
-  const last = keyframes[keyframes.length - 1];
-
-  if (startFrame >= last.frame - 1e-6) {
-    return last.value;
-  }
-
-  const index = findEnclosingKeyframeIndex(keyframes, startFrame, endFrame);
-  const current = keyframes[index];
-  const next = keyframes[index + 1];
-
-  if (current.hold === true) {
-    return current.value;
-  }
-
-  const clampedProgress = Math.min(1, Math.max(0, progress));
-  const frame = startFrame + (endFrame - startFrame) * clampedProgress;
-  const segSpan = next.frame - current.frame;
-  const globalProgress = segSpan > 1e-9
-    ? Math.min(1, Math.max(0, (frame - current.frame) / segSpan))
-    : 0;
-  const outHandle = current.outTangent ?? DEFAULT_OUT_TANGENT;
-  const inHandle = next.inTangent ?? DEFAULT_IN_TANGENT;
-  const eased = solveCubicBezierY(outHandle.x, outHandle.y, inHandle.x, inHandle.y, globalProgress);
-  const segEndValue = current.endValue ?? next.value;
-
-  return current.value + (segEndValue - current.value) * eased;
-}
-
-/**
- * Evaluates a 2D `IRAnimatedProperty<IRVec2>` inside an elementary sub-interval `[startFrame, endFrame]`
- * at normalized `progress` in `[0, 1]`, preserving left-limits at `progress = 1`.
- */
-export function sampleIRVec2OnSubInterval(
-  property: IRAnimatedProperty<IRVec2> | undefined,
-  defaultValue: readonly [number, number],
-  startFrame: number,
-  endFrame: number,
-  progress: number,
-): [number, number] {
-  if (property == null) {
-    return [defaultValue[0], defaultValue[1]];
-  }
-  if (property.type === 'static') {
-    return [property.value[0], property.value[1]];
-  }
-  const keyframes = property.keyframes;
-
-  if (keyframes.length === 0) {
-    return [defaultValue[0], defaultValue[1]];
-  }
-  if (keyframes.length === 1 || endFrame <= keyframes[0].frame + 1e-6) {
-    return [keyframes[0].value[0], keyframes[0].value[1]];
-  }
-  const last = keyframes[keyframes.length - 1];
-
-  if (startFrame >= last.frame - 1e-6) {
-    return [last.value[0], last.value[1]];
-  }
-
-  const index = findEnclosingKeyframeIndex(keyframes, startFrame, endFrame);
-  const current = keyframes[index];
-  const next = keyframes[index + 1];
-
-  if (current.hold === true) {
-    return [current.value[0], current.value[1]];
-  }
-
-  const clampedProgress = Math.min(1, Math.max(0, progress));
-  const frame = startFrame + (endFrame - startFrame) * clampedProgress;
-  const segSpan = next.frame - current.frame;
-  const globalProgress = segSpan > 1e-9
-    ? Math.min(1, Math.max(0, (frame - current.frame) / segSpan))
-    : 0;
-  const outHandle = current.outTangent ?? DEFAULT_OUT_TANGENT;
-  const inHandle = next.inTangent ?? DEFAULT_IN_TANGENT;
-  const eased = solveCubicBezierY(outHandle.x, outHandle.y, inHandle.x, inHandle.y, globalProgress);
-  const segEndValue = current.endValue ?? next.value;
-
-  return [
-    current.value[0] + (segEndValue[0] - current.value[0]) * eased,
-    current.value[1] + (segEndValue[1] - current.value[1]) * eased,
-  ];
-}
-
-/** Evaluates the right-limit `f(frame^+)` of a 2D `IRAnimatedProperty<IRVec2>` at `frame`. */
-export function sampleIRVec2AtFrame(
-  property: IRAnimatedProperty<IRVec2> | undefined,
-  defaultValue: readonly [number, number],
-  frame: number,
-): [number, number] {
-  if (property == null) {
-    return [defaultValue[0], defaultValue[1]];
-  }
-  if (property.type === 'static') {
-    return [property.value[0], property.value[1]];
-  }
-  const keyframes = property.keyframes;
-
-  if (keyframes.length === 0) {
-    return [defaultValue[0], defaultValue[1]];
-  }
-  if (keyframes.length === 1 || frame <= keyframes[0].frame) {
-    return [keyframes[0].value[0], keyframes[0].value[1]];
-  }
-  const last = keyframes[keyframes.length - 1];
-
-  if (frame >= last.frame) {
-    return [last.value[0], last.value[1]];
-  }
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    const current = keyframes[index];
-    const next = keyframes[index + 1];
-
-    if (frame >= current.frame && frame < next.frame) {
-      if (current.hold === true) {
-        return [current.value[0], current.value[1]];
-      }
-      const span = next.frame - current.frame;
-      const progress = span > 1e-9 ? (frame - current.frame) / span : 0;
-      const outHandle = current.outTangent ?? DEFAULT_OUT_TANGENT;
-      const inHandle = next.inTangent ?? DEFAULT_IN_TANGENT;
-      const eased = solveCubicBezierY(outHandle.x, outHandle.y, inHandle.x, inHandle.y, progress);
-      const endVal = current.endValue ?? next.value;
-
-      return [
-        current.value[0] + (endVal[0] - current.value[0]) * eased,
-        current.value[1] + (endVal[1] - current.value[1]) * eased,
-      ];
-    }
-  }
-
-  return [last.value[0], last.value[1]];
 }
 
 function extractScalarSubSegment(
@@ -740,31 +539,18 @@ function extractScalarSubSegment(
     ? uInflection
     : solveCubicBezierParameterForX(ox, ix, tau1);
 
-  const p0: [number, number] = [0, 0];
-  const p1: [number, number] = [ox, outHandle.y];
-  const p2: [number, number] = [ix, inHandle.y];
-  const p3: [number, number] = [1, 1];
-
-  // De Casteljau split at u1 -> [0, u1], then at u0 / u1 -> [u0, u1].
-  const a0 = lerp2D(p0, p1, u1);
-  const a1 = lerp2D(p1, p2, u1);
-  const a2 = lerp2D(p2, p3, u1);
-  const b0 = lerp2D(a0, a1, u1);
-  const b1 = lerp2D(a1, a2, u1);
-  const c0 = lerp2D(b0, b1, u1);
-
-  const w = u1 > 1e-12 ? u0 / u1 : 0;
-  const d0 = lerp2D(p0, a0, w);
-  const d1 = lerp2D(a0, b0, w);
-  const d2 = lerp2D(b0, c0, w);
-  const e0 = lerp2D(d0, d1, w);
-  const e1 = lerp2D(d1, d2, w);
-  const f0 = lerp2D(e0, e1, w);
-
-  const subStart = v0 + (v1 - v0) * f0[1];
-  const subEnd = v0 + (v1 - v0) * c0[1];
-  const dx = c0[0] - f0[0];
-  const dy = c0[1] - f0[1];
+  const [subP0, subP1, subP2, subP3] = splitCubicBezierSlice(
+    { x: 0, y: 0 },
+    { x: ox, y: outHandle.y },
+    { x: ix, y: inHandle.y },
+    { x: 1, y: 1 },
+    u0,
+    u1,
+  );
+  const subStart = v0 + (v1 - v0) * subP0.y;
+  const subEnd = v0 + (v1 - v0) * subP3.y;
+  const dx = subP3.x - subP0.x;
+  const dy = subP3.y - subP0.y;
 
   if (dx <= 1e-9 || Math.abs(dy) <= 1e-9) {
     return {
@@ -781,92 +567,14 @@ function extractScalarSubSegment(
     endValue: subEnd,
     isConstant: false,
     outTangent: {
-      x: clampUnit((e1[0] - f0[0]) / dx),
-      y: roundLottieNumber((e1[1] - f0[1]) / dy),
+      x: clampUnit((subP1.x - subP0.x) / dx),
+      y: roundLottieNumber((subP1.y - subP0.y) / dy),
     },
     inTangent: {
-      x: clampUnit((d2[0] - f0[0]) / dx),
-      y: roundLottieNumber((d2[1] - f0[1]) / dy),
+      x: clampUnit((subP2.x - subP0.x) / dx),
+      y: roundLottieNumber((subP2.y - subP0.y) / dy),
     },
   };
-}
-
-/** Evaluates a scalar `IRAnimatedProperty<number>` at `frame` following IR segment rules. */
-export function sampleIRScalarPropertyAtFrame(
-  property: IRAnimatedProperty<number> | undefined,
-  defaultValue: number,
-  frame: number,
-): number {
-  if (property == null) {
-    return defaultValue;
-  }
-  if (property.type === 'static') {
-    return property.value;
-  }
-  const keyframes = property.keyframes;
-
-  if (keyframes.length === 0) {
-    return defaultValue;
-  }
-  if (keyframes.length === 1 || frame <= keyframes[0].frame) {
-    return keyframes[0].value;
-  }
-  const last = keyframes[keyframes.length - 1];
-
-  if (frame >= last.frame) {
-    return last.value;
-  }
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    const current = keyframes[index];
-    const next = keyframes[index + 1];
-
-    if (frame >= current.frame && frame < next.frame) {
-      if (current.hold === true) {
-        return current.value;
-      }
-      const span = next.frame - current.frame;
-      const progress = span > 1e-9 ? (frame - current.frame) / span : 0;
-      const outHandle = current.outTangent ?? DEFAULT_OUT_TANGENT;
-      const inHandle = next.inTangent ?? DEFAULT_IN_TANGENT;
-      const eased = solveCubicBezierY(outHandle.x, outHandle.y, inHandle.x, inHandle.y, progress);
-      const endVal = current.endValue ?? next.value;
-
-      return current.value + (endVal - current.value) * eased;
-    }
-  }
-
-  return last.value;
-}
-
-function haveMatchingKeyframeSchedule(
-  left: readonly IRKeyframe<number>[],
-  right: readonly IRKeyframe<number>[],
-): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-
-  return left.every((kf, index) => {
-    const other = right[index];
-    const ox1 = kf.outTangent?.x ?? 0;
-    const oy1 = kf.outTangent?.y ?? 0;
-    const ox2 = other.outTangent?.x ?? 0;
-    const oy2 = other.outTangent?.y ?? 0;
-    const ix1 = kf.inTangent?.x ?? 1;
-    const iy1 = kf.inTangent?.y ?? 1;
-    const ix2 = other.inTangent?.x ?? 1;
-    const iy2 = other.inTangent?.y ?? 1;
-
-    return (
-      Math.abs(kf.frame - other.frame) <= 1e-6 &&
-      Boolean(kf.hold) === Boolean(other.hold) &&
-      Math.abs(ox1 - ox2) <= 1e-6 &&
-      Math.abs(oy1 - oy2) <= 1e-6 &&
-      Math.abs(ix1 - ix2) <= 1e-6 &&
-      Math.abs(iy1 - iy2) <= 1e-6
-    );
-  });
 }
 
 /** Combines two independent scalar properties (such as width/height or xRadius/yRadius) into one 2D Lottie vector. */
@@ -883,14 +591,14 @@ export function combineIRScalarPairProperty(
   const secondAnimated = second?.type === 'keyframed' && second.keyframes.length > 1;
 
   if (!firstAnimated && !secondAnimated) {
-    const v1 = sampleIRScalarPropertyAtFrame(first, defaultFirst, 0) * scaleFirst;
-    const v2 = sampleIRScalarPropertyAtFrame(second, defaultSecond, 0) * scaleSecond;
+    const v1 = sampleIRScalarAtFrame(first, defaultFirst, 0) * scaleFirst;
+    const v2 = sampleIRScalarAtFrame(second, defaultSecond, 0) * scaleSecond;
 
     return { a: 0, k: [roundLottieNumber(v1), roundLottieNumber(v2)] };
   }
 
   if (firstAnimated && !secondAnimated) {
-    const fixedSecond = roundLottieNumber(sampleIRScalarPropertyAtFrame(second, defaultSecond, 0) * scaleSecond);
+    const fixedSecond = roundLottieNumber(sampleIRScalarAtFrame(second, defaultSecond, 0) * scaleSecond);
 
     return {
       a: 1,
@@ -904,7 +612,7 @@ export function combineIRScalarPairProperty(
   }
 
   if (!firstAnimated && secondAnimated) {
-    const fixedFirst = roundLottieNumber(sampleIRScalarPropertyAtFrame(first, defaultFirst, 0) * scaleFirst);
+    const fixedFirst = roundLottieNumber(sampleIRScalarAtFrame(first, defaultFirst, 0) * scaleFirst);
 
     return {
       a: 1,
@@ -920,7 +628,7 @@ export function combineIRScalarPairProperty(
   const firstKeyframes = (first as Extract<IRAnimatedProperty<number>, { type: 'keyframed' }>).keyframes;
   const secondKeyframes = (second as Extract<IRAnimatedProperty<number>, { type: 'keyframed' }>).keyframes;
 
-  if (haveMatchingKeyframeSchedule(firstKeyframes, secondKeyframes)) {
+  if (haveMatchingKeyframeSchedules([firstKeyframes, secondKeyframes])) {
     const paired: IRKeyframe<IRVec2>[] = firstKeyframes.map((kf, index) => {
       const other = secondKeyframes[index];
       const hasEndValue = kf.endValue != null || other.endValue != null;
@@ -956,8 +664,8 @@ export function combineIRScalarPairProperty(
 
   if (segCount <= 0) {
     const sampleFrame = sortedFrames[0] ?? 0;
-    const v1 = sampleIRScalarPropertyAtFrame(first, defaultFirst, sampleFrame) * scaleFirst;
-    const v2 = sampleIRScalarPropertyAtFrame(second, defaultSecond, sampleFrame) * scaleSecond;
+    const v1 = sampleIRScalarAtFrame(first, defaultFirst, sampleFrame) * scaleFirst;
+    const v2 = sampleIRScalarAtFrame(second, defaultSecond, sampleFrame) * scaleSecond;
 
     return { a: 0, k: [roundLottieNumber(v1), roundLottieNumber(v2)] };
   }
@@ -979,10 +687,10 @@ export function combineIRScalarPairProperty(
   const lastJump2 = hasPropertyDiscontinuityAtFrame(second, lastFrame, scalarEquals);
   const finalVec: [number, number] = [
     lastJump1.jumped
-      ? roundLottieNumber(sampleIRScalarPropertyAtFrame(first, defaultFirst, lastFrame) * scaleFirst)
+      ? roundLottieNumber(sampleIRScalarAtFrame(first, defaultFirst, lastFrame) * scaleFirst)
       : roundLottieNumber(seg1List[segCount - 1].endValue),
     lastJump2.jumped
-      ? roundLottieNumber(sampleIRScalarPropertyAtFrame(second, defaultSecond, lastFrame) * scaleSecond)
+      ? roundLottieNumber(sampleIRScalarAtFrame(second, defaultSecond, lastFrame) * scaleSecond)
       : roundLottieNumber(seg2List[segCount - 1].endValue),
   ];
 

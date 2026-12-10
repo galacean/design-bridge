@@ -1,15 +1,16 @@
 import type {
   IRAnimatedProperty, IRPropertyValue, IRColor, IRBezierPath, IRLayer,
-  IRShape, IRShapeLayer, IRShapePaint, IRShapeStroke, IRTextLayer,
+  IRShape, IRShapePaint, IRShapeStroke, IRTextLayer,
 } from '@galacean/animation-ir';
 import {
   IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType, IRTextureScaleMode,
+  IRTrimPathMode,
 } from '@galacean/animation-ir';
-import { getIRResourceSourceUrl } from '@galacean/animation-ir/adapter';
+import { getIRResourceSourceUrl, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import {
   DataType, type DataPath, FillType, LineCap, LineJoin,
   RenderMode, type RGBAColorValue, ShapePrimitiveType, type SplitParameter, TextAlignment,
-  TextSizeMode, TextWeight, TexturePaintScaleMode, ValueType,
+  TextSizeMode, TextWeight, TexturePaintScaleMode, TrimPathMode, ValueType,
 } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
 import { TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
@@ -22,6 +23,8 @@ import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } fro
 import type {
   EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
 } from '../../preserved-data';
+import { hasAnimatedScalarVariation } from '../../common/scalar-curve';
+import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
 import { appendParticleComponent } from './append-particle-component';
 import {
   copyPreservedMaskToComponent,
@@ -75,8 +78,6 @@ export function appendComponent(
       return appendSpriteComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
     case 'text':
       return appendTextComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
-    case 'shape':
-      return appendShapeComponent(layer, itemId, ctx);
     case 'particle':
       return appendParticleComponent(layer, itemId, anchorScaleX, anchorScaleY, ctx);
     default:
@@ -310,41 +311,12 @@ function mapFontWeightToGE(weight: number): TextWeight | number {
   return weight;
 }
 
-function appendShapeComponent(layer: IRShapeLayer, itemId: string, ctx: LayerGenerationContext): string | undefined {
-  const shapeData = layer.content?.shapes[0];
-
-  if (shapeData == null) {
-    return undefined;
+export function readInitialShapeProperty<T extends IRPropertyValue>(property: IRAnimatedProperty<T>): T {
+  if (property.type === 'static') {
+    return property.value;
   }
 
-  const componentId = resolveComponentId(layer, ctx);
-  const blending = mapBlendModeToGE(layer.blendMode);
-
-  const component: GeneratedComponentData = {
-    id: componentId,
-    dataType: DataType.ShapeComponent,
-    item: toDataPath(itemId),
-    ...(shouldDisableComponent(layer, ctx) && { enabled: false }),
-    ...buildShapeOptions(shapeData, ctx.ratio, ctx),
-    renderer: {
-      renderMode: RenderMode.MESH,
-      ...(blending !== undefined && { blending }),
-    },
-  };
-
-  copyPreservedMaskToComponent(layer, component, ctx);
-  restoreComponentRenderData(layer, component, ctx);
-  ctx.collector.components.push(component);
-
-  return componentId;
-}
-
-export function readStaticShapeProperty<T extends IRPropertyValue>(property: IRAnimatedProperty<T>): T {
-  if (property.type !== 'static') {
-    throw new TypeError('[ge-ir:ir2ge] Animated shape geometry and paints are not supported yet.');
-  }
-
-  return property.value;
+  return property.keyframes[0].value;
 }
 
 export function buildShapeOptions(
@@ -352,66 +324,105 @@ export function buildShapeOptions(
   ratio: number,
   ctx?: LayerGenerationContext,
   renderStyle?: ShapeRenderStyle,
+  layerId?: string,
+  shapeIndex = 0,
 ): Record<string, unknown> {
   const options: Record<string, unknown> = {
     type: mapShapePrimitiveType(shapeData.primitiveType),
   };
 
+  const fills = renderStyle?.fills ?? shapeData.fills;
+  const strokes = renderStyle?.strokes ?? shapeData.strokes;
+
   switch (shapeData.primitiveType) {
     case IRShapePrimitiveType.Custom:
-      Object.assign(options, mapCustomPaths(readStaticShapeProperty(shapeData.customPaths), ratio));
+      Object.assign(options, mapCustomPaths(readInitialShapeProperty(shapeData.customPaths), ratio));
 
       break;
     case IRShapePrimitiveType.Rectangle:
-      options['width'] = roundNumber(readStaticShapeProperty(shapeData.width) * ratio, 4);
-      options['height'] = roundNumber(readStaticShapeProperty(shapeData.height) * ratio, 4);
+      options['width'] = roundNumber(readInitialShapeProperty(shapeData.width) * ratio, 4);
+      options['height'] = roundNumber(readInitialShapeProperty(shapeData.height) * ratio, 4);
       options['roundness'] = mapRectangleCornerRadiusToGERoundness(shapeData);
 
       break;
     case IRShapePrimitiveType.Ellipse:
-      options['xRadius'] = roundNumber(readStaticShapeProperty(shapeData.xRadius) * ratio, 4);
-      options['yRadius'] = roundNumber(readStaticShapeProperty(shapeData.yRadius) * ratio, 4);
+      options['xRadius'] = roundNumber(readInitialShapeProperty(shapeData.xRadius) * ratio, 4);
+      options['yRadius'] = roundNumber(readInitialShapeProperty(shapeData.yRadius) * ratio, 4);
 
       break;
     case IRShapePrimitiveType.Polygon:
       options['pointCount'] = shapeData.pointCount;
-      options['radius'] = roundNumber(readStaticShapeProperty(shapeData.radius) * ratio, 4);
-      options['roundness'] = shapeData.roundness == null ? 0 : readStaticShapeProperty(shapeData.roundness);
+      options['radius'] = roundNumber(readInitialShapeProperty(shapeData.radius) * ratio, 4);
+      options['roundness'] = shapeData.roundness == null ? 0 : readInitialShapeProperty(shapeData.roundness);
 
       break;
     case IRShapePrimitiveType.Star:
       options['pointCount'] = shapeData.pointCount;
-      options['innerRadius'] = roundNumber(readStaticShapeProperty(shapeData.innerRadius) * ratio, 4);
-      options['outerRadius'] = roundNumber(readStaticShapeProperty(shapeData.outerRadius) * ratio, 4);
-      options['innerRoundness'] = shapeData.innerRoundness == null ? 0 : readStaticShapeProperty(shapeData.innerRoundness);
-      options['outerRoundness'] = shapeData.outerRoundness == null ? 0 : readStaticShapeProperty(shapeData.outerRoundness);
+      options['innerRadius'] = roundNumber(readInitialShapeProperty(shapeData.innerRadius) * ratio, 4);
+      options['outerRadius'] = roundNumber(readInitialShapeProperty(shapeData.outerRadius) * ratio, 4);
+      options['innerRoundness'] = shapeData.innerRoundness == null
+        ? 0
+        : readInitialShapeProperty(shapeData.innerRoundness);
+      options['outerRoundness'] = shapeData.outerRoundness == null
+        ? 0
+        : readInitialShapeProperty(shapeData.outerRoundness);
 
       break;
   }
 
-  const fills = renderStyle?.fills ?? shapeData.fills;
-  const strokes = renderStyle?.strokes ?? shapeData.strokes;
+  if (hasAnimatedVec2Variation(shapeData.position)) {
+    const initialPosition = readInitialShapeProperty(shapeData.position);
 
-  if (fills.length > 0) {
-    options['fills'] = fills
-      .map(fill => mapShapePaint(fill, ratio, ctx))
-      .filter((fill): fill is Record<string, unknown> => fill != null);
-  } else {
-    options['fills'] = [];
+    options['transform'] = {
+      position: {
+        x: roundNumber(initialPosition[0] * ratio, 4),
+        y: roundNumber(-initialPosition[1] * ratio, 4),
+        z: 0,
+      },
+      eulerHint: { x: 0, y: 0, z: 0 },
+      scale: { x: 1, y: 1, z: 1 },
+    };
   }
-  if (strokes.length > 0) {
-    options['strokes'] = strokes
-      .map(stroke => mapShapePaint(stroke.paint, ratio, ctx))
-      .filter((stroke): stroke is Record<string, unknown> => stroke != null);
-  } else {
-    options['strokes'] = [];
+
+  if (shapeData.trimPath != null && (fills.length > 0 || strokes.length > 0)) {
+    const start = shapeData.trimPath.start == null ? 0 : readInitialShapeProperty(shapeData.trimPath.start);
+    const end = shapeData.trimPath.end == null ? 1 : readInitialShapeProperty(shapeData.trimPath.end);
+    const offset = shapeData.trimPath.offset == null ? 0 : readInitialShapeProperty(shapeData.trimPath.offset);
+    const mode = shapeData.trimPath.mode === IRTrimPathMode.Sequential
+      ? TrimPathMode.Sequential
+      : TrimPathMode.Synchronized;
+    const trimPathData = {
+      start: roundNumber(start, 4),
+      end: roundNumber(end, 4),
+      offset: roundNumber(offset, 4),
+      mode,
+    };
+
+    if (strokes.length > 0) {
+      options['strokeTrimPath'] = trimPathData;
+    }
+    if (fills.length > 0) {
+      options['fillTrimPath'] = { ...trimPathData };
+    }
   }
+
   const strokeStyle = strokes[0];
 
+  options['fills'] = fills.map((fill, index) =>
+    mapShapePaint(fill, ratio, ctx, layerId, shapeIndex, `fills[${index}]`),
+  );
+  options['strokes'] = strokes.map((stroke, index) =>
+    mapShapePaint(stroke.paint, ratio, ctx, layerId, shapeIndex, `strokes[${index}].paint`),
+  );
+
   if (strokeStyle != null) {
-    options['strokeWidth'] = roundNumber(readStaticShapeProperty(strokeStyle.width) * ratio, 4);
+    options['strokeWidth'] = roundNumber(readInitialShapeProperty(strokeStyle.width) * ratio, 4);
     options['strokeCap'] = mapLineCap(strokeStyle.cap);
     options['strokeJoin'] = mapLineJoin(strokeStyle.join);
+  } else {
+    // GE ShapeComponent defaults an omitted strokeWidth to 1 world unit and still tessellates
+    // stroke geometry whenever strokeWidth > 0, even if strokes is empty.
+    options['strokeWidth'] = 0;
   }
 
   return options;
@@ -440,18 +451,18 @@ export function buildShapeRenderStyles(shape: IRShape): ShapeRenderStyle[] {
 }
 
 function hasSameStrokeGeometry(left: IRShapeStroke, right: IRShapeStroke): boolean {
-  return readStaticShapeProperty(left.width) === readStaticShapeProperty(right.width) &&
-    left.cap === right.cap && left.join === right.join;
+  return left.cap === right.cap && left.join === right.join &&
+    JSON.stringify(normalizeJSONValue(left.width)) === JSON.stringify(normalizeJSONValue(right.width));
 }
 
 function mapRectangleCornerRadiusToGERoundness(shape: Extract<IRShape, { primitiveType: 'rectangle' }>): number {
-  const maxRadius = Math.min(readStaticShapeProperty(shape.width), readStaticShapeProperty(shape.height)) / 2;
+  const maxRadius = Math.min(readInitialShapeProperty(shape.width), readInitialShapeProperty(shape.height)) / 2;
 
   if (maxRadius <= 0 || shape.cornerRadius == null) {
     return 0;
   }
 
-  return roundNumber(Math.min(Math.max(readStaticShapeProperty(shape.cornerRadius) / maxRadius, 0), 1) * 100, 4);
+  return roundNumber(Math.min(Math.max(readInitialShapeProperty(shape.cornerRadius) / maxRadius, 0), 1) * 100, 4);
 }
 
 const SHAPE_PRIMITIVE_TYPE_TO_GE: Record<IRShape['primitiveType'], ShapePrimitiveType> = {
@@ -501,52 +512,122 @@ function mapLineJoin(lineJoin: string): LineJoin {
   return LINE_JOIN_TO_GE[lineJoin] ?? LineJoin.Miter;
 }
 
+export function pushShapeDiagnosticOnce(options: {
+  diagnostics: ConversionDiagnostic[] | undefined;
+  compositionId?: string;
+  layerId?: string;
+  shapeIndex: number;
+  subpath: string;
+  code: string;
+  feature: string;
+  message: string;
+}): void {
+  const { diagnostics, compositionId, layerId, shapeIndex, subpath, code, feature, message } = options;
+
+  if (diagnostics == null) {
+    return;
+  }
+  const layerPrefix =
+    compositionId != null && layerId != null
+      ? `$.compositions[id=${JSON.stringify(compositionId)}].layers[id=${JSON.stringify(layerId)}]`
+      : layerId != null
+        ? `$.layers[id=${JSON.stringify(layerId)}]`
+        : '$';
+  const path = `${layerPrefix}.content.shapes[${shapeIndex}].${subpath}`;
+
+  if (diagnostics.some(diag => diag.code === code && diag.path === path)) {
+    return;
+  }
+  diagnostics.push({
+    code,
+    severity: 'warning',
+    action: 'approximated',
+    path,
+    ...(layerId != null && { sourceId: layerId }),
+    feature,
+    message,
+  });
+}
+
 function mapShapePaint(
   paint: IRShapePaint,
   ratio: number,
   ctx: LayerGenerationContext | undefined,
-): Record<string, unknown> | undefined {
-  const opacity = paint.opacity == null ? 1 : readStaticShapeProperty(paint.opacity);
+  layerId?: string,
+  shapeIndex = 0,
+  paintPath?: string,
+): Record<string, unknown> {
+  const opacity = paint.opacity == null ? 1 : readInitialShapeProperty(paint.opacity);
+  const emitPaintDiag = (field: string, code: string, message: string): void => {
+    pushShapeDiagnosticOnce({
+      diagnostics: ctx?.diagnostics,
+      compositionId: ctx?.ir.id,
+      layerId,
+      shapeIndex,
+      subpath: paintPath == null ? field : `${paintPath}.${field}`,
+      code,
+      feature: field,
+      message,
+    });
+  };
 
-  if (paint.type === IRPaintType.Solid) {
-    const color = readStaticShapeProperty(paint.color);
+  switch (paint.type) {
+    case IRPaintType.Solid: {
+      const color = readInitialShapeProperty(paint.color);
 
-    return {
-      type: FILL_TYPE_TO_GE[paint.type],
-      color: colorToGE([color[0], color[1], color[2], color[3] * opacity]),
-    };
+      return {
+        type: FILL_TYPE_TO_GE[paint.type],
+        color: colorToGE([color[0], color[1], color[2], color[3] * opacity]),
+      };
+    }
+    case IRPaintType.LinearGradient:
+    case IRPaintType.RadialGradient:
+    case IRPaintType.AngularGradient: {
+      if (paint.gradientStops.type === 'keyframed' && paint.gradientStops.keyframes.length > 1) {
+        emitPaintDiag(
+          'gradientStops',
+          'GE_SHAPE_ANIMATED_GRADIENT_STOPS_APPROXIMATED',
+          'Animated gradient color stops are approximated in GE using the initial keyframe stops.',
+        );
+      }
+      if (hasAnimatedScalarVariation(paint.opacity)) {
+        emitPaintDiag(
+          'opacity',
+          'GE_SHAPE_ANIMATED_PAINT_OPACITY_APPROXIMATED',
+          'Animated gradient paint opacity is approximated in GE using the initial opacity value.',
+        );
+      }
+
+      return {
+        type: FILL_TYPE_TO_GE[paint.type],
+        gradientStops: [ValueType.GRADIENT_COLOR, readInitialShapeProperty(paint.gradientStops).map(stop => [
+          stop[0], stop[1], stop[2], stop[3], stop[4] * opacity,
+        ])],
+        startPoint: vec2ToGE(readInitialShapeProperty(paint.gradientStart), ratio),
+        endPoint: vec2ToGE(readInitialShapeProperty(paint.gradientEnd), ratio),
+      };
+    }
+    case IRPaintType.Texture: {
+      if (hasAnimatedScalarVariation(paint.opacity)) {
+        emitPaintDiag(
+          'opacity',
+          'GE_SHAPE_ANIMATED_PAINT_OPACITY_APPROXIMATED',
+          'Animated texture paint opacity is approximated in GE using the initial opacity value.',
+        );
+      }
+      const imageAsset = ctx?.imageAssetById.get(paint.assetId);
+      const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
+      const texture =
+        textureUrl != null && ctx != null ? registerTexture(ctx.collector, textureUrl, ctx.textureCache) : undefined;
+
+      return {
+        type: FILL_TYPE_TO_GE[paint.type],
+        ...(texture != null && { texture }),
+        ...(opacity !== 1 && { opacity }),
+        scaleMode: TEXTURE_SCALE_MODE_TO_GE[paint.scaleMode ?? IRTextureScaleMode.Fill],
+      };
+    }
   }
-
-  if (
-    paint.type === IRPaintType.LinearGradient ||
-    paint.type === IRPaintType.RadialGradient ||
-    paint.type === IRPaintType.AngularGradient
-  ) {
-    return {
-      type: FILL_TYPE_TO_GE[paint.type],
-      gradientStops: [ValueType.GRADIENT_COLOR, readStaticShapeProperty(paint.gradientStops).map(stop => [
-        stop[0], stop[1], stop[2], stop[3], stop[4] * opacity,
-      ])],
-      startPoint: vec2ToGE(readStaticShapeProperty(paint.gradientStart), ratio),
-      endPoint: vec2ToGE(readStaticShapeProperty(paint.gradientEnd), ratio),
-    };
-  }
-
-  if (paint.type === IRPaintType.Texture) {
-    const imageAsset = ctx?.imageAssetById.get(paint.assetId);
-    const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
-    const texture =
-      textureUrl != null && ctx != null ? registerTexture(ctx.collector, textureUrl, ctx.textureCache) : undefined;
-
-    return {
-      type: FILL_TYPE_TO_GE[paint.type],
-      ...(texture != null && { texture }),
-      ...(opacity !== 1 && { opacity }),
-      scaleMode: TEXTURE_SCALE_MODE_TO_GE[paint.scaleMode ?? IRTextureScaleMode.Fill],
-    };
-  }
-
-  return undefined;
 }
 
 function colorToGE(color: IRColor): { r: number; g: number; b: number; a: number } {
@@ -558,10 +639,10 @@ function colorToGE(color: IRColor): { r: number; g: number; b: number; a: number
   };
 }
 
-function vec2ToGE(value: [number, number], ratio: number): { x: number; y: number } {
+function vec2ToGE(point: [number, number], ratio: number): { x: number; y: number } {
   return {
-    x: roundNumber(value[0] * ratio, 4),
-    y: roundNumber(-value[1] * ratio, 4),
+    x: roundNumber(point[0] * ratio, 4),
+    y: roundNumber(-point[1] * ratio, 4),
   };
 }
 

@@ -270,10 +270,23 @@ function buildCurveForDimension(
     // IR stores a segment's incoming tangent on its ending keyframe.
     const inHandle = keyframe.hold === true ? { x: 1, y: 1 } : (nextKeyframe.inTangent ?? DEFAULT_IN_TANGENT);
 
-    const outControlPointX = lerp(t0, t1, outHandle.x);
+    let outControlPointX = lerp(t0, t1, outHandle.x);
     const outControlPointY = lerp(v0, v1, outHandle.y);
-    const inControlPointX = lerp(t0, t1, inHandle.x);
+    let inControlPointX = lerp(t0, t1, inHandle.x);
     const inControlPointY = lerp(v0, v1, inHandle.y);
+
+    // GE `oldBezierKeyFramesToNew` computes `weight = (cp.x - t) / (dt / 3)`; when `cp.x` rounds equal to `t`,
+    // `weight` becomes 0 and `p.y = v + 0 * slope` drops a non-trivial vertical handle. Nudge by 1 wire ulp.
+    if (keyframe.hold !== true && Math.abs(v1 - v0) > 1e-6 && t1 > t0) {
+      const minWireNudge = Math.min(1e-4, (t1 - t0) * 0.25);
+
+      if (Math.abs(outHandle.y) > 1e-6 && roundNumber(outControlPointX, 4) <= roundNumber(t0, 4)) {
+        outControlPointX = t0 + minWireNudge;
+      }
+      if (Math.abs(inHandle.y - 1) > 1e-6 && roundNumber(inControlPointX, 4) >= roundNumber(t1, 4)) {
+        inControlPointX = t1 - minWireNudge;
+      }
+    }
 
     bezierCurves.push([t0, v0, outControlPointX, outControlPointY, inControlPointX, inControlPointY, t1, v1]);
     const nextValue = getScalarValue(nextKeyframe, dimensionIndex);

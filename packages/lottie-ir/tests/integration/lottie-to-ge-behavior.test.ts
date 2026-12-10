@@ -544,11 +544,11 @@ describe('lottie2ir and ge-ir composition behavior', () => {
       severity: 'warning',
       action: 'dropped',
       sourceId: expect.any(String),
-      feature: 'fill-rule,mm,paint-order,rp,tm',
+      feature: 'fill-rule,mm,paint-order,rp',
     });
   });
 
-  it('reports trim-path and repeater as unsupported regardless of animation', async () => {
+  it('lowers animated trim-path and multi-subpath morphing to GE while reporting repeater as unsupported', async () => {
     const json = {
       v: '5.7.0',
       fr: 24,
@@ -578,12 +578,6 @@ describe('lottie2ir and ge-ir composition behavior', () => {
               ty: 'gr',
               it: [
                 {
-                  ty: 'tm',
-                  s: { a: 1, k: [{ t: 0, s: [0], e: [100] }] },
-                  e: { k: 100 },
-                  o: { k: 0 },
-                },
-                {
                   ty: 'rp',
                   c: { k: 3 },
                   o: { k: 0 },
@@ -595,6 +589,13 @@ describe('lottie2ir and ge-ir composition behavior', () => {
                   },
                 },
                 { ty: 'rc', p: { k: [0, 0] }, s: { k: [100, 80] }, r: { k: 8 } },
+                {
+                  ty: 'tm',
+                  s: { a: 1, k: [{ t: 0, s: [0] }, { t: 24, s: [60] }] },
+                  e: { k: 100 },
+                  o: { a: 1, k: [{ t: 0, s: [0] }, { t: 24, s: [360] }] },
+                  m: 2,
+                },
                 { ty: 'fl', c: { k: [0, 0, 1, 1] }, o: { k: 100 } },
                 {
                   ty: 'tr',
@@ -621,8 +622,486 @@ describe('lottie2ir and ge-ir composition behavior', () => {
       severity: 'warning',
       action: 'dropped',
       sourceId: expect.any(String),
-      feature: 'rp,tm',
+      feature: 'rp',
     });
+
+    const shapeComp = (result.scene.components as unknown as Array<Record<string, unknown>>).find(
+      comp => comp['dataType'] === 'ShapeComponent',
+    );
+
+    expect(shapeComp?.['strokeTrimPath']).toBeUndefined();
+    expect(shapeComp?.['fillTrimPath']).toEqual({ start: 0, end: 1, offset: 0, mode: 1 });
   });
 
+  it('converts multi-subshape Lottie freeform morphing + synchronous trim-path end-to-end into GE 3.10', async () => {
+    const startPathA = {
+      c: true,
+      v: [[0, 0], [60, 0], [30, 50]],
+      i: [[0, 0], [0, 0], [0, 0]],
+      o: [[0, 0], [0, 0], [0, 0]],
+    };
+    const endPathA = {
+      c: true,
+      v: [[0, 0], [80, 10], [30, 70]],
+      i: [[0, 0], [-10, 0], [0, 0]],
+      o: [[0, 0], [10, 0], [0, 0]],
+    };
+    const staticPathB = {
+      c: false,
+      v: [[100, 0], [160, 0]],
+      i: [[0, 0], [0, 0]],
+      o: [[0, 0], [0, 0]],
+    };
+    const lottieJson = {
+      v: '5.7.0',
+      fr: 30,
+      w: 300,
+      h: 300,
+      ip: 0,
+      op: 30,
+      nm: 'multi-subshape-morph-trim',
+      assets: [],
+      layers: [
+        {
+          ty: 4,
+          nm: 'morph-trim-layer',
+          ind: 1,
+          ip: 0,
+          op: 30,
+          st: 0,
+          ks: {
+            a: { a: 0, k: [0, 0, 0] },
+            p: { a: 0, k: [150, 150, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+            r: { a: 0, k: 0 },
+            o: { a: 0, k: 100 },
+          },
+          shapes: [
+            {
+              ty: 'gr',
+              it: [
+                {
+                  ty: 'gr',
+                  it: [
+                    {
+                      ty: 'sh',
+                      ks: {
+                        a: 1,
+                        k: [
+                          { t: 0, s: [startPathA], o: { x: 0.33, y: 0 }, i: { x: 0.67, y: 1 } },
+                          { t: 30, s: [endPathA] },
+                        ],
+                      },
+                    },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [0, 0] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [100, 100] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'gr',
+                  it: [
+                    { ty: 'sh', ks: { a: 0, k: staticPathB } },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [20, 10] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [100, 100] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'tm',
+                  s: { a: 0, k: 0 },
+                  e: { a: 1, k: [{ t: 0, s: [10] }, { t: 30, s: [100] }] },
+                  o: { a: 0, k: 0 },
+                  m: 2,
+                },
+                {
+                  ty: 'st',
+                  c: { a: 0, k: [1, 1, 1, 1] },
+                  o: { a: 0, k: 100 },
+                  w: { a: 0, k: 4 },
+                  lc: 2,
+                  lj: 2,
+                },
+                {
+                  ty: 'fl',
+                  c: { a: 0, k: [0.2, 0.6, 1, 1] },
+                  o: { a: 0, k: 100 },
+                  r: 1,
+                },
+                {
+                  ty: 'tr',
+                  p: { a: 0, k: [0, 0] },
+                  a: { a: 0, k: [0, 0] },
+                  s: { a: 0, k: [100, 100] },
+                  r: { a: 0, k: 0 },
+                  o: { a: 0, k: 100 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const result = await convertLottieToGE(lottieJson);
+
+    expect(result.diagnostics).toEqual([]);
+    const shapeComponents = (result.scene.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === 'ShapeComponent',
+    );
+
+    // Merged into a SINGLE ShapeComponent with 2 contours sharing fills, strokes, and synchronous trim paths!
+    expect(shapeComponents).toHaveLength(1);
+    const shapeComp = shapeComponents[0];
+
+    expect((shapeComp['shapes'] as unknown[]).length).toBe(2);
+    expect(shapeComp['strokeTrimPath']).toEqual({ start: 0, end: 0.1, offset: 0, mode: 1 });
+    expect(shapeComp['fillTrimPath']).toEqual({ start: 0, end: 0.1, offset: 0, mode: 1 });
+
+    const miscById = new Map(
+      (result.scene.miscs as unknown as Array<Record<string, unknown>>).map(misc => [String(misc['id']), misc]),
+    );
+    const trackPaths = Array.from(miscById.values())
+      .filter(misc => typeof misc['path'] === 'string')
+      .map(misc => misc['path']);
+
+    expect(trackPaths).toEqual(expect.arrayContaining([
+      'shape.points.1',
+      'shape.points.2',
+      'shape.easingIns.1',
+      'shape.easingOuts.1',
+      'strokeTrimPath.end',
+      'fillTrimPath.end',
+    ]));
+  });
+
+  it('aligns Lottie -> GE trimmed rectangle start/direction and unequal-scale sequential trim proportions', async () => {
+    const seg40 = {
+      c: false,
+      v: [[0, 0], [40, 0]],
+      i: [[0, 0], [0, 0]],
+      o: [[0, 0], [0, 0]],
+    };
+    const lottieJson = {
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 200,
+      h: 200,
+      nm: 'TrimRegressionComp',
+      ddd: 0,
+      assets: [],
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 4,
+          nm: 'TrimmedRectLayer',
+          sr: 1,
+          ks: {
+            o: { a: 0, k: 100 },
+            r: { a: 0, k: 0 },
+            p: { a: 0, k: [100, 100, 0] },
+            a: { a: 0, k: [0, 0, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+          bm: 0,
+          shapes: [
+            {
+              ty: 'gr',
+              it: [
+                {
+                  ty: 'rc',
+                  d: 1,
+                  p: { a: 0, k: [0, 0] },
+                  s: { a: 0, k: [100, 100] },
+                  r: { a: 0, k: 0 },
+                },
+                {
+                  ty: 'tm',
+                  s: { a: 0, k: 0 },
+                  e: { a: 0, k: 25 },
+                  o: { a: 0, k: 0 },
+                  m: 1,
+                },
+                {
+                  ty: 'st',
+                  c: { a: 0, k: [1, 1, 1, 1] },
+                  o: { a: 0, k: 100 },
+                  w: { a: 0, k: 4 },
+                  lc: 1,
+                  lj: 1,
+                },
+                {
+                  ty: 'tr',
+                  p: { a: 0, k: [0, 0] },
+                  a: { a: 0, k: [0, 0] },
+                  s: { a: 0, k: [100, 100] },
+                  r: { a: 0, k: 0 },
+                  o: { a: 0, k: 100 },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          ddd: 0,
+          ind: 2,
+          ty: 4,
+          nm: 'UnequalScaleSequentialLayer',
+          sr: 1,
+          ks: {
+            o: { a: 0, k: 100 },
+            r: { a: 0, k: 0 },
+            p: { a: 0, k: [0, 100, 0] },
+            a: { a: 0, k: [0, 0, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+          bm: 0,
+          shapes: [
+            {
+              ty: 'gr',
+              it: [
+                {
+                  ty: 'gr',
+                  it: [
+                    { ty: 'sh', ks: { a: 0, k: seg40 } },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [0, 0] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [100, 100] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'gr',
+                  it: [
+                    { ty: 'sh', ks: { a: 0, k: seg40 } },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [100, 0] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [200, 200] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'tm',
+                  s: { a: 0, k: 0 },
+                  e: { a: 0, k: 50 },
+                  o: { a: 0, k: 0 },
+                  m: 2,
+                },
+                {
+                  ty: 'st',
+                  c: { a: 0, k: [1, 1, 1, 1] },
+                  o: { a: 0, k: 100 },
+                  w: { a: 0, k: 4 },
+                  lc: 1,
+                  lj: 1,
+                },
+                {
+                  ty: 'tr',
+                  p: { a: 0, k: [0, 0] },
+                  a: { a: 0, k: [0, 0] },
+                  s: { a: 0, k: [100, 100] },
+                  r: { a: 0, k: 0 },
+                  o: { a: 0, k: 100 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const result = await convertLottieToGE(lottieJson);
+    const items = result.scene.items as unknown as Array<Record<string, unknown>>;
+    const shapeComponents = (result.scene.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === 'ShapeComponent',
+    );
+    const findShapeCompForLayer = (layerName: string): Record<string, unknown> => {
+      const item = items.find(candidate => candidate['name'] === layerName);
+      const comp = shapeComponents.find(
+        candidate => (candidate['item'] as { id?: string } | undefined)?.id === item?.['id'],
+      );
+
+      if (comp == null) {
+        throw new Error(`Expected ShapeComponent for layer ${layerName}`);
+      }
+
+      return comp;
+    };
+
+    expect(shapeComponents).toHaveLength(2);
+
+    // Layer 1 (d=1 100x100 rect trimmed 0%..25%): lowered to GE Custom (type 0), right edge first (+X, +Y -> -Y in GE)
+    const rectComp = findShapeCompForLayer('TrimmedRectLayer');
+    const rectPts = rectComp['points'] as Array<{ x: number; y: number }>;
+
+    expect(rectComp['type']).toBe(0);
+    expect(rectComp['strokeTrimPath']).toMatchObject({ start: 0, end: 0.25 });
+    expect(rectPts[0].x).toBeGreaterThan(0);
+    expect(rectPts[1].x).toBeCloseTo(rectPts[0].x, 4);
+    expect(rectPts[0].y).toBeGreaterThan(0);
+    expect(rectPts[1].y).toBeLessThan(0);
+
+    // Layer 2 (1x and 2x sub-groups sequentially trimmed to 50%): pre-trimmed so only contour 0 is emitted!
+    const seqComp = findShapeCompForLayer('UnequalScaleSequentialLayer');
+
+    expect(seqComp['strokeTrimPath']).toBeUndefined();
+    expect(seqComp['shapes']).toHaveLength(1);
+    expect(seqComp['points']).toHaveLength(2);
+  });
+
+  it('shows full first stroke group and hides second stroke group for cross-paint sequential 50% trim', async () => {
+    const seg40 = {
+      c: false,
+      v: [[0, 0], [40, 0]],
+      i: [[0, 0], [0, 0]],
+      o: [[0, 0], [0, 0]],
+    };
+    const lottieJson = {
+      v: '5.7.4',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 200,
+      h: 200,
+      nm: 'CrossPaintSequentialComp',
+      ddd: 0,
+      assets: [],
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 4,
+          nm: 'CrossPaintLayer',
+          sr: 1,
+          ks: {
+            o: { a: 0, k: 100 },
+            r: { a: 0, k: 0 },
+            p: { a: 0, k: [50, 50, 0] },
+            a: { a: 0, k: [0, 0, 0] },
+            s: { a: 0, k: [100, 100, 100] },
+          },
+          ip: 0,
+          op: 30,
+          st: 0,
+          bm: 0,
+          shapes: [
+            {
+              ty: 'gr',
+              it: [
+                {
+                  ty: 'gr',
+                  it: [
+                    { ty: 'sh', ks: { a: 0, k: seg40 } },
+                    {
+                      ty: 'st',
+                      c: { a: 0, k: [1, 0, 0, 1] },
+                      o: { a: 0, k: 100 },
+                      w: { a: 0, k: 4 },
+                      lc: 1,
+                      lj: 1,
+                    },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [0, 0] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [100, 100] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'gr',
+                  it: [
+                    { ty: 'sh', ks: { a: 0, k: seg40 } },
+                    {
+                      ty: 'st',
+                      c: { a: 0, k: [0, 0, 1, 1] },
+                      o: { a: 0, k: 100 },
+                      w: { a: 0, k: 4 },
+                      lc: 1,
+                      lj: 1,
+                    },
+                    {
+                      ty: 'tr',
+                      p: { a: 0, k: [0, 30] },
+                      a: { a: 0, k: [0, 0] },
+                      s: { a: 0, k: [100, 100] },
+                      r: { a: 0, k: 0 },
+                      o: { a: 0, k: 100 },
+                    },
+                  ],
+                },
+                {
+                  ty: 'tm',
+                  s: { a: 0, k: 0 },
+                  e: { a: 0, k: 50 },
+                  o: { a: 0, k: 0 },
+                  m: 2,
+                },
+                {
+                  ty: 'tr',
+                  p: { a: 0, k: [0, 0] },
+                  a: { a: 0, k: [0, 0] },
+                  s: { a: 0, k: [100, 100] },
+                  r: { a: 0, k: 0 },
+                  o: { a: 0, k: 100 },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const result = await convertLottieToGE(lottieJson);
+    const shapeComponents = (result.scene.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === 'ShapeComponent',
+    );
+
+    expect(shapeComponents).toHaveLength(2);
+    const redComp = shapeComponents.find(comp => {
+      const strokes = comp['strokes'] as Array<{ color?: { r: number; b: number } }>;
+
+      return (strokes[0]?.color?.r ?? 0) > 0.5;
+    });
+    const blueComp = shapeComponents.find(comp => {
+      const strokes = comp['strokes'] as Array<{ color?: { r: number; b: number } }>;
+
+      return (strokes[0]?.color?.b ?? 0) > 0.5;
+    });
+
+    expect(redComp).toBeDefined();
+    expect(blueComp).toBeDefined();
+    // Red (first 40px of 80px) is 100% untrimmed; Blue (second 40px of 80px) is trimmed to 0..0 (hidden)!
+    expect(redComp?.['strokeTrimPath']).toBeUndefined();
+    expect(blueComp?.['strokeTrimPath']).toMatchObject({ start: 0, end: 0 });
+  });
 });

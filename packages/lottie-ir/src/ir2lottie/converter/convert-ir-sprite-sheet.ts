@@ -1,4 +1,4 @@
-import type { IRImageLayer } from '@galacean/animation-ir';
+import { IREndBehavior, type IRImageLayer } from '@galacean/animation-ir';
 import type { AnimatedProperty, Layer } from '@lottie-animation-community/lottie-types';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import { roundLottieNumber } from './convert-ir-keyframe';
@@ -20,6 +20,7 @@ export interface SpriteSheetPrecompLowering {
 export function buildSpriteSheetPrecompAsset(
   layer: IRImageLayer,
   ctx: CompositionExportContext,
+  effectiveOp: number = layer.time.outFrame,
 ): SpriteSheetPrecompLowering {
   const viewportWidth = Math.max(1, Math.round(layer.localBounds.width));
   const viewportHeight = Math.max(1, Math.round(layer.localBounds.height));
@@ -58,9 +59,12 @@ export function buildSpriteSheetPrecompAsset(
     preservedData: ctx.preservedData,
   });
 
-  const localDuration = Math.max(1, layer.time.outFrame - layer.time.inFrame);
-  const innerOutPoint = Math.max(1, Math.ceil(localDuration) + 1);
-  const cycleFrames = spriteSheet?.cycleFrames ?? localDuration;
+  const visibleDuration = Math.max(1, effectiveOp - layer.time.inFrame);
+  const localDuration = layer.endBehavior === IREndBehavior.Continue
+    ? visibleDuration
+    : Math.max(1, layer.time.outFrame - layer.time.inFrame);
+  const innerOutPoint = Math.max(1, Math.ceil(visibleDuration) + 1);
+  const cycleFrames = spriteSheet?.cycleFrames ?? Math.max(1, layer.time.outFrame - layer.time.inFrame);
 
   const computeCellPosition = (frameIndex: number): [number, number, number] => {
     const clampedIndex = Math.min(Math.max(0, frameIndex), totalFrames - 1);

@@ -6,15 +6,26 @@ import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordin
 import { toDataPath } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { roundNumber } from '../../common/math';
+import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
+import { splitShapeIntoConstantTopologyEpochs } from '../converter/split-shape-topology-epochs';
+import { appendShapeTimelineTracks } from './append-shape-timeline-tracks';
 import { appendTimelineTracks } from './append-timeline-tracks';
 import { computeLayerTiming } from '../converter/timing';
 import { buildColorAnimation, buildTransformAnimation } from '../converter/animation';
-import { scaleSizeOverLifetime, translatePositionOverLifetime } from '../converter/normalized-animation';
 import {
-  appendComponent, buildShapeOptions, buildShapeRenderStyles, readStaticShapeProperty,
+  buildNormalizedTransformAnimation,
+  scaleSizeOverLifetime,
+  translatePositionOverLifetime,
+} from '../converter/normalized-animation';
+import {
+  appendComponent, buildShapeOptions, buildShapeRenderStyles, readInitialShapeProperty,
 } from './append-component';
 import {
-  copyPreservedMaskToComponent, restoreComponentRenderData, shouldDisableComponent,
+  copyPreservedMaskToComponent,
+  isPreservedTrackMatteSource,
+  restoreComponentRenderData,
+  shouldDisableComponent,
+  shouldRestorePreservedShapeTransform,
 } from './component-preservation';
 import {
   mapBlendModeToGE, mapEndBehaviorToGE, mapLayerTypeToGETimelineItemType, mapLayerTypeToGEVFXItemType,
@@ -395,6 +406,12 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
   ctx.collector.items.push(nullItem);
   ctx.itemBindings.push({ itemId: nullItemId, objectBindingTrackId: nullTrackId, layerId });
 
+  if (layer.type === 'shape' && (layer.content?.shapes.length ?? 0) > 0) {
+    appendShapeLayerItems(layer, ctx, nullItemId);
+
+    return;
+  }
+
   const childItemId = createItemId(layer, ctx);
 
   const anchor = getStaticAnchor(layer);
@@ -472,6 +489,11 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   }
 
   if (layer.type === 'shape' && (layer.content?.shapes.length ?? 0) > 0) {
+    if (layer.parentId != null && hasMultipleShapeItems(layer)) {
+      appendNullVisualPair(layer, ctx);
+
+      return;
+    }
     appendShapeLayerItems(layer, ctx);
 
     return;
@@ -498,7 +520,9 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
 
   const rawPosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
   // Particle bounds describe the effect region; scaling the emitter must not translate it like a sprite rectangle.
-  const position = layer.type === 'particle' ? rawPosition : applyScalePositionAdjust(rawPosition, layer, bounds, ctx.ratio);
+  const position = layer.type === 'particle'
+    ? rawPosition
+    : applyScalePositionAdjust(rawPosition, layer, bounds, ctx.ratio);
   const unshiftedPosition = computeStaticPosition(layer, ctx, 0, 0);
   const textScale = ctx.ratio / TEXT_WORLD_UNITS_PER_PIXEL;
   const itemScale: [number, number, number] = layer.type === 'text' ? [textScale, textScale, textScale] : [1, 1, 1];
@@ -563,7 +587,27 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   ctx.itemBindings.push({ itemId, objectBindingTrackId, layerId });
 }
 
-function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext): void {
+function hasMultipleShapeItems(layer: IRShapeLayer): boolean {
+  if (layer.content.shapes.length > 1) {
+    return true;
+  }
+  const shapeData = layer.content.shapes[0];
+
+  if (shapeData == null) {
+    return false;
+  }
+  if (buildShapeRenderStyles(shapeData).length > 1) {
+    return true;
+  }
+
+  return splitShapeIntoConstantTopologyEpochs(shapeData, layer.time.inFrame, layer.time.outFrame).length > 1;
+}
+
+function appendShapeLayerItems(
+  layer: IRShapeLayer,
+  ctx: LayerGenerationContext,
+  parentNullItemId?: string,
+): void {
   const layerId = layer.id;
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
   // Shape items may omit transform.size. Empty bounds avoid the half-pixel
@@ -571,11 +615,19 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
   const bounds = getLayerLocalBounds(layer, { x: 0, y: 0, width: 0, height: 0 });
   const anchor = getStaticAnchor(layer);
   const { anchorOffsetX, anchorOffsetY } = computeAnchorInfo(layer, bounds);
-  const animation = buildTransformAnimation(layer, ctx);
+  const isChildOfNull = parentNullItemId != null;
+  const animation = isChildOfNull ? {} : buildTransformAnimation(layer, ctx);
   const colorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
   const fullAnimation: TransformAnimation = { ...animation, colorOverLifetime: colorAnimation };
-  const basePosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
-  const unshiftedBasePosition = computeStaticPosition(layer, ctx, 0, 0);
+  const hasNullPivotBounds = isChildOfNull && layer.localBounds != null && bounds.width > 0 && bounds.height > 0;
+  const pivotCenterX = hasNullPivotBounds ? bounds.x + bounds.width / 2 : 0;
+  const pivotCenterY = hasNullPivotBounds ? bounds.y + bounds.height / 2 : 0;
+  const basePosition: [number, number, number] = isChildOfNull
+    ? [0, 0, 0]
+    : computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
+  const unshiftedBasePosition: [number, number, number] = isChildOfNull
+    ? [0, 0, 0]
+    : computeStaticPosition(layer, ctx, 0, 0);
   const blending = mapBlendModeToGE(layer.blendMode);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
   const timelineEndBehavior = resolveTimelineEndBehavior(layer, ctx, itemEndBehavior);
@@ -587,111 +639,176 @@ function appendShapeLayerItems(layer: IRShapeLayer, ctx: LayerGenerationContext)
   // Composition assembly reverses generated Items once. Generate the Shape-local
   // stack top-first so the final GE Item order remains IR bottom-first.
   for (let shapeIndex = layer.content.shapes.length - 1; shapeIndex >= 0; shapeIndex -= 1) {
-    const shapeData = layer.content.shapes[shapeIndex];
-    const renderStyles = buildShapeRenderStyles(shapeData);
-    const position = readStaticShapeProperty(shapeData.position);
+    const rawShapeData = layer.content.shapes[shapeIndex];
+    const topologyEpochs = splitShapeIntoConstantTopologyEpochs(rawShapeData, layer.time.inFrame, layer.time.outFrame);
 
-    for (let styleIndex = renderStyles.length - 1; styleIndex >= 0; styleIndex -= 1) {
-      const renderStyle = renderStyles[styleIndex];
-      const currentRenderIndex = renderIndex;
-      const shapeItemId = createItemId(layer, ctx, currentRenderIndex);
-
-      renderIndex += 1;
-      if (currentRenderIndex === 0) {
-        ctx.layerToItemId[layerId] = shapeItemId;
-      }
-      ctx.layerToMaskTargets[layerId].push({
-        itemId: shapeItemId,
-        origin: [position[0], position[1]],
-        ratio: ctx.ratio,
-      });
-
-      const shapeOffsetX = ctx.ratio * (position[0] - anchor[0]);
-      const shapeOffsetY = -ctx.ratio * (position[1] - anchor[1]);
-      const shapePosition: [number, number, number] = [
-        basePosition[0] + shapeOffsetX,
-        basePosition[1] + shapeOffsetY,
-        basePosition[2],
-      ];
-
-      const sourceComponentId = currentRenderIndex === 0
-        ? ctx.layerDataById[layer.id]?.sourceComponentId
-        : undefined;
-      const shapeComponentId = sourceComponentId != null &&
-        !ctx.collector.components.some(component => component.id === sourceComponentId)
-        ? sourceComponentId
-        : createId();
-
-      const component: GeneratedComponentData = {
-        id: shapeComponentId,
-        dataType: DataType.ShapeComponent,
-        item: toDataPath(shapeItemId),
-        ...(disableComponent && { enabled: false }),
-        ...buildShapeOptions(shapeData, ctx.ratio, ctx, renderStyle),
-        renderer: {
-          renderMode: RenderMode.MESH,
-          ...(blending !== undefined && { blending }),
-        },
-      };
-
-      // Attach a preserved source mask to the first generated shape component.
-      if (currentRenderIndex === 0) {
-        copyPreservedMaskToComponent(layer, component, ctx);
-        restoreComponentRenderData(layer, component, ctx);
-      }
-
-      ctx.collector.components.push(component);
-      if (currentRenderIndex === 0) {
-        ctx.layerToComponentId[layerId] = shapeComponentId;
-      }
-
-      const shapeAnimation: TransformAnimation =
-        ctx.layerDataById[layer.id]?.positionOverLifetime == null && fullAnimation.positionOverLifetime != null
-          ? {
-            ...fullAnimation,
-            positionOverLifetime: translatePositionOverLifetime(
-              fullAnimation.positionOverLifetime,
-              [
-                shapePosition[0] - unshiftedBasePosition[0],
-                shapePosition[1] - unshiftedBasePosition[1],
-                shapePosition[2] - unshiftedBasePosition[2],
-              ],
-            ),
-          }
-          : fullAnimation;
-      const objectBindingTrackId = appendTimelineTracks(
-        ctx.collector,
-        delay,
-        layerDuration,
-        timelineEndBehavior,
-        shapeAnimation,
-        ItemType.shape,
+    for (let epochIndex = topologyEpochs.length - 1; epochIndex >= 0; epochIndex -= 1) {
+      const epoch = topologyEpochs[epochIndex];
+      const shapeData = epoch.shapeData;
+      const isMultiEpoch = topologyEpochs.length > 1;
+      const epochTiming = isMultiEpoch
+        ? computeLayerTiming({ ...layer, time: { inFrame: epoch.inFrame, outFrame: epoch.outFrame } }, ctx.frameRate, ctx.ir.inPoint)
+        : { delay, layerDuration };
+      const effectiveItemEndBehavior = isMultiEpoch && epochIndex < topologyEpochs.length - 1
+        ? EndBehavior.destroy
+        : itemEndBehavior;
+      const effectiveTimelineEndBehavior = isMultiEpoch && epochIndex < topologyEpochs.length - 1
+        ? EndBehavior.destroy
+        : timelineEndBehavior;
+      const renderStyles = buildShapeRenderStyles(shapeData);
+      const preservedLayerData = ctx.layerDataById[layer.id];
+      const hasPreservedShapeTransform = shouldRestorePreservedShapeTransform(
+        layer,
+        renderStyles.length,
+        isMultiEpoch,
+        preservedLayerData,
       );
+      const isPositionAnimated = hasAnimatedVec2Variation(shapeData.position) || hasPreservedShapeTransform;
+      const position = isPositionAnimated ? [0, 0] : readInitialShapeProperty(shapeData.position);
 
-      const shapeItem: GeneratedVFXItemData = {
-        id: shapeItemId,
-        dataType: DataType.VFXItemData,
-        name: currentRenderIndex === 0
-          ? (layer.name ?? layer.id)
-          : `${layer.name ?? layer.id}_shape_${currentRenderIndex}`,
-        duration: layerDuration,
-        type: ItemType.shape,
-        endBehavior: itemEndBehavior,
-        delay,
-        renderLevel: RenderLevel.BPlus,
-        components: [toDataPath(shapeComponentId)],
-        transform: {
-          ...buildGETransform(
-            shapePosition,
-            resolvePreservedItemEulerHint(layer, shapeItemId, ctx),
-            resolveTransformBaseScale(layer, ctx, [1, 1, 1]),
-          ),
-          anchor: resolvePreservedItemAnchor(layer, shapeItemId, ctx) ?? { x: 0, y: 0 },
-        },
-      };
+      for (let styleIndex = renderStyles.length - 1; styleIndex >= 0; styleIndex -= 1) {
+        const renderStyle = renderStyles[styleIndex];
+        const currentRenderIndex = renderIndex;
+        const shapeItemId = isChildOfNull
+          ? createItemId(layer, ctx)
+          : createItemId(layer, ctx, currentRenderIndex);
 
-      ctx.collector.items.push(shapeItem);
-      ctx.itemBindings.push({ itemId: shapeItemId, objectBindingTrackId, layerId });
+        renderIndex += 1;
+        if (currentRenderIndex === 0 && !isChildOfNull) {
+          ctx.layerToItemId[layerId] = shapeItemId;
+        }
+        ctx.layerToMaskTargets[layerId].push({
+          itemId: shapeItemId,
+          origin: [position[0] + pivotCenterX, position[1] + pivotCenterY],
+          ratio: ctx.ratio,
+        });
+
+        const shapeOffsetX = ctx.ratio * (position[0] + pivotCenterX - anchor[0]);
+        const shapeOffsetY = -ctx.ratio * (position[1] + pivotCenterY - anchor[1]);
+        const shapePosition: [number, number, number] = [
+          basePosition[0] + shapeOffsetX,
+          basePosition[1] + shapeOffsetY,
+          basePosition[2],
+        ];
+
+        const sourceComponentId = currentRenderIndex === 0
+          ? ctx.layerDataById[layer.id]?.sourceComponentId
+          : undefined;
+        const shapeComponentId = sourceComponentId != null &&
+          !ctx.collector.components.some(component => component.id === sourceComponentId)
+          ? sourceComponentId
+          : createId();
+
+        const component: GeneratedComponentData = {
+          id: shapeComponentId,
+          dataType: DataType.ShapeComponent,
+          item: toDataPath(shapeItemId),
+          ...(disableComponent && { enabled: false }),
+          ...buildShapeOptions(shapeData, ctx.ratio, ctx, renderStyle, layerId, shapeIndex),
+          renderer: {
+            renderMode: RenderMode.MESH,
+            ...(blending !== undefined && { blending }),
+          },
+        };
+
+        // Attach preserved render/mask metadata; multi-epoch items each inherit non-source masks.
+        if (currentRenderIndex === 0) {
+          copyPreservedMaskToComponent(layer, component, ctx);
+          restoreComponentRenderData(layer, component, ctx, {
+            renderStyleCount: renderStyles.length,
+            isMultiEpoch,
+          });
+        } else if (isMultiEpoch && !isPreservedTrackMatteSource(preservedLayerData?.mask)) {
+          copyPreservedMaskToComponent(layer, component, ctx);
+        }
+
+        ctx.collector.components.push(component);
+        if (currentRenderIndex === 0) {
+          ctx.layerToComponentId[layerId] = shapeComponentId;
+        }
+
+        const epochLayer: IRShapeLayer | undefined = isMultiEpoch
+          ? { ...layer, time: { inFrame: epoch.inFrame, outFrame: epoch.outFrame } }
+          : undefined;
+        const epochFullAnimation: TransformAnimation = epochLayer != null
+          ? (isChildOfNull ? {} : buildNormalizedTransformAnimation(epochLayer, ctx))
+          : fullAnimation;
+        const shapeAnimation: TransformAnimation =
+          !isChildOfNull &&
+          (isMultiEpoch || ctx.layerDataById[layer.id]?.positionOverLifetime == null) &&
+          epochFullAnimation.positionOverLifetime != null
+            ? {
+                ...epochFullAnimation,
+                positionOverLifetime: translatePositionOverLifetime(
+                  epochFullAnimation.positionOverLifetime,
+                  [
+                    shapePosition[0] - unshiftedBasePosition[0],
+                    shapePosition[1] - unshiftedBasePosition[1],
+                    shapePosition[2] - unshiftedBasePosition[2],
+                  ],
+                ),
+              }
+            : epochFullAnimation;
+        const objectBindingTrackId = appendTimelineTracks(
+          ctx.collector,
+          epochTiming.delay,
+          epochTiming.layerDuration,
+          effectiveTimelineEndBehavior,
+          shapeAnimation,
+          ItemType.shape,
+        );
+        const componentBinding = appendShapeTimelineTracks({
+          collector: ctx.collector,
+          itemObjectBindingTrackId: objectBindingTrackId,
+          componentId: shapeComponentId,
+          shapeData,
+          renderStyle,
+          ratio: ctx.ratio,
+          delay: epochTiming.delay,
+          duration: epochTiming.layerDuration,
+          endBehavior: effectiveTimelineEndBehavior,
+          timeContext: { inFrame: epoch.inFrame, outFrame: epoch.outFrame },
+          diagnostics: ctx.diagnostics,
+          compositionId: ctx.ir.id,
+          layerId,
+          shapeIndex,
+        });
+
+        const shapeItem: GeneratedVFXItemData = {
+          id: shapeItemId,
+          dataType: DataType.VFXItemData,
+          name: currentRenderIndex === 0
+            ? (layer.name ?? layer.id)
+            : `${layer.name ?? layer.id}_shape_${currentRenderIndex}`,
+          duration: epochTiming.layerDuration,
+          type: ItemType.shape,
+          endBehavior: effectiveItemEndBehavior,
+          delay: epochTiming.delay,
+          renderLevel: RenderLevel.BPlus,
+          components: [toDataPath(shapeComponentId)],
+          transform: {
+            ...buildGETransform(
+              shapePosition,
+              resolvePreservedItemEulerHint(layer, shapeItemId, ctx),
+              isChildOfNull || isMultiEpoch ? [1, 1, 1] : resolveTransformBaseScale(layer, ctx, [1, 1, 1]),
+            ),
+            anchor: resolvePreservedItemAnchor(layer, shapeItemId, ctx) ?? { x: 0, y: 0 },
+            ...(hasNullPivotBounds && {
+              size: { x: roundNumber(ctx.ratio * bounds.width, 4), y: roundNumber(ctx.ratio * bounds.height, 4) },
+            }),
+          },
+          ...(parentNullItemId != null && { parentId: parentNullItemId }),
+        };
+
+        ctx.collector.items.push(shapeItem);
+        ctx.itemBindings.push({
+          itemId: shapeItemId,
+          objectBindingTrackId,
+          layerId,
+          ...(componentBinding != null && { componentBindings: [componentBinding] }),
+          ...(isMultiEpoch && { isTopologyEpoch: true }),
+        });
+      }
     }
   }
 }

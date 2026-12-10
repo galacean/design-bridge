@@ -47,6 +47,9 @@ export function assembleGEScene(
     const inPointShiftSeconds = (ir.inPoint - sourceInPoint) / ir.frameRate;
 
     for (const binding of itemBindings) {
+      if (binding.isTopologyEpoch === true) {
+        continue;
+      }
       const item = itemById.get(binding.itemId);
       const timing = binding.layerId == null ? undefined
         : preservedData?.compositionBindings[ir.id]?.layerDataById[binding.layerId]?.itemTiming;
@@ -83,10 +86,16 @@ export function assembleGEScene(
     collector.miscs.push(timelineAsset);
 
     const compositionComponentId = createId();
-    const sceneBindings = timelineBindings.map(binding => ({
-      key: toDataPath(binding.objectBindingTrackId),
-      value: toDataPath(binding.itemId),
-    }));
+    const sceneBindings = timelineBindings.flatMap(binding => [
+      {
+        key: toDataPath(binding.objectBindingTrackId),
+        value: toDataPath(binding.itemId),
+      },
+      ...(binding.componentBindings ?? []).map(componentBinding => ({
+        key: toDataPath(componentBinding.objectBindingTrackId),
+        value: toDataPath(componentBinding.componentId),
+      })),
+    ]);
 
     sceneBindings.push(...restoreComponentTimelines(
       collector, ir, itemBindings, preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},

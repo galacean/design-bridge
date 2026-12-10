@@ -235,16 +235,16 @@ function invalidateChangedLayerData(
     delete layerData.itemTiming;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'itemTiming' });
   }
+  const changedType = baselineLayer.type !== updatedLayer.type;
+  const changedTime = !isValueEqual(baselineLayer.time, updatedLayer.time);
+  const changedBounds = !isValueEqual(baselineLayer.localBounds, updatedLayer.localBounds);
+  const changedContent = !isValueEqual(
+    baselineLayer.type === 'null' ? undefined : baselineLayer.content,
+    updatedLayer.type === 'null' ? undefined : updatedLayer.content,
+  );
   const timeline = layerData?.componentTimeline;
 
   if (timeline != null) {
-    const changedType = baselineLayer.type !== updatedLayer.type;
-    const changedContent = !isValueEqual(
-      baselineLayer.type === 'null' ? undefined : baselineLayer.content,
-      updatedLayer.type === 'null' ? undefined : updatedLayer.content,
-    );
-    const changedBounds = !isValueEqual(baselineLayer.localBounds, updatedLayer.localBounds);
-    const changedTime = !isValueEqual(baselineLayer.time, updatedLayer.time);
     const removedIds = new Set(timeline.objects.filter(object => {
       const path = object['path'];
 
@@ -278,16 +278,32 @@ function invalidateChangedLayerData(
 
         visit(timeline.root.id);
         timeline.objects = timeline.objects.filter(object => reachable.has(String(object['id'])));
+        const rootObject = objectById.get(timeline.root.id);
+        const hasRootChildren = Array.isArray(rootObject?.['children']) && rootObject['children'].length > 0;
+        const hasRootClips = Array.isArray(rootObject?.['clips']) && rootObject['clips'].length > 0;
+
+        if (!hasRootChildren && !hasRootClips) {
+          delete layerData.componentTimeline;
+        }
       }
       options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'componentTimeline' });
     }
   }
-  if (layerData?.geometry != null && (baselineLayer.type !== updatedLayer.type ||
-    !isValueEqual(baselineLayer.localBounds, updatedLayer.localBounds))) {
+  if (layerData?.geometry != null && (changedType || changedBounds)) {
     delete layerData.geometry;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'geometry' });
   }
-  if (layerData?.renderer != null && baselineLayer.type !== updatedLayer.type) {
+  const changedShapePayload = changedType || changedTime || changedBounds || changedContent;
+
+  if (layerData?.customShapeGeometry != null && changedShapePayload) {
+    delete layerData.customShapeGeometry;
+    options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'customShapeGeometry' });
+  }
+  if (layerData?.shapeTransform != null && changedShapePayload) {
+    delete layerData.shapeTransform;
+    options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'shapeTransform' });
+  }
+  if (layerData?.renderer != null && changedType) {
     delete layerData.renderer;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'renderer' });
   }

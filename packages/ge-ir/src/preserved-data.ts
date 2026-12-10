@@ -46,6 +46,10 @@ export interface EffectsLayerPreservedData {
   spriteTexture?: { image: Record<string, unknown>; texture: Record<string, unknown> };
   renderer?: Record<string, unknown>;
   geometry?: Record<string, unknown>;
+  /** Raw GE CustomShape pools and contour descriptors retained when vertex tracks stay in `componentTimeline`. */
+  customShapeGeometry?: Record<string, unknown>;
+  /** Raw GE ShapeComponent local transform retained when `shape.transform.*` tracks stay in `componentTimeline`. */
+  shapeTransform?: Record<string, unknown>;
   componentTimeline?: { root: { id: string }; objects: Record<string, unknown>[] };
   spriteSplits?: EffectsSpriteSplit[];
   textureSheetAnimation?: EffectsTextureSheetAnimation;
@@ -294,7 +298,8 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
 
   for (const field of [
     'positionOverLifetime', 'rotationOverLifetime', 'sizeOverLifetime', 'colorOverLifetime', 'mask',
-    'particleContent', 'renderer', 'geometry', 'componentTimeline', 'spriteTexture', 'itemTiming',
+    'particleContent', 'renderer', 'geometry', 'customShapeGeometry', 'shapeTransform',
+    'componentTimeline', 'spriteTexture', 'itemTiming',
   ]) {
     if (value[field] !== undefined && !isRecord(value[field])) {
       throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.${field}' must be an object.`);

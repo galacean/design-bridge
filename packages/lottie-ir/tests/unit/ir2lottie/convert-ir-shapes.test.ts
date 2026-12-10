@@ -7,15 +7,12 @@ import {
   IRLineJoin,
   IRPaintType,
   IRShapePrimitiveType,
+  IRTrimPathMode,
   type IRScene,
   type IRShape,
   type IRShapeLayer,
 } from '@galacean/animation-ir';
-import {
-  convertIRToLottie,
-  convertLottieToIR,
-  type LottieJSON,
-} from '../../../src';
+import { convertIRToLottie, convertLottieToIR, type LottieJSON } from '../../../src';
 import { validateLottieSchema } from '../../helpers/lottie-schema';
 
 function createShapeScene(shapes: IRShape[], layerOverrides: Partial<IRShapeLayer> = {}): IRScene {
@@ -399,7 +396,7 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
               nm: 'badge-group',
               it: [
                 { ty: 'rc', d: 1, s: { a: 0, k: [60, 40] }, p: { a: 0, k: [0, 0] }, r: { a: 0, k: 6 } },
-                { ty: 'tm', s: { a: 0, k: 0 }, e: { a: 0, k: 80 }, o: { a: 0, k: 0 } },
+                { ty: 'rd', r: { a: 0, k: 4 } },
                 { ty: 'fl', c: { a: 0, k: [1, 0, 0] }, o: { a: 0, k: 100 }, r: 1 },
                 {
                   ty: 'tr',
@@ -426,7 +423,7 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     const uneditedGroupItems = ((uneditedExport.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
       Array<{ it: Array<Record<string, unknown>> }>)[0].it;
 
-    expect(uneditedGroupItems.some(item => item['ty'] === 'tm')).toBe(true);
+    expect(uneditedGroupItems.some(item => item['ty'] === 'rd')).toBe(true);
 
     // Edit rectangle dimensions in IR -> preservedData.shapes invalidated -> normalized rc=[120, 90] exported!
     const editedScene = structuredClone(imported.scene);
@@ -446,7 +443,7 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     const editedGroupItems = ((editedExport.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as
       Array<{ it: Array<Record<string, unknown>> }>)[0].it;
 
-    expect(editedGroupItems.some(item => item['ty'] === 'tm')).toBe(false);
+    expect(editedGroupItems.some(item => item['ty'] === 'rd')).toBe(false);
     expect(editedGroupItems[0]).toMatchObject({ ty: 'rc', s: { a: 0, k: [120, 90] } });
   });
 
@@ -861,5 +858,106 @@ describe('convertIRToLottie shape export (ty: 4)', () => {
     expect(gradientColors.k.k[0].s.slice(4, 8)).toEqual([0.5, 0.5, 0, 0.5]);
     expect(exported.diagnostics.some(d => d.code === 'IR_TO_LOTTIE_DISCONTINUOUS_KEYFRAME_APPROXIMATED')).toBe(true);
     expect(exported.diagnostics.some(d => d.code === 'IR_TO_LOTTIE_GRADIENT_STOP_COUNT_APPROXIMATED')).toBe(true);
+  });
+
+  it('exports static, keyframed, and multi-epoch IR shape trimPath to Lottie tm modifiers and round-trips cleanly', () => {
+    const shapes: IRShape[] = [
+      {
+        primitiveType: IRShapePrimitiveType.Custom,
+        position: { type: 'static', value: [0, 0] },
+        trimPath: {
+          start: { type: 'static', value: 0.1 },
+          end: { type: 'keyframed', keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 0.9 }] },
+          offset: { type: 'keyframed', keyframes: [{ frame: 0, value: -0.5 }, { frame: 30, value: 1.5 }] },
+          mode: IRTrimPathMode.Sequential,
+        },
+        customPaths: {
+          type: 'keyframed',
+          keyframes: [
+            {
+              frame: 0,
+              hold: true,
+              value: [{
+                points: [{ x: 0, y: 0 }, { x: 40, y: 0 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              }],
+            },
+            {
+              frame: 15,
+              value: [{
+                points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }],
+                inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                closed: false,
+              }],
+            },
+          ],
+        },
+        fills: [],
+        strokes: [{
+          paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 1, 1] } },
+          width: { type: 'static', value: 4 },
+          cap: IRLineCap.Round,
+          join: IRLineJoin.Round,
+        }],
+      },
+      {
+        primitiveType: IRShapePrimitiveType.Rectangle,
+        width: { type: 'static', value: 80 },
+        height: { type: 'static', value: 60 },
+        position: { type: 'static', value: [0, 0] },
+        trimPath: {
+          start: { type: 'static', value: 0 },
+          end: { type: 'static', value: 0.5 },
+          offset: { type: 'static', value: 0.25 },
+          mode: IRTrimPathMode.Simultaneous,
+        },
+        fills: [],
+        strokes: [{
+          paint: { type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } },
+          width: { type: 'static', value: 2 },
+          cap: IRLineCap.Butt,
+          join: IRLineJoin.Miter,
+        }],
+      },
+    ];
+
+    const exported = convertIRToLottie(createShapeScene(shapes));
+
+    expect(validateLottieSchema(exported.animation).errorCount).toBe(0);
+    const groups = (exported.animation.layers[0] as unknown as Record<string, unknown>)['shapes'] as Array<{
+      nm: string;
+      it: Array<Record<string, unknown>>;
+    }>;
+
+    // 1 rectangle group + 2 multi-epoch custom groups = 3 groups (reversed top-to-bottom).
+    expect(groups).toHaveLength(3);
+    const rectTrim = groups[0].it.find(item => item['ty'] === 'tm');
+    const epoch0Trim = groups[2].it.find(item => item['ty'] === 'tm');
+    const epoch1Trim = groups[1].it.find(item => item['ty'] === 'tm');
+
+    expect(rectTrim).toMatchObject({
+      ty: 'tm',
+      s: { a: 0, k: 0 },
+      e: { a: 0, k: 50 },
+      o: { a: 0, k: 90 },
+      m: 1,
+    });
+    expect(epoch0Trim).toMatchObject({
+      ty: 'tm',
+      s: { a: 0, k: 10 },
+      e: { a: 1, k: [{ t: 0, s: [20] }, { t: 30, s: [90] }] },
+      o: { a: 1, k: [{ t: 0, s: [-180] }, { t: 30, s: [540] }] },
+      m: 2,
+    });
+    expect(epoch1Trim).toEqual(epoch0Trim);
+    expect(epoch1Trim).not.toBe(epoch0Trim);
+
+    const reimported = convertLottieToIR(exported.animation);
+    const reimportedLayer = reimported.scene.compositions[0].layers[0] as IRShapeLayer;
+
+    expect(reimportedLayer.content.shapes.some(s => s.trimPath?.mode === IRTrimPathMode.Sequential)).toBe(true);
   });
 });

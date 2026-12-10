@@ -1,6 +1,11 @@
-import type { IRLayer } from '@galacean/animation-ir';
+import { IRShapePrimitiveType, type IRLayer } from '@galacean/animation-ir';
+import { DataType, ShapePrimitiveType } from '@galacean/effects-specification';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { createId } from '../../common/id';
+import {
+  hasPreservedCustomVertexTrack, hasPreservedShapeTransformTrack,
+} from '../../common/shape-timeline-paths';
+import type { EffectsLayerPreservedData } from '../../preserved-data';
 import type { GeneratedComponentData, LayerGenerationContext } from '../types';
 
 export function resolveComponentId(layer: IRLayer, ctx: LayerGenerationContext): string {
@@ -56,10 +61,30 @@ export function copyPreservedMaskToComponent(
   component['trackMatte'] = normalized;
 }
 
+/**
+ * Determines whether a generated GE `ShapeComponent` should preserve its source `component.transform`
+ * (and zero out item-level shape position offset to avoid double-applying the offset).
+ */
+export function shouldRestorePreservedShapeTransform(
+  layer: IRLayer,
+  renderStyleCount: number,
+  isMultiEpoch: boolean,
+  layerData: EffectsLayerPreservedData | undefined,
+): boolean {
+  return (
+    layer.type === 'shape' &&
+    layer.content.shapes.length === 1 &&
+    renderStyleCount === 1 &&
+    !isMultiEpoch &&
+    hasPreservedShapeTransformTrack(layerData?.componentTimeline)
+  );
+}
+
 export function restoreComponentRenderData(
   layer: IRLayer,
   component: GeneratedComponentData,
   ctx: LayerGenerationContext,
+  shapeOptions?: { renderStyleCount?: number; isMultiEpoch?: boolean },
 ): void {
   const data = ctx.layerDataById[layer.id];
 
@@ -68,5 +93,38 @@ export function restoreComponentRenderData(
   }
   if (data?.geometry != null) {
     component['geometry'] = normalizeJSONValue(data.geometry);
+  }
+  if (
+    data?.customShapeGeometry != null &&
+    component['dataType'] === DataType.ShapeComponent &&
+    component['type'] === ShapePrimitiveType.Custom &&
+    layer.type === 'shape' &&
+    layer.content.shapes.length === 1 &&
+    layer.content.shapes[0].primitiveType === IRShapePrimitiveType.Custom &&
+    layer.content.shapes[0].customPaths.type === 'static' &&
+    shapeOptions?.isMultiEpoch !== true &&
+    hasPreservedCustomVertexTrack(data.componentTimeline)
+  ) {
+    const rawGeo = normalizeJSONValue(data.customShapeGeometry);
+
+    for (const key of ['points', 'easingIns', 'easingOuts', 'shapes'] as const) {
+      if (rawGeo[key] !== undefined) {
+        component[key] = rawGeo[key];
+      } else if (key === 'easingIns' || key === 'easingOuts') {
+        component[key] = [];
+      }
+    }
+  }
+  if (
+    data?.shapeTransform != null &&
+    component['dataType'] === DataType.ShapeComponent &&
+    shouldRestorePreservedShapeTransform(
+      layer,
+      shapeOptions?.renderStyleCount ?? 1,
+      shapeOptions?.isMultiEpoch === true,
+      data,
+    )
+  ) {
+    component['transform'] = normalizeJSONValue(data.shapeTransform);
   }
 }

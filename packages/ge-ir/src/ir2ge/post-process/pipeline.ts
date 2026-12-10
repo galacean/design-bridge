@@ -54,6 +54,7 @@ export function applyPostProcess(ir: IRComposition, state: PostProcessState): vo
     collector,
     state.layerToComponentId,
     state.diagnostics,
+    itemBindings,
   );
   // Generated IR masks already use regenerated IDs; only preserved Effects masks need remapping.
   if (Object.values(state.layerDataById).some(layerData => layerData.mask != null)) {
