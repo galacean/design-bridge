@@ -1,6 +1,6 @@
 import type { IRAnimatedProperty, IRLayer, IRLocalBounds } from '@galacean/animation-ir';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
-import { computeAnchorInfo, getLayerLocalBounds, getStaticAnchor } from '../converter/transform';
+import { computeAnchorInfo, getLayerLocalBounds, getStaticAnchor3D } from '../converter/transform';
 
 /**
  * Anchor encoding strategy.
@@ -14,9 +14,22 @@ type LayerGenerationStrategy =
   | {
       kind: 'inline-anchor';
       anchorScale: [number, number];
-      anchorOffset: [number, number];
+      anchorOffset: [number, number, number];
     }
   | { kind: 'split-null-visual' };
+
+export function has3DPivotTransform(layer: IRLayer): boolean {
+  const rotation = layer.transform?.rotation;
+  const scale = layer.transform?.scale;
+  const hasOutOfPlaneRotation =
+    hasNonZeroStaticValue(rotation?.x) ||
+    hasNonZeroStaticValue(rotation?.y) ||
+    hasMultipleKeyframes(rotation?.x) ||
+    hasMultipleKeyframes(rotation?.y);
+  const hasAnimatedScale = hasMultipleKeyframes(scale);
+
+  return hasOutOfPlaneRotation || hasAnimatedScale;
+}
 
 export function resolveLayerGenerationStrategy(
   layer: IRLayer,
@@ -29,8 +42,15 @@ export function resolveLayerGenerationStrategy(
   }
 
   const bounds = getLayerLocalBounds(layer);
+  const anchor = getStaticAnchor3D(layer);
+  const needs3DZPivot =
+    (layer.type === 'image' || layer.type === 'solid' || layer.type === 'text') &&
+    bounds.width > 0 &&
+    bounds.height > 0 &&
+    Math.abs(anchor[2]) > 1e-6 &&
+    has3DPivotTransform(layer);
 
-  if (sourceHierarchy !== 'single-item' && needsPivotContainer(layer, bounds)) {
+  if (needs3DZPivot || (sourceHierarchy !== 'single-item' && needsPivotContainer(layer, bounds, anchor))) {
     return { kind: 'split-null-visual' };
   }
 
@@ -39,11 +59,11 @@ export function resolveLayerGenerationStrategy(
   return {
     kind: 'inline-anchor',
     anchorScale: [info.anchorScaleX, info.anchorScaleY],
-    anchorOffset: [info.anchorOffsetX, info.anchorOffsetY],
+    anchorOffset: [info.anchorOffsetX, info.anchorOffsetY, info.anchorOffsetZ],
   };
 }
 
-function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds): boolean {
+function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds, anchor: [number, number, number]): boolean {
   if (layer.type !== 'image' && layer.type !== 'solid' && layer.type !== 'text') {
     return false;
   }
@@ -52,8 +72,10 @@ function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds): boolean {
   if (width <= 0 || height <= 0) {
     return false;
   }
-  const anchor = getStaticAnchor(layer);
-  const anchorOffCenter = Math.abs(anchor[0] - (x + width / 2)) > 0.5 || Math.abs(anchor[1] - (y + height / 2)) > 0.5;
+  const anchorOffCenter =
+    Math.abs(anchor[0] - (x + width / 2)) > 0.5 ||
+    Math.abs(anchor[1] - (y + height / 2)) > 0.5 ||
+    Math.abs(anchor[2]) > 1e-6;
 
   if (!anchorOffCenter) {
     return false;

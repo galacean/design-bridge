@@ -4,7 +4,8 @@ import {
 } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import type { DataPath } from '@galacean/effects-specification';
-import { get2dTo3dRatio } from '../common/coordinate-mapping';
+import { resolveIRCameraExport } from '../common/camera-mapping';
+import { compositionHas3DContent } from '../common/spatial-analysis';
 import { assembleSourcePreservedData } from './assemble-source-preserved-data';
 import { assembleGEScene } from './assemble';
 import { buildCompositionGenerationPlan, collectPrecompExportDiagnostics } from './converter/precomp';
@@ -90,6 +91,21 @@ function convertIRToGEInternal(
   const fontAssetById = new Map(fontAssets.map(asset => [asset.id, asset] as const));
   const diagnostics: ConversionDiagnostic[] = [];
   const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(irScene, diagnostics);
+  const compositions = Array.from(compositionById.values());
+  const threeDCompositionIds = new Set(
+    compositions
+      .filter(composition => compositionHas3DContent(composition, compositionById, preservedData?.compositionBindings))
+      .map(composition => composition.id),
+  );
+  const cameraExportByCompositionId = new Map(
+    compositions.map(composition => [
+      composition.id,
+      resolveIRCameraExport(composition, preservedData?.compositionBindings[composition.id]?.camera, compositionById),
+    ] as const),
+  );
+  const ratioByCompositionId = new Map(
+    Array.from(cameraExportByCompositionId.entries()).map(([id, cameraExport]) => [id, cameraExport.ratio] as const),
+  );
   const generatedCompositions: GeneratedCompositionData[] = [];
   const diagnosedCompositionIds = new Set<string>();
 
@@ -97,7 +113,10 @@ function convertIRToGEInternal(
     const { ir } = request;
     const { width, height } = ir;
     const frameRate = ir.frameRate;
-    const ratio = get2dTo3dRatio(width, height);
+    const cameraExport = cameraExportByCompositionId.get(ir.id) ??
+      resolveIRCameraExport(ir, preservedData?.compositionBindings[ir.id]?.camera, compositionById);
+    const ratio = cameraExport.ratio;
+    const cameraOffset = cameraExport.cameraOffset;
     const itemBindings: GeneratedItemBinding[] = [];
     const layerToItemId: Record<string, string> = {};
     const layerToComponentId: Record<string, string> = {};
@@ -114,6 +133,8 @@ function convertIRToGEInternal(
     const ctx: LayerGenerationContext = {
       ir,
       layerDataById: preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
+      ratioByCompositionId,
+      threeDCompositionIds,
       compositionById,
       inheritedOpacity: request.inheritedOpacity,
       inheritedHidden: request.inheritedHidden,
@@ -128,6 +149,7 @@ function convertIRToGEInternal(
       fontAssetById,
       parentLayerIdSet,
       ratio,
+      cameraOffset,
       width,
       height,
       frameRate,
@@ -137,11 +159,24 @@ function convertIRToGEInternal(
     const collectDiagnostics = !diagnosedCompositionIds.has(ir.id);
 
     diagnosedCompositionIds.add(ir.id);
+    if (collectDiagnostics) {
+      for (const cameraDiagnostic of cameraExport.diagnostics) {
+        diagnostics.push({
+          code: cameraDiagnostic.code,
+          severity: 'warning',
+          action: 'approximated',
+          path: `$.compositions[id=${JSON.stringify(ir.id)}].${cameraDiagnostic.pathSuffix}`,
+          sourceId: ir.id,
+          feature: 'perspective',
+          message: cameraDiagnostic.message,
+        });
+      }
+    }
 
     for (const layer of layersInLoweringOrder) {
       appendLayer(layer, ctx);
       if (collectDiagnostics && layer.type === 'precomp') {
-        collectPrecompExportDiagnostics(layer, compositionById, ir, diagnostics);
+        collectPrecompExportDiagnostics(layer, compositionById, ir, diagnostics, preservedData?.compositionBindings);
       }
     }
 
@@ -167,6 +202,7 @@ function convertIRToGEInternal(
       height,
       geComponentIdToNewId,
       layerDataById: ctx.layerDataById,
+      ratioByCompositionId,
       diagnostics,
       maskLookup: {
         getItemId: layerId => layerToItemId[layerId],
@@ -193,6 +229,7 @@ function convertIRToGEInternal(
     generatedCompositions.push({
       id: request.id,
       ir,
+      camera: cameraExport.camera,
       itemBindings,
       items: generatedItems,
       precompOutputIdByLayerId: request.precompOutputIdByLayerId,

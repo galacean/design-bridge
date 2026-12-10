@@ -1,13 +1,17 @@
 import type { IRAnimatedProperty, IRAsset, IRComposition, IRLayer, IRScene } from '@galacean/animation-ir';
 import { DataType, ValueType } from '@galacean/effects-specification';
+import {
+  perspectivesMatch, resolveGECameraMapping, resolveIRCameraExport, type IRCameraExportResult,
+} from './common/camera-mapping';
 import { visitDataPathReferences } from './common/data-path';
+import { compositionHas3DContent } from './common/spatial-analysis';
 import {
   invalidateEffectsLayerPreservedData,
   type EffectsLayerPreservedDataInvalidationTarget,
 } from './layer-preserved-data';
 import {
   assertGEToIRPreservedDataMatchesScene,
-  type GEToIRPreservedData, type EffectsLayerPreservedData,
+  type EffectsLayerPreservedData, type GECompositionSourceBinding, type GEToIRPreservedData,
 } from './preserved-data';
 
 /** A retained GE field invalidated by an IR edit; IDs refer to the baseline IR Composition and Layer. */
@@ -36,6 +40,20 @@ export interface UpdateGEToIRPreservedDataOptions {
  * @param options - Optional callback for invalidated preserved fields.
  * @returns Reconciled sidecar to pass to convertIRToGE with updatedScene.
  */
+const CAMERA_RATIO_EPSILON = 1e-9;
+
+interface ReconcileLayerContext {
+  baselineScene: IRScene;
+  updatedScene: IRScene;
+  baselineCompositionById: ReadonlyMap<string, IRComposition>;
+  updatedCompositionById: ReadonlyMap<string, IRComposition>;
+  baselineCameraById: ReadonlyMap<string, IRCameraExportResult>;
+  updatedCameraById: ReadonlyMap<string, IRCameraExportResult>;
+  baselineBindings: Readonly<Record<string, GECompositionSourceBinding>>;
+  hostProjectionChanged: boolean;
+  hostRatioChanged: boolean;
+}
+
 export function updateGEToIRPreservedData(
   baselineScene: IRScene,
   updatedScene: IRScene,
@@ -45,8 +63,21 @@ export function updateGEToIRPreservedData(
   assertGEToIRPreservedDataMatchesScene(baselineScene, preservedData);
 
   const updatedPreservedData = structuredClone(preservedData);
+  const baselineCompositionById = new Map(
+    baselineScene.compositions.map(composition => [composition.id, composition] as const),
+  );
   const updatedCompositionById = new Map(
     updatedScene.compositions.map(composition => [composition.id, composition] as const),
+  );
+  const baselineCameraById = new Map(
+    baselineScene.compositions.map(composition => [
+      composition.id,
+      resolveIRCameraExport(
+        composition,
+        preservedData.compositionBindings[composition.id]?.camera,
+        baselineCompositionById,
+      ),
+    ] as const),
   );
 
   for (const baselineComposition of baselineScene.compositions) {
@@ -58,9 +89,56 @@ export function updateGEToIRPreservedData(
 
       continue;
     }
-    if (binding == null) {
+    if (
+      binding?.camera != null &&
+      (baselineComposition.width !== updatedComposition.width ||
+        baselineComposition.height !== updatedComposition.height ||
+        !resolveGECameraMapping(binding.camera, baselineComposition.width, baselineComposition.height).validFrustum ||
+        !perspectivesMatch(
+          baselineComposition.perspective,
+          updatedComposition.perspective,
+          updatedComposition.width,
+          updatedComposition.height,
+        ))
+    ) {
+      delete binding.camera;
+    }
+  }
+
+  const updatedCameraById = new Map(
+    updatedScene.compositions.map(composition => [
+      composition.id,
+      resolveIRCameraExport(
+        composition,
+        updatedPreservedData.compositionBindings[composition.id]?.camera,
+        updatedCompositionById,
+      ),
+    ] as const),
+  );
+
+  for (const baselineComposition of baselineScene.compositions) {
+    const updatedComposition = updatedCompositionById.get(baselineComposition.id);
+    const binding = updatedPreservedData.compositionBindings[baselineComposition.id];
+
+    if (updatedComposition == null || binding == null) {
       continue;
     }
+
+    const baselineHostCamera = baselineCameraById.get(baselineComposition.id);
+    const updatedHostCamera = updatedCameraById.get(updatedComposition.id);
+    const hostRatioChanged =
+      baselineHostCamera != null && updatedHostCamera != null &&
+      Math.abs(baselineHostCamera.ratio - updatedHostCamera.ratio) > CAMERA_RATIO_EPSILON;
+    const hostCameraOffsetChanged =
+      baselineHostCamera != null && updatedHostCamera != null && (
+        Math.abs(baselineHostCamera.cameraOffset[0] - updatedHostCamera.cameraOffset[0]) > CAMERA_RATIO_EPSILON ||
+        Math.abs(baselineHostCamera.cameraOffset[1] - updatedHostCamera.cameraOffset[1]) > CAMERA_RATIO_EPSILON
+      );
+    const hostProjectionChanged =
+      baselineComposition.width !== updatedComposition.width ||
+      baselineComposition.height !== updatedComposition.height ||
+      hostRatioChanged ||
+      hostCameraOffsetChanged;
 
     const retainedIds = new Set(updatedComposition.layers.map(layer => layer.id));
     const baselineIds = baselineComposition.layers.map(layer => layer.id).filter(id => retainedIds.has(id));
@@ -94,6 +172,17 @@ export function updateGEToIRPreservedData(
     }
 
     const updatedLayerById = new Map(updatedComposition.layers.map(layer => [layer.id, layer] as const));
+    const layerContext: ReconcileLayerContext = {
+      baselineScene,
+      updatedScene,
+      baselineCompositionById,
+      updatedCompositionById,
+      baselineCameraById,
+      updatedCameraById,
+      baselineBindings: preservedData.compositionBindings,
+      hostProjectionChanged,
+      hostRatioChanged,
+    };
 
     for (const baselineLayer of baselineComposition.layers) {
       const updatedLayer = updatedLayerById.get(baselineLayer.id);
@@ -105,8 +194,7 @@ export function updateGEToIRPreservedData(
       }
 
       invalidateChangedLayerData(
-        baselineScene,
-        updatedScene,
+        layerContext,
         baselineComposition,
         updatedComposition,
         baselineLayer,
@@ -145,8 +233,7 @@ function reconcileParticleSourceData(scene: IRScene, preservedData: GEToIRPreser
 }
 
 function invalidateChangedLayerData(
-  baselineScene: IRScene,
-  updatedScene: IRScene,
+  ctx: ReconcileLayerContext,
   baselineComposition: IRComposition,
   updatedComposition: IRComposition,
   baselineLayer: IRLayer,
@@ -154,6 +241,11 @@ function invalidateChangedLayerData(
   preservedData: GEToIRPreservedData,
   options: UpdateGEToIRPreservedDataOptions,
 ): void {
+  const {
+    baselineScene, updatedScene, baselineCompositionById, updatedCompositionById,
+    baselineCameraById, updatedCameraById, baselineBindings,
+    hostProjectionChanged, hostRatioChanged,
+  } = ctx;
   const compositionId = baselineComposition.id;
   const targets = new Set<EffectsLayerPreservedDataInvalidationTarget>();
 
@@ -169,6 +261,13 @@ function invalidateChangedLayerData(
     targets.add('particle');
   } else {
     collectChangedTransformTargets(baselineLayer, updatedLayer, targets);
+    if (hostProjectionChanged) {
+      targets.add('position');
+      targets.add('anchor');
+    }
+    if (hostRatioChanged && updatedLayer.type === 'text') {
+      targets.add('scale');
+    }
 
     if (!isValueEqual(baselineLayer.masks, updatedLayer.masks) || !isValueEqual(baselineLayer.matte, updatedLayer.matte)) {
       targets.add('mask');
@@ -198,6 +297,52 @@ function invalidateChangedLayerData(
     if (baselineLayer.type === 'particle' && updatedLayer.type === 'particle' &&
       hasParticleBurstStructureChanged(baselineLayer, updatedLayer)) {
       removeParticleBurstOffsets(preservedData, compositionId, baselineLayer.id, options);
+    }
+    if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp') {
+      const baselineRef = baselineCompositionById.get(baselineLayer.content.compositionId);
+      const updatedRef = updatedCompositionById.get(updatedLayer.content.compositionId);
+      const baselineRefHas3D = baselineRef != null &&
+        compositionHas3DContent(baselineRef, baselineCompositionById, baselineBindings);
+      const updatedRefHas3D = updatedRef != null &&
+        compositionHas3DContent(updatedRef, updatedCompositionById, preservedData.compositionBindings);
+      const baselineHostRatio = baselineCameraById.get(baselineComposition.id)?.ratio;
+      const updatedHostRatio = updatedCameraById.get(updatedComposition.id)?.ratio;
+      const baselineRefRatio = baselineCameraById.get(baselineLayer.content.compositionId)?.ratio;
+      const updatedRefRatio = updatedCameraById.get(updatedLayer.content.compositionId)?.ratio;
+      const baselineIntrinsicScale =
+        baselineHostRatio != null && baselineRefRatio != null && baselineRefRatio > 0
+          ? baselineHostRatio / baselineRefRatio
+          : 1;
+      const updatedIntrinsicScale =
+        updatedHostRatio != null && updatedRefRatio != null && updatedRefRatio > 0
+          ? updatedHostRatio / updatedRefRatio
+          : 1;
+      const intrinsicScaleChanged = Math.abs(baselineIntrinsicScale - updatedIntrinsicScale) > CAMERA_RATIO_EPSILON;
+      const refRatioChanged =
+        baselineRefRatio != null && updatedRefRatio != null &&
+        Math.abs(baselineRefRatio - updatedRefRatio) > CAMERA_RATIO_EPSILON;
+      const refFallbackBoundsChanged =
+        updatedLayer.localBounds == null && (
+          baselineRef?.width !== updatedRef?.width ||
+          baselineRef?.height !== updatedRef?.height
+        );
+
+      if (
+        baselineLayer.content.compositionId !== updatedLayer.content.compositionId ||
+        (baselineLayer.content.preserve3D ?? false) !== (updatedLayer.content.preserve3D ?? false) ||
+        baselineRefHas3D !== updatedRefHas3D ||
+        intrinsicScaleChanged
+      ) {
+        targets.add('scale');
+      }
+      if (
+        baselineLayer.content.compositionId !== updatedLayer.content.compositionId ||
+        refRatioChanged ||
+        refFallbackBoundsChanged
+      ) {
+        targets.add('anchor');
+        targets.add('position');
+      }
     }
   }
 
@@ -242,6 +387,7 @@ function invalidateChangedLayerData(
     baselineLayer.type === 'null' ? undefined : baselineLayer.content,
     updatedLayer.type === 'null' ? undefined : updatedLayer.content,
   );
+  const changedShapeSpatialRatio = updatedLayer.type === 'shape' && hostRatioChanged;
   const timeline = layerData?.componentTimeline;
 
   if (timeline != null) {
@@ -249,7 +395,10 @@ function invalidateChangedLayerData(
       const path = object['path'];
 
       return changedType || changedTime || (typeof path === 'string' &&
-        (changedContent || changedBounds || (targets.has('opacity') && /(^|\.)color(\.|$)/.test(path))));
+        (changedContent || changedBounds ||
+          (changedShapeSpatialRatio &&
+            /(^|\.)(points|easingIns|easingOuts|width|height|xRadius|yRadius|radius|position)(\.|$)/.test(path)) ||
+          (targets.has('opacity') && /(^|\.)color(\.|$)/.test(path))));
     }).map(object => object['id']));
 
     if (removedIds.size > 0) {
@@ -289,11 +438,11 @@ function invalidateChangedLayerData(
       options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'componentTimeline' });
     }
   }
-  if (layerData?.geometry != null && (changedType || changedBounds)) {
+  if (layerData?.geometry != null && (changedType || changedBounds || hostRatioChanged)) {
     delete layerData.geometry;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'geometry' });
   }
-  const changedShapePayload = changedType || changedTime || changedBounds || changedContent;
+  const changedShapePayload = changedType || changedTime || changedBounds || changedContent || changedShapeSpatialRatio;
 
   if (layerData?.customShapeGeometry != null && changedShapePayload) {
     delete layerData.customShapeGeometry;

@@ -2,7 +2,9 @@ import type { IRLayer, IRPrecompLayer, IRShapeLayer, IRVec3 } from '@galacean/an
 import {
   DataType, EndBehavior, ItemType, RenderLevel, RenderMode, type TransformData,
 } from '@galacean/effects-specification';
-import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { resolveIRCameraExport } from '../../common/camera-mapping';
+import { normalizeZero, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { compositionHas3DContent } from '../../common/spatial-analysis';
 import { toDataPath } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { roundNumber } from '../../common/math';
@@ -35,9 +37,10 @@ import {
   computeAnchorInfo,
   computeStaticPosition,
   getLayerLocalBounds,
-  getStaticAnchor,
+  getStaticAnchor3D,
+  getStaticScale3DFromIR,
 } from '../converter/transform';
-import { resolveLayerGenerationStrategy } from './layer-strategy';
+import { has3DPivotTransform, resolveLayerGenerationStrategy } from './layer-strategy';
 import type {
   GeneratedComponentData,
   GeneratedVFXItemData,
@@ -153,7 +156,11 @@ export function appendNullLayer(layer: IRLayer, ctx: LayerGenerationContext): vo
 export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationContext): void {
   const isTransformParent = ctx.parentLayerIdSet.has(layer.id) &&
     ctx.layerDataById[layer.id]?.sourceHierarchy !== 'single-item';
-  const itemId = isTransformParent ? createId() : createItemId(layer, ctx);
+  const hasAnchor = layer.transform?.anchor != null;
+  const anchor = getStaticAnchor3D(layer);
+  const needs3DZPivot = hasAnchor && Math.abs(anchor[2]) > 1e-6 && has3DPivotTransform(layer);
+  const isSplitPrecomp = isTransformParent || needs3DZPivot;
+  const itemId = isSplitPrecomp ? createId() : createItemId(layer, ctx);
   const layerId = layer.id;
 
   ctx.layerToItemId[layerId] = itemId;
@@ -161,17 +168,16 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
   const animation = buildTransformAnimation(layer, ctx);
   const referencedComposition = ctx.compositionById.get(layer.content.compositionId);
-  const referencedRatio = referencedComposition == null
-    ? ctx.ratio
-    : get2dTo3dRatio(referencedComposition.width, referencedComposition.height);
+  const referencedRatio = ctx.ratioByCompositionId?.get(layer.content.compositionId) ??
+    (referencedComposition == null ? ctx.ratio : resolveIRCameraExport(referencedComposition).ratio);
   const fallbackBounds = referencedComposition == null
     ? undefined
     : { x: 0, y: 0, width: referencedComposition.width, height: referencedComposition.height };
   const bounds = getLayerLocalBounds(layer, fallbackBounds);
-  const hasAnchor = layer.transform?.anchor != null;
-  const anchor = getStaticAnchor(layer);
   const localAnchorX = hasAnchor ? referencedRatio * (anchor[0] - (bounds.x + bounds.width / 2)) : 0;
   const localAnchorY = hasAnchor ? -referencedRatio * (anchor[1] - (bounds.y + bounds.height / 2)) : 0;
+  const localAnchorZ = hasAnchor ? -referencedRatio * anchor[2] : 0;
+  const staticScaleZ = getStaticScale3DFromIR(layer)[2];
   const position = computeStaticPosition(layer, ctx);
   // Referenced Composition children already use canvas-centered coordinates. Only
   // compensate an Anchor that is explicitly present in the source-neutral model;
@@ -179,9 +185,13 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   const precompPosition: [number, number, number] = [
     position[0] - localAnchorX,
     position[1] - localAnchorY,
-    position[2],
+    normalizeZero(position[2] + (hasAnchor ? ctx.ratio * staticScaleZ * anchor[2] : 0)),
   ];
   const intrinsicScale = ctx.ratio / referencedRatio;
+  const referencedHas3D = ctx.threeDCompositionIds != null
+    ? ctx.threeDCompositionIds.has(layer.content.compositionId)
+    : (referencedComposition != null && compositionHas3DContent(referencedComposition, ctx.compositionById));
+  const intrinsicScaleZ = layer.content.preserve3D === true && referencedHas3D ? intrinsicScale : 1;
   const endBehavior = mapEndBehaviorToGE(
     layer.content.endBehavior ?? referencedComposition?.endBehavior ?? ctx.ir.endBehavior,
   );
@@ -192,7 +202,7 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     bounds.y + bounds.height / 2,
   ];
 
-  if (isTransformParent) {
+  if (isSplitPrecomp) {
     const compositionItemId = appendParentPrecompItems({
       layer,
       ctx,
@@ -204,7 +214,9 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
       position,
       localAnchorX,
       localAnchorY,
+      localAnchorZ,
       intrinsicScale,
+      intrinsicScaleZ,
       endBehavior,
       outputCompositionId,
     });
@@ -219,13 +231,13 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   if (layerData?.positionOverLifetime == null && animation.positionOverLifetime != null) {
     animation.positionOverLifetime = translatePositionOverLifetime(
       animation.positionOverLifetime,
-      [-localAnchorX, -localAnchorY, 0],
+      [-localAnchorX, -localAnchorY, normalizeZero(precompPosition[2] - position[2])],
     );
   }
   if (layerData?.sizeOverLifetime == null && animation.sizeOverLifetime != null) {
     animation.sizeOverLifetime = scaleSizeOverLifetime(
       animation.sizeOverLifetime,
-      [intrinsicScale, intrinsicScale, 1],
+      [intrinsicScale, intrinsicScale, intrinsicScaleZ],
     );
   }
 
@@ -253,7 +265,7 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
       ...buildGETransform(
         precompPosition,
         resolvePreservedItemEulerHint(layer, itemId, ctx),
-        resolveTransformBaseScale(layer, ctx, [intrinsicScale, intrinsicScale, 1]),
+        resolveTransformBaseScale(layer, ctx, [intrinsicScale, intrinsicScale, intrinsicScaleZ]),
       ),
       anchor: resolvePreservedItemAnchor(layer, itemId, ctx) ?? { x: localAnchorX, y: localAnchorY },
     },
@@ -274,7 +286,9 @@ interface ParentPrecompItemsOptions {
   position: [number, number, number];
   localAnchorX: number;
   localAnchorY: number;
+  localAnchorZ: number;
   intrinsicScale: number;
+  intrinsicScaleZ: number;
   endBehavior: EndBehavior;
   outputCompositionId: string;
 }
@@ -288,8 +302,8 @@ interface ParentPrecompItemsOptions {
 function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   const {
     layer, ctx, itemId, layerId, delay,
-    layerDuration, animation, position, localAnchorX, localAnchorY,
-    intrinsicScale, endBehavior, outputCompositionId,
+    layerDuration, animation, position, localAnchorX, localAnchorY, localAnchorZ,
+    intrinsicScale, intrinsicScaleZ, endBehavior, outputCompositionId,
   } = options;
   const layerTrackId = appendTimelineTracks(
     ctx.collector,
@@ -339,9 +353,13 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
     components: [],
     transform: {
       ...buildGETransform(
-        [-intrinsicScale * localAnchorX, -intrinsicScale * localAnchorY, 0],
+        [
+          -intrinsicScale * localAnchorX,
+          -intrinsicScale * localAnchorY,
+          normalizeZero(-intrinsicScale * localAnchorZ),
+        ],
         resolvePreservedItemEulerHint(layer, compositionItemId, ctx),
-        [intrinsicScale, intrinsicScale, 1],
+        [intrinsicScale, intrinsicScale, intrinsicScaleZ],
       ),
       anchor: resolvePreservedItemAnchor(layer, compositionItemId, ctx) ?? { x: 0, y: 0 },
     },
@@ -414,13 +432,13 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
 
   const childItemId = createItemId(layer, ctx);
 
-  const anchor = getStaticAnchor(layer);
+  const anchor = getStaticAnchor3D(layer);
   const centerX = x + layerWidth / 2;
   const centerY = y + layerHeight / 2;
   const childPosition: [number, number, number] = [
     -ctx.ratio * (anchor[0] - centerX),
     ctx.ratio * (anchor[1] - centerY),
-    0,
+    normalizeZero(ctx.ratio * anchor[2]),
   ];
 
   const childColorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
@@ -489,7 +507,9 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   }
 
   if (layer.type === 'shape' && (layer.content?.shapes.length ?? 0) > 0) {
-    if (layer.parentId != null && hasMultipleShapeItems(layer)) {
+    const needs3DZPivot = Math.abs(getStaticAnchor3D(layer)[2]) > 1e-6 && has3DPivotTransform(layer);
+
+    if (needs3DZPivot || (layer.parentId != null && hasMultipleShapeItems(layer))) {
       appendNullVisualPair(layer, ctx);
 
       return;
@@ -510,7 +530,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   const sizeRatio = layer.type === 'text' ? TEXT_WORLD_UNITS_PER_PIXEL : ctx.ratio;
 
   const [anchorScaleX, anchorScaleY] = strategy.anchorScale;
-  const [anchorOffsetX, anchorOffsetY] = strategy.anchorOffset;
+  const [anchorOffsetX, anchorOffsetY, anchorOffsetZ] = strategy.anchorOffset;
   const animation = buildTransformAnimation(layer, ctx);
   const colorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
   const fullAnimation: TransformAnimation = {
@@ -518,7 +538,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
     colorOverLifetime: colorAnimation,
   };
 
-  const rawPosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
+  const rawPosition = computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY, anchorOffsetZ);
   // Particle bounds describe the effect region; scaling the emitter must not translate it like a sprite rectangle.
   const position = layer.type === 'particle'
     ? rawPosition
@@ -613,21 +633,23 @@ function appendShapeLayerItems(
   // Shape items may omit transform.size. Empty bounds avoid the half-pixel
   // anchor offset introduced by the generic 1×1 fallback.
   const bounds = getLayerLocalBounds(layer, { x: 0, y: 0, width: 0, height: 0 });
-  const anchor = getStaticAnchor(layer);
-  const { anchorOffsetX, anchorOffsetY } = computeAnchorInfo(layer, bounds);
+  const anchor = getStaticAnchor3D(layer);
+  const { anchorOffsetX, anchorOffsetY, anchorOffsetZ } = computeAnchorInfo(layer, bounds);
   const isChildOfNull = parentNullItemId != null;
+  const isPreservedNullPair = ctx.layerDataById[layer.id]?.sourceHierarchy === 'null-sprite-pair';
   const animation = isChildOfNull ? {} : buildTransformAnimation(layer, ctx);
   const colorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
   const fullAnimation: TransformAnimation = { ...animation, colorOverLifetime: colorAnimation };
-  const hasNullPivotBounds = isChildOfNull && layer.localBounds != null && bounds.width > 0 && bounds.height > 0;
+  const hasNullPivotBounds =
+    isChildOfNull && isPreservedNullPair && layer.localBounds != null && bounds.width > 0 && bounds.height > 0;
   const pivotCenterX = hasNullPivotBounds ? bounds.x + bounds.width / 2 : 0;
   const pivotCenterY = hasNullPivotBounds ? bounds.y + bounds.height / 2 : 0;
   const basePosition: [number, number, number] = isChildOfNull
-    ? [0, 0, 0]
-    : computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY);
+    ? [0, 0, normalizeZero(ctx.ratio * anchor[2])]
+    : computeStaticPosition(layer, ctx, anchorOffsetX, anchorOffsetY, anchorOffsetZ);
   const unshiftedBasePosition: [number, number, number] = isChildOfNull
     ? [0, 0, 0]
-    : computeStaticPosition(layer, ctx, 0, 0);
+    : computeStaticPosition(layer, ctx, 0, 0, 0);
   const blending = mapBlendModeToGE(layer.blendMode);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
   const timelineEndBehavior = resolveTimelineEndBehavior(layer, ctx, itemEndBehavior);
@@ -647,7 +669,11 @@ function appendShapeLayerItems(
       const shapeData = epoch.shapeData;
       const isMultiEpoch = topologyEpochs.length > 1;
       const epochTiming = isMultiEpoch
-        ? computeLayerTiming({ ...layer, time: { inFrame: epoch.inFrame, outFrame: epoch.outFrame } }, ctx.frameRate, ctx.ir.inPoint)
+        ? computeLayerTiming(
+            { ...layer, time: { inFrame: epoch.inFrame, outFrame: epoch.outFrame } },
+            ctx.frameRate,
+            ctx.ir.inPoint,
+          )
         : { delay, layerDuration };
       const effectiveItemEndBehavior = isMultiEpoch && epochIndex < topologyEpochs.length - 1
         ? EndBehavior.destroy
@@ -669,7 +695,7 @@ function appendShapeLayerItems(
       for (let styleIndex = renderStyles.length - 1; styleIndex >= 0; styleIndex -= 1) {
         const renderStyle = renderStyles[styleIndex];
         const currentRenderIndex = renderIndex;
-        const shapeItemId = isChildOfNull
+        const shapeItemId = isChildOfNull && isPreservedNullPair
           ? createItemId(layer, ctx)
           : createItemId(layer, ctx, currentRenderIndex);
 

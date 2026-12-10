@@ -17,7 +17,7 @@ import {
 import {
   GE_PRESERVED_DATA_VERSION, type EffectsLayerPreservedData, type EffectsSpriteSplit,
 } from '../../src/preserved-data';
-import { convert3dTo2dPoint } from '../../src/common/coordinate-mapping';
+import { convert3dTo2dPoint, get2dTo3dRatio } from '../../src/common/coordinate-mapping';
 import { parseOpacityAnimation, parseTransformAnimation } from '../../src/ge2ir/parser/animation';
 import type { GESceneContext } from '../../src/ge2ir/types';
 import {
@@ -1800,7 +1800,7 @@ describe('ge2ir convertGEToIR', () => {
 
     expect(position.keyframes.map(keyframe => keyframe.frame)).toEqual([0, 30, 72, 120]);
     expect(position.keyframes[0].value[2]).toBe(0);
-    expect(position.keyframes[1].value[2]).toBe(1);
+    expect(position.keyframes[1].value[2]).toBeCloseTo(-1 / get2dTo3dRatio(ctx.width, ctx.height), 6);
   });
 
   it('drops harmless zero-duration segments and leaves instantaneous jumps unparsed', () => {
@@ -1988,7 +1988,7 @@ describe('ge2ir convertGEToIR', () => {
         ctx,
       ).rotation,
     ).toEqual({
-      x: { type: 'static', value: 10 },
+      x: { type: 'static', value: -10 },
       y: { type: 'static', value: 20 },
       z: { type: 'static', value: 30 },
     });

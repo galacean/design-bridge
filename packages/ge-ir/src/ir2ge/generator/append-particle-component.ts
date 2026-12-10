@@ -1,4 +1,4 @@
-import type { IRParticleLayer } from '@galacean/animation-ir';
+import type { IRParticleContent, IRParticleLayer } from '@galacean/animation-ir';
 import { DataType, ValueType } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
 import { restoreGEParticleScalarExpression } from '../../common/particle-expression';
@@ -8,6 +8,41 @@ import { multiplyOpacityProperties } from '../converter/opacity';
 import { mapBlendModeToGE } from '../mapping';
 import type { GeneratedComponentData, LayerGenerationContext } from '../types';
 import { copyPreservedMaskToComponent, resolveComponentId, shouldDisableComponent } from './component-preservation';
+
+const UNCONSUMED_IR_PARTICLE_FIELDS: ReadonlyArray<keyof IRParticleContent> = [
+  'duration',
+  'looping',
+  'startDelay',
+  'startSpeed',
+  'startSize',
+  'startRotation',
+  'startColor',
+  'randomSeed',
+  'shape',
+  'renderer',
+  'velocityOverLifetime',
+  'sizeOverLifetime',
+  'rotationOverLifetime',
+  'colorOverLifetime',
+  'textureSheetAnimation',
+  'trails',
+];
+
+function collectUnconsumedIRParticleFields(content: IRParticleContent): string[] {
+  const fields: string[] = UNCONSUMED_IR_PARTICLE_FIELDS.filter(field => content[field] !== undefined);
+
+  if (content.emission.rateOverDistance !== undefined) {
+    fields.push('emission.rateOverDistance');
+  }
+  if (content.emission.bursts?.some(burst => burst.probability != null) === true) {
+    fields.push('emission.bursts[].probability');
+  }
+  if (content.emission.bursts?.some(burst => burst.offset != null) === true) {
+    fields.push('emission.bursts[].offset');
+  }
+
+  return fields;
+}
 
 export function appendParticleComponent(
   layer: IRParticleLayer,
@@ -21,8 +56,24 @@ export function appendParticleComponent(
   if (preservedContent == null) {
     throw new TypeError(
       `[ge-ir] Particle layer '${layer.id}' cannot be exported without trusted GE particle data ` +
-      'because the source-neutral IR does not contain renderer, shape, or resource bindings.',
+      'because direct IR particle synthesis from expanded IRParticleContent is not yet implemented.',
     );
+  }
+
+  const unconsumedFields = collectUnconsumedIRParticleFields(layer.content);
+
+  if (unconsumedFields.length > 0) {
+    ctx.diagnostics.push({
+      code: 'GE_PARTICLE_IR_FIELDS_UNSUPPORTED',
+      severity: 'warning',
+      action: 'dropped',
+      path: `$.compositions[id=${JSON.stringify(ctx.ir.id)}].layers[id=${JSON.stringify(layer.id)}].content`,
+      sourceId: layer.id,
+      feature: 'particle-content',
+      message:
+        `Expanded IRParticleContent fields (${unconsumedFields.join(', ')}) are not yet exported by @galacean/ge-ir ` +
+        'and were ignored in favor of preserved GE particle data.',
+    });
   }
 
   const componentId = resolveComponentId(layer, ctx);

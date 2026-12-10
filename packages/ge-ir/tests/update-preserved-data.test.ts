@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRScene } from '@galacean/animation-ir';
-import { type GEToIRPreservedData, updateGEToIRPreservedData } from '../src';
+import { DataType } from '@galacean/effects-specification';
+import { convertGEToIR, convertIRToGE, type GEToIRPreservedData, updateGEToIRPreservedData } from '../src';
 import { GE_PRESERVED_DATA_VERSION } from '../src/preserved-data';
 
 function createScene(): IRScene {
@@ -235,5 +236,153 @@ describe('updateGEToIRPreservedData', () => {
 
     expect(updatedPreservedData.particleSourceData).toEqual({ particleEffectGroups: [], layers: [] });
     expect(preservedData.particleSourceData.layers).toHaveLength(1);
+  });
+
+  it('invalidates world-space position/anchor and precomp scale caches when composition dimensions or perspective change', () => {
+    const authored: IRScene = {
+      format: 'animation-ir',
+      schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
+      entryCompositionId: 'root',
+      assets: [],
+      compositions: [
+        {
+          id: 'root',
+          width: 400,
+          height: 400,
+          frameRate: 30,
+          inPoint: 0,
+          outPoint: 30,
+          endBehavior: IREndBehavior.Freeze,
+          layers: [
+            {
+              id: 'moving-card',
+              type: 'solid',
+              time: { inFrame: 0, outFrame: 30 },
+              visible: true,
+              localBounds: { x: 0, y: 0, width: 80, height: 80 },
+              content: { color: [1, 0, 0, 1] },
+              transform: {
+                anchor: { type: 'static', value: [40, 40, 0] },
+                position: {
+                  type: 'keyframed',
+                  keyframes: [
+                    { frame: 0, value: [100, 200, 0] },
+                    { frame: 30, value: [300, 200, 40] },
+                  ],
+                },
+              },
+            },
+            {
+              id: 'nested-precomp',
+              type: 'precomp',
+              time: { inFrame: 0, outFrame: 30 },
+              visible: true,
+              content: { compositionId: 'child', clipToBounds: false },
+              transform: {
+                anchor: { type: 'static', value: [100, 100, 0] },
+                position: { type: 'static', value: [200, 200, 0] },
+                scale: {
+                  type: 'keyframed',
+                  keyframes: [
+                    { frame: 0, value: [1, 1, 1] },
+                    { frame: 30, value: [1.5, 1.5, 1] },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        {
+          id: 'child',
+          width: 200,
+          height: 200,
+          frameRate: 30,
+          inPoint: 0,
+          outPoint: 30,
+          endBehavior: IREndBehavior.Freeze,
+          layers: [{
+            id: 'child-solid',
+            type: 'solid',
+            time: { inFrame: 0, outFrame: 30 },
+            visible: true,
+            localBounds: { x: 0, y: 0, width: 60, height: 60 },
+            content: { color: [0, 1, 0, 1] },
+          }],
+        },
+      ],
+    };
+
+    const geExport = convertIRToGE(authored);
+    const imported = convertGEToIR(geExport.scene as unknown as Record<string, unknown>, { frameRate: 30 });
+    const rootLayerData = imported.preservedData.compositionBindings['root'].layerDataById;
+    const movingId = imported.scene.compositions.find(c => c.id === 'root')!.layers[0].id;
+    const precompId = imported.scene.compositions.find(c => c.id === 'root')!.layers[1].id;
+
+    expect(rootLayerData[movingId]?.positionOverLifetime).toBeDefined();
+    expect(rootLayerData[precompId]?.sizeOverLifetime).toBeDefined();
+
+    // Case 1: Editing root perspective invalidates moving-card position/anchor and precomp scale/position/anchor.
+    const editedRootPerspective = structuredClone(imported.scene);
+
+    editedRootPerspective.compositions.find(c => c.id === 'root')!.perspective = { distance: 800 };
+    const reconciledRoot = updateGEToIRPreservedData(imported.scene, editedRootPerspective, imported.preservedData);
+
+    expect(reconciledRoot.compositionBindings['root'].camera).toBeUndefined();
+    expect(reconciledRoot.compositionBindings['root'].layerDataById[movingId]?.positionOverLifetime).toBeUndefined();
+    expect(reconciledRoot.compositionBindings['root'].layerDataById[movingId]?.transformBasePosition).toBeUndefined();
+    expect(reconciledRoot.compositionBindings['root'].layerDataById[precompId]?.sizeOverLifetime).toBeUndefined();
+    expect(reconciledRoot.compositionBindings['root'].layerDataById[precompId]?.transformBaseScale).toBeUndefined();
+
+    const exportedWithReconciled = convertIRToGE(editedRootPerspective, { preservedData: reconciledRoot });
+    const exportedPlain = convertIRToGE(editedRootPerspective);
+    const readTransformCurves = (scene: typeof exportedPlain.scene) =>
+      (scene.miscs ?? [])
+        .filter(misc => misc.dataType === DataType.TransformPlayableAsset)
+        .map(misc => {
+          const record = misc as unknown as Record<string, unknown>;
+
+          return {
+            positionOverLifetime: record['positionOverLifetime'],
+            sizeOverLifetime: record['sizeOverLifetime'],
+          };
+        });
+
+    expect(exportedWithReconciled.scene.compositions[0].camera.fov).toBeCloseTo(
+      exportedPlain.scene.compositions[0].camera.fov,
+      6,
+    );
+    expect(readTransformCurves(exportedWithReconciled.scene)).toEqual(readTransformCurves(exportedPlain.scene));
+
+    // Case 2: Editing referenced child composition width (even though root precedes child) invalidates precomp scale.
+    const editedChildSize = structuredClone(imported.scene);
+
+    editedChildSize.compositions.find(c => c.id === 'child')!.width = 400;
+    const reconciledChild = updateGEToIRPreservedData(imported.scene, editedChildSize, imported.preservedData);
+
+    expect(reconciledChild.compositionBindings['root'].layerDataById[precompId]?.sizeOverLifetime).toBeUndefined();
+    expect(reconciledChild.compositionBindings['root'].layerDataById[precompId]?.transformBaseScale).toBeUndefined();
+    expect(reconciledChild.compositionBindings['root'].layerDataById[precompId]?.itemAnchorById).toBeUndefined();
+  });
+
+  it('does not pass through an invalid-frustum preservedCamera when IR perspective is undefined', () => {
+    const scene = createScene();
+    const preserved = createPreservedData();
+
+    preserved.compositionBindings['root'].camera = {
+      fov: 0,
+      near: 12,
+      far: 40,
+      clipMode: 1,
+      position: [0, 0, 8],
+    };
+
+    const exportedDirect = convertIRToGE(scene, { preservedData: preserved });
+
+    expect(exportedDirect.scene.compositions[0].camera.fov).toBe(60);
+    expect(exportedDirect.scene.compositions[0].camera.near).toBe(0.1);
+
+    const reconciled = updateGEToIRPreservedData(scene, structuredClone(scene), preserved);
+
+    expect(reconciled.compositionBindings['root'].camera).toBeUndefined();
   });
 });

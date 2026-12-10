@@ -1,6 +1,7 @@
 import type { IRAnimatedProperty, IRComposition, IRFontAsset, IRImageAsset } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type {
+  CameraOptions,
   ColorOverLifetime,
   ComponentData,
   DataPath,
@@ -45,6 +46,7 @@ export interface ECSCollector {
 export interface GeneratedCompositionData {
   id: string;
   ir: IRComposition;
+  camera: CameraOptions & Record<string, unknown>;
   itemBindings: GeneratedItemBinding[];
   items: GeneratedVFXItemData[];
   precompOutputIdByLayerId: ReadonlyMap<string, string>;
@@ -83,6 +85,8 @@ export interface LayerGenerationContext {
   /** IR Composition used for normalized semantics. */
   ir: IRComposition;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
+  ratioByCompositionId?: ReadonlyMap<string, number>;
+  threeDCompositionIds?: ReadonlySet<string>;
   compositionById: ReadonlyMap<string, IRComposition>;
   inheritedOpacity?: IRAnimatedProperty<number>;
   inheritedHidden?: boolean;
@@ -96,6 +100,7 @@ export interface LayerGenerationContext {
   fontAssetById: ReadonlyMap<string, IRFontAsset>;
   parentLayerIdSet: Set<string>;
   ratio: number;
+  cameraOffset: [number, number];
   width: number;
   height: number;
   frameRate: number;

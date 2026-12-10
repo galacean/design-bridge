@@ -220,10 +220,10 @@ const exported = convertIRToGE(updatedScene, {
 | Scene 与 Composition | 支持 | 导入全部来源 Composition，并解析入口 Composition。 |
 | 常见图层 | 支持 | 图片、纯色、文字、形状、null、预合成及有效 ParticleSystem 层。 |
 | 层级与时间 | 支持 | 父层引用、绘制顺序、秒到帧转换和激活时间。 |
-| 变换动画 | 部分支持 | 映射可表达的通道和基础缩放乘子；原始编码保留在 sidecar 中。 |
+| 变换动画 | 部分支持 | 映射等比例三维像素坐标（`z_ir = -z_ge / ratio`）、三维空间切线、`Rx*Ry*Rz` 旋转（`rx = -gx`）及基础缩放乘子；原始编码保留在 sidecar 中。 |
 | GE 运行时对象关系 | 保真保留 | Effect、后处理、模型/灯光、FFD、视频、相机控制器及 Animator 仍由 GE 管理。 |
 | 组件属性轨道 | 部分支持 | 通过保真数据恢复组件绑定、属性轨道及其 playable asset。 |
-| 相机与渲染配置 | 部分支持 | 通过保真数据保留来源相机、深度与渲染设置及几何引用。 |
+| 相机与渲染配置 | 部分支持 | 将静态轴对齐透视相机归一化为 `IRComposition.perspective`（支持无 sidecar 导出相机）；含旋转相机、深度与渲染设置及几何引用通过保真数据恢复。 |
 | Sprite 元数据 | 部分支持 | tint、图集裁剪、纹理采样、图片候选地址和序列帧设置通过保真数据恢复。 |
 | 文字与形状 paint | 部分支持 | 规范化文字 metrics；缺少端点的渐变被丢弃并告警。 |
 | 形状属性与裁剪导出 | 部分支持 | 通过 `ShapeComponent` 属性轨道双向映射静态与关键帧自由路径形变、参数化尺寸/圆角、填充与描边同步 `strokeTrimPath` / `fillTrimPath`、描边宽度、纯色颜色/透明度及渐变端点（动画渐变色标使用首帧色标并输出告警）。 |

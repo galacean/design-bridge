@@ -6,7 +6,7 @@ import {
 import {
   ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRLayer, type IRScene, type IRTransform, type IRVec3,
 } from '@galacean/animation-ir';
-import { convertGEToIR, convertIRToGE, updateGEToIRPreservedData } from '../src';
+import { convertGEToIR, convertIRToGE, get2dTo3dRatio, updateGEToIRPreservedData } from '../src';
 
 function solid(id: string, transform: IRTransform = {}): IRLayer {
   return {
@@ -57,15 +57,16 @@ function opacityCurve(source: JSONScene): BezierCurve {
 }
 
 describe('animation export regressions', () => {
-  it.each([[-2, -8], [-2, -2]])('preserves animated depth from %s to %s', (startZ, endZ) => {
+  it.each([[20, 80], [20, 20]])('preserves animated depth from %spx to %spx', (startZ, endZ) => {
+    const ratio = get2dTo3dRatio(100, 100);
     const output = convertIRToGE(scene([solid('depth', { position: { type: 'keyframed', keyframes: [
       { frame: 0, value: [50, 50, startZ] }, { frame: 30, value: [50, 50, endZ] },
     ] } })]));
     const curve = positionCurve(output.scene);
 
-    expect(curve.getValue(0).z).toBe(startZ);
-    expect(curve.getValue(0.25).z).toBeCloseTo((startZ + endZ) / 2, 2);
-    expect(curve.getValue(0.5).z).toBe(endZ);
+    expect(curve.getValue(0).z).toBeCloseTo(-startZ * ratio, 6);
+    expect(curve.getValue(0.25).z).toBeCloseTo(-((startZ + endZ) / 2) * ratio, 2);
+    expect(curve.getValue(0.5).z).toBeCloseTo(-endZ * ratio, 6);
     expect(output.diagnostics).toEqual([]);
   });
 
@@ -95,14 +96,15 @@ describe('animation export regressions', () => {
   });
 
   it('preserves a final position jump after a held segment', () => {
+    const ratio = get2dTo3dRatio(100, 100);
     const output = convertIRToGE(scene([solid('jump', { position: { type: 'keyframed', keyframes: [
-      { frame: 0, value: [50, 50, -2], hold: true, spatialOut: [10, 20, 5] },
-      { frame: 30, value: [50, 50, -8], spatialIn: [-10, -20, -5] },
+      { frame: 0, value: [50, 50, 20], hold: true, spatialOut: [10, 20, 5] },
+      { frame: 30, value: [50, 50, 80], spatialIn: [-10, -20, -5] },
     ] } })]));
     const curve = positionCurve(output.scene);
 
-    expect(curve.getValue(0.25).z).toBe(-2);
-    expect(curve.getValue(0.75).z).toBe(-8);
+    expect(curve.getValue(0.25).z).toBeCloseTo(-20 * ratio, 6);
+    expect(curve.getValue(0.75).z).toBeCloseTo(-80 * ratio, 6);
   });
 
   it.each(['static', 'keyframed'] as const)('preserves depth-only %s scale on a parent', type => {
