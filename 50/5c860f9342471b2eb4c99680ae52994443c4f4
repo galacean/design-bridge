@@ -1,0 +1,82 @@
+packages/animation-ir/README-zh_CN.md
+  h_46fe096e0c556c 33,88,273-277,281,283,286-287,290-291
+packages/animation-ir/README.md
+  h_46fe096e0c556c 34,92,298-304,308,310,314-315,319-321
+packages/animation-ir/src/adapter/index.ts
+  h_46fe096e0c556c 3-6
+packages/animation-ir/src/adapter/perspective.ts
+  h_46fe096e0c556c 1-59
+packages/animation-ir/src/schema/layer.ts
+  h_46fe096e0c556c 262,266,275,279,281-286
+packages/animation-ir/src/schema/scene.ts
+  h_46fe096e0c556c 3,6-22,40-41
+packages/animation-ir/src/schema/value-types.ts
+  h_46fe096e0c556c 5-6,27,52-54,58,60,71-72,81-82,97-99,101-104
+packages/animation-ir/src/validator/content-validation.ts
+  h_46fe096e0c556c 10-11,307,699
+packages/animation-ir/src/validator/contract.ts
+  h_46fe096e0c556c 21
+packages/animation-ir/src/validator/layer-validation.ts
+  h_46fe096e0c556c 293-334
+packages/animation-ir/src/validator/scene-validation.ts
+  h_46fe096e0c556c 1,10-11,14-58,99-101
+packages/animation-ir/src/validator/value-validation.ts
+  h_46fe096e0c556c 38-45,74,98-175
+packages/animation-ir/tests/types/type-contract.type-test.ts
+  h_46fe096e0c556c 2-7,76,88,97-99,143-144
+packages/animation-ir/tests/unit/export-smoke.test.ts
+  h_46fe096e0c556c 5-7,39-45
+packages/animation-ir/tests/unit/validator/composition-validation.test.ts
+  h_46fe096e0c556c 5-6,30,418-484
+packages/animation-ir/tests/unit/validator/test-scene.ts
+  h_46fe096e0c556c 1-3,68
+packages/dsl-ir/tests/contract-regressions.test.ts
+  h_46fe096e0c556c 2-5,18
+packages/ge-ir/tests/animation-regressions.test.ts
+  h_46fe096e0c556c 6-8,21
+packages/ge-ir/tests/preserved-data.test.ts
+  h_46fe096e0c556c 2,8
+packages/ge-ir/tests/update-preserved-data.test.ts
+  h_46fe096e0c556c 2,9
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  h_46fe096e0c556c 461
+site/content/manual/ar/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/de/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/en/author-animation-ir.md
+  h_46fe096e0c556c 19
+site/content/manual/es/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/fr/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/ja/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/ko/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/pt/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/ru/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/th/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/tr/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/uk/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/zh-CN/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/zh-TW/author-animation-ir.md
+  h_46fe096e0c556c 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "505c860f9342471b2eb4c99680ae52994443c4f4",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
