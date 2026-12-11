@@ -26,7 +26,6 @@ describe('GE blend mode mapping', () => {
     [BlendingMode.BRIGHTNESS, IRBlendMode.Lighten],
     [BlendingMode.SUBTRACTION, IRBlendMode.Difference],
     [BlendingMode.STRONG_LIGHT, IRBlendMode.HardLight],
-    [BlendingMode.WEAK_LIGHT, IRBlendMode.SoftLight],
     [BlendingMode.SUPERPOSITION, IRBlendMode.Overlay],
   ] as const;
 
@@ -44,11 +43,17 @@ describe('GE blend mode mapping', () => {
     expect(mapBlendModeToIR(GEBlendMode)).toBeUndefined();
   });
 
+  it('leaves GE WEAK_LIGHT unmapped because it does not match standard SoftLight compositing', () => {
+    expect(mapBlendModeToIR(BlendingMode.WEAK_LIGHT)).toBeUndefined();
+    expect(mapBlendModeToGE(IRBlendMode.SoftLight)).toBeUndefined();
+  });
+
   it.each([
     IRBlendMode.Screen,
     IRBlendMode.Darken,
     IRBlendMode.ColorDodge,
     IRBlendMode.ColorBurn,
+    IRBlendMode.SoftLight,
     IRBlendMode.Exclusion,
     IRBlendMode.Hue,
     IRBlendMode.Saturation,

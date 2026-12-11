@@ -2107,4 +2107,136 @@ describe('GE shape timeline round-trip', () => {
     expect(shape.customPaths.keyframes[2].value[0].points[2].y).toBeCloseTo(-60, 1);
     expect(shape.customPaths.keyframes[3].value[0].points[2].y).toBeCloseTo(-90, 1);
   });
+
+  it('rolls back both anisotropic linear gradient endpoint tracks atomically when one track cannot combine', () => {
+    const gradShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 200 },
+      height: { type: 'static', value: 100 },
+      fills: [{
+        type: IRPaintType.LinearGradient,
+        gradientStart: { type: 'static', value: [-100, -50] },
+        gradientEnd: { type: 'static', value: [100, 50] },
+        gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+      }],
+      strokes: [],
+    };
+    const { geScene } = createSingleShapeGEScene(gradShape, { outFrame: 30 });
+
+    attachShapePropertyTracks(geScene, 'aniso-grad-binding', [
+      {
+        id: 'grad-start-track',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.startPoint',
+        clips: [{
+          id: 'grad-start-clip',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          // Steep cubic-bezier X vs linear Y exceeds 2D shared-schedule tolerance so combinedStart is undefined.
+          curveData: [ValueType.VECTOR2_CURVE, [easedCurve(0, 0.5, 0.001, 1, 0.001, 1), linearScalarCurve(0, 1)]],
+        }],
+      },
+      {
+        id: 'grad-end-track',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.endPoint',
+        clips: [{
+          id: 'grad-end-clip',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(1, 0.8), linearScalarCurve(1, 0.8)]],
+        }],
+      },
+    ]);
+
+    const { imported, shape } = getFirstImportedShape(geScene, 30);
+    const fill = shape.fills[0];
+
+    expect(fill.type).toBe(IRPaintType.LinearGradient);
+    if (fill.type === IRPaintType.LinearGradient) {
+      expect(fill.gradientStart.type).toBe('static');
+      expect(fill.gradientEnd.type).toBe('static');
+    }
+
+    const reExported = convertIRToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const miscs = reExported['miscs'] as Array<Record<string, unknown>>;
+
+    expect(miscs.filter(m => m['path'] === 'fills.0.startPoint')).toHaveLength(1);
+    expect(miscs.filter(m => m['path'] === 'fills.0.endPoint')).toHaveLength(1);
+  });
+
+  it('skips anisotropic linear gradient startPoint commit when sibling endPoint has multi-clip track', () => {
+    const gradShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 200 },
+      height: { type: 'static', value: 100 },
+      fills: [{
+        type: IRPaintType.LinearGradient,
+        gradientStart: { type: 'static', value: [-100, -50] },
+        gradientEnd: { type: 'static', value: [100, 50] },
+        gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+      }],
+      strokes: [],
+    };
+    const { geScene } = createSingleShapeGEScene(gradShape, { outFrame: 30 });
+
+    attachShapePropertyTracks(geScene, 'aniso-grad-multiclip-binding', [
+      {
+        id: 'grad-start-track-single',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.startPoint',
+        clips: [{
+          id: 'grad-start-clip-single',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(0, 0.2), linearScalarCurve(0, 0.2)]],
+        }],
+      },
+      {
+        id: 'grad-end-track-multi',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.endPoint',
+        clips: [
+          {
+            id: 'grad-end-clip-1',
+            assetType: DataType.Vector2PropertyPlayableAsset,
+            start: 0,
+            duration: 0.5,
+            curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(1, 0.8), linearScalarCurve(1, 0.8)]],
+          },
+          {
+            id: 'grad-end-clip-2',
+            assetType: DataType.Vector2PropertyPlayableAsset,
+            start: 0.5,
+            duration: 0.5,
+            curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(0.8, 0.6), linearScalarCurve(0.8, 0.6)]],
+          },
+        ],
+      },
+    ]);
+
+    const { imported, shape } = getFirstImportedShape(geScene, 30);
+    const fill = shape.fills[0];
+
+    expect(fill.type).toBe(IRPaintType.LinearGradient);
+    if (fill.type === IRPaintType.LinearGradient) {
+      expect(fill.gradientStart.type).toBe('static');
+      expect(fill.gradientEnd.type).toBe('static');
+    }
+
+    const reExported = convertIRToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const miscs = reExported['miscs'] as Array<Record<string, unknown>>;
+
+    expect(miscs.filter(m => m['path'] === 'fills.0.startPoint')).toHaveLength(1);
+    expect(miscs.filter(m => m['path'] === 'fills.0.endPoint')).toHaveLength(1);
+  });
 });

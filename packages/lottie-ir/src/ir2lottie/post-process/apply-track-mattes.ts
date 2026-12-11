@@ -76,9 +76,8 @@ export function applyNormalizedTrackMattes(
 
     targetRecord['tt'] = mapIRMatteToLottieType(layer.matte);
 
-    // Hidden matte sources use `td: 1` without `hd: true` so Lottie players hide direct rendering
-    // while still evaluating the layer as a matte mask in both SVG and Canvas renderers.
-    if (sourceLayer?.visible === false) {
+    // Hidden matte sources use `td: 1` without `hd: true` unless the source was authored as disabled (`hd: true`).
+    if (sourceLayer?.visible === false && binding?.layerDataById[sourceId]?.hd !== true) {
       sourceRecord['td'] = 1;
       delete sourceRecord['hd'];
     }

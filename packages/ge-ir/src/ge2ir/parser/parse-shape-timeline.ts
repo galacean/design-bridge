@@ -1,6 +1,6 @@
 import {
   IRPaintType, IRShapePrimitiveType, IRTrimPathMode,
-  type IRAnimatedProperty, type IRKeyframe, type IRShape, type IRShapePaint,
+  type IRAnimatedProperty, type IRGradientPaint, type IRKeyframe, type IRShape, type IRShapePaint,
 } from '@galacean/animation-ir';
 import { DataType, type DataPath } from '@galacean/effects-specification';
 import { resolveDataPathId } from '../../common/data-path';
@@ -8,10 +8,16 @@ import { isRecord } from '../../common/json-normalization';
 import { clampNonNegative, clampPercentage, clampUnit } from '../../common/math';
 import {
   collectUniqueKeyframeFrames,
+  composeScalarSpanKeyframes,
+  isScalarPropertyConstantOnSpan,
   sampleScalarPropertyOnSpan,
   sampleScalarPropertyRightLimit,
+  subdivideScalarCubicPieces,
   toScalarAnimatedProperty,
 } from '../../common/scalar-curve';
+import {
+  computeShapeLocalPixelBounds, mapGEUVGradientEndpointsToIR, type ShapeLocalPixelBounds,
+} from '../../common/shape-gradient';
 import { CUSTOM_SHAPE_VERTEX_TRACK_PATH_RE } from '../../common/shape-timeline-paths';
 import type { GESceneContext } from '../types';
 import { pushAsymmetricTrimPathDiagnosticOnce, readStaticGETrimField } from './component';
@@ -39,10 +45,22 @@ type TrimFieldName = 'start' | 'end' | 'offset';
 type TrimTrackTarget = 'strokeTrimPath' | 'fillTrimPath';
 
 const RECTANGLE_GEOMETRY_TRACK_PATHS = new Set(['shape.width', 'shape.height', 'shape.roundness']);
+const GRADIENT_ENDPOINT_TRACK_PATH_RE = /^(fills|strokes)\.(\d+)\.(startPoint|endPoint)$/;
+
+interface PendingGradientEndpointEntry {
+  listKind: 'fills' | 'strokes';
+  rawIndex: number;
+  paint: IRGradientPaint;
+  startTrackId?: string;
+  startUVCurves?: ParsedVector2Curves;
+  endTrackId?: string;
+  endUVCurves?: ParsedVector2Curves;
+}
 
 interface ShapeTimelineCommitState {
   originalShape: IRShape;
   nextShape: IRShape;
+  shapeBounds: ShapeLocalPixelBounds;
   component: Record<string, unknown>;
   componentId: string;
   inFrame: number;
@@ -57,6 +75,8 @@ interface ShapeTimelineCommitState {
   hasUnconsumableRectGeometryTrack: boolean;
   rectangleRoundnessKeyframes?: IRKeyframe<number>[];
   pendingTrimTracks: Record<TrimFieldName, Partial<Record<TrimTrackTarget, PendingTrimTrackEntry>>>;
+  pendingGradientTracks: Map<string, PendingGradientEndpointEntry>;
+  unconsumableGradientPaints: Set<string>;
   rawPoints: Array<{ x?: number; y?: number }>;
   rawEasingIns: Array<{ x?: number; y?: number }>;
   rawEasingOuts: Array<{ x?: number; y?: number }>;
@@ -330,7 +350,7 @@ function applyVector2PropertyTrack(
     return;
   }
 
-  const gradEndpointMatch = /^(fills|strokes)\.(\d+)\.(startPoint|endPoint)$/.exec(propPath);
+  const gradEndpointMatch = GRADIENT_ENDPOINT_TRACK_PATH_RE.exec(propPath);
 
   if (gradEndpointMatch == null) {
     return;
@@ -338,6 +358,7 @@ function applyVector2PropertyTrack(
   const listKind = gradEndpointMatch[1] as 'fills' | 'strokes';
   const idx = Number(gradEndpointMatch[2]);
   const endpoint = gradEndpointMatch[3] as 'startPoint' | 'endPoint';
+  const key = `${listKind}.${idx}`;
   const targetPaint = resolvePaintAt(state, listKind, idx);
 
   if (
@@ -348,15 +369,34 @@ function applyVector2PropertyTrack(
   ) {
     return;
   }
-  const propKey = endpoint === 'startPoint' ? 'gradientStart' : 'gradientEnd';
-  const initPt = targetPaint[propKey].type === 'static' ? targetPaint[propKey].value : undefined;
-  const vec2Curves = parseVector2TrackCurves(clip, v => v / ctx.ratio, v => -v / ctx.ratio, initPt, inFrame);
-  const combined = vec2Curves != null ? combineVector2AnimatedProperty(vec2Curves, pixelValueTolerance) : undefined;
+  const rawList = state.component[listKind];
+  const rawPaint = Array.isArray(rawList) && isRecord(rawList[idx]) ? rawList[idx] : undefined;
+  const rawPoint = rawPaint != null && isRecord(rawPaint[endpoint]) ? rawPaint[endpoint] : undefined;
+  const initUV: [number, number] | undefined =
+    typeof rawPoint?.['x'] === 'number' && typeof rawPoint?.['y'] === 'number'
+      ? [rawPoint['x'], rawPoint['y']]
+      : undefined;
+  const uvCurves = parseVector2TrackCurves(clip, v => v, v => v, initUV, inFrame, false);
 
-  if (combined != null) {
-    targetPaint[propKey] = combined;
-    consumedTrackIds.add(childId);
+  if (uvCurves == null) {
+    state.unconsumableGradientPaints.add(key);
+
+    return;
   }
+  const entry = state.pendingGradientTracks.get(key) ?? {
+    listKind,
+    rawIndex: idx,
+    paint: targetPaint,
+  };
+
+  if (endpoint === 'startPoint') {
+    entry.startTrackId = childId;
+    entry.startUVCurves = uvCurves;
+  } else {
+    entry.endTrackId = childId;
+    entry.endUVCurves = uvCurves;
+  }
+  state.pendingGradientTracks.set(key, entry);
 }
 
 function applyColorPropertyTrack(
@@ -519,6 +559,173 @@ function commitCustomVertexTracks(state: ShapeTimelineCommitState): void {
   }
 }
 
+function scaleUVAxisCurvesToPixels(
+  curves: ParsedVector2Curves,
+  bounds: ShapeLocalPixelBounds,
+): ParsedVector2Curves {
+  const mapX = (u: number): number => (bounds.width > 1e-6 ? bounds.minX + u * bounds.width : bounds.minX);
+  const mapY = (v: number): number => (bounds.height > 1e-6 ? bounds.maxY - v * bounds.height : bounds.maxY);
+  const mapKeyframes = (
+    keyframes: readonly IRKeyframe<number>[],
+    mapFn: (value: number) => number,
+  ): IRKeyframe<number>[] => keyframes.map(({ value, endValue, ...rest }) => ({
+    ...rest,
+    value: mapFn(value),
+    ...(endValue != null && { endValue: mapFn(endValue) }),
+  }));
+
+  return {
+    xKeyframes: mapKeyframes(curves.xKeyframes, mapX),
+    yKeyframes: mapKeyframes(curves.yKeyframes, mapY),
+  };
+}
+
+function readRawGradientEndpointUV(
+  component: Record<string, unknown>,
+  listKind: 'fills' | 'strokes',
+  rawIndex: number,
+  endpoint: 'startPoint' | 'endPoint',
+): [number, number] {
+  const rawList = component[listKind];
+  const rawPaint = Array.isArray(rawList) && isRecord(rawList[rawIndex]) ? rawList[rawIndex] : undefined;
+  const rawPoint = rawPaint != null && isRecord(rawPaint[endpoint]) ? rawPaint[endpoint] : undefined;
+  const x = typeof rawPoint?.['x'] === 'number' && Number.isFinite(rawPoint['x']) ? rawPoint['x'] : 0;
+  const y = typeof rawPoint?.['y'] === 'number' && Number.isFinite(rawPoint['y']) ? rawPoint['y'] : 0;
+
+  return [x, y];
+}
+
+function commitGradientEndpointTracks(state: ShapeTimelineCommitState): void {
+  const { shapeBounds, component, componentId, ctx, consumedTrackIds } = state;
+  const pixelValueTolerance = Math.max(1e-3, 1e-4 / ctx.ratio);
+
+  for (const [key, entry] of state.pendingGradientTracks.entries()) {
+    const { paint, listKind, rawIndex, startTrackId, startUVCurves, endTrackId, endUVCurves } = entry;
+    const isAnisotropicLinear =
+      paint.type === IRPaintType.LinearGradient && Math.abs(shapeBounds.width - shapeBounds.height) > 1e-6;
+
+    if (!isAnisotropicLinear) {
+      if (startUVCurves != null && startTrackId != null) {
+        const combinedStart = combineVector2AnimatedProperty(
+          scaleUVAxisCurvesToPixels(startUVCurves, shapeBounds),
+          pixelValueTolerance,
+        );
+
+        if (combinedStart != null) {
+          paint.gradientStart = combinedStart;
+          consumedTrackIds.add(startTrackId);
+        }
+      }
+      if (endUVCurves != null && endTrackId != null) {
+        const combinedEnd = combineVector2AnimatedProperty(
+          scaleUVAxisCurvesToPixels(endUVCurves, shapeBounds),
+          pixelValueTolerance,
+        );
+
+        if (combinedEnd != null) {
+          paint.gradientEnd = combinedEnd;
+          consumedTrackIds.add(endTrackId);
+        }
+      }
+      continue;
+    }
+
+    if (state.unconsumableGradientPaints.has(key) || (startUVCurves == null && endUVCurves == null)) {
+      continue;
+    }
+
+    const staticStartUV = readRawGradientEndpointUV(component, listKind, rawIndex, 'startPoint');
+    const staticEndUV = readRawGradientEndpointUV(component, listKind, rawIndex, 'endPoint');
+    const suProp: IRAnimatedProperty<number> = startUVCurves != null
+      ? toScalarAnimatedProperty(startUVCurves.xKeyframes)
+      : { type: 'static', value: staticStartUV[0] };
+    const svProp: IRAnimatedProperty<number> = startUVCurves != null
+      ? toScalarAnimatedProperty(startUVCurves.yKeyframes)
+      : { type: 'static', value: staticStartUV[1] };
+    const euProp: IRAnimatedProperty<number> = endUVCurves != null
+      ? toScalarAnimatedProperty(endUVCurves.xKeyframes)
+      : { type: 'static', value: staticEndUV[0] };
+    const evProp: IRAnimatedProperty<number> = endUVCurves != null
+      ? toScalarAnimatedProperty(endUVCurves.yKeyframes)
+      : { type: 'static', value: staticEndUV[1] };
+    const frames = collectUniqueKeyframeFrames([suProp, svProp, euProp, evProp]);
+    let precisionExceeded = false;
+    const fitAxis = (axis: 0 | 1): IRKeyframe<number>[] | undefined => {
+      if (frames.length < 2) {
+        return undefined;
+      }
+      const evalOnSpan = (t0: number, t1: number, tau: number): number => mapGEUVGradientEndpointsToIR(
+        paint.type,
+        { x: sampleScalarPropertyOnSpan(suProp, t0, t1, tau), y: sampleScalarPropertyOnSpan(svProp, t0, t1, tau) },
+        { x: sampleScalarPropertyOnSpan(euProp, t0, t1, tau), y: sampleScalarPropertyOnSpan(evProp, t0, t1, tau) },
+        shapeBounds,
+      ).gradientEnd[axis];
+      const composed = composeScalarSpanKeyframes({
+        frames,
+        isConstantSpan: (t0, t1) =>
+          isScalarPropertyConstantOnSpan(suProp, t0, t1) &&
+          isScalarPropertyConstantOnSpan(svProp, t0, t1) &&
+          isScalarPropertyConstantOnSpan(euProp, t0, t1) &&
+          isScalarPropertyConstantOnSpan(evProp, t0, t1),
+        evalOnSpan,
+        evalRightAtTerminal: frame => mapGEUVGradientEndpointsToIR(
+          paint.type,
+          { x: sampleScalarPropertyRightLimit(suProp, frame), y: sampleScalarPropertyRightLimit(svProp, frame) },
+          { x: sampleScalarPropertyRightLimit(euProp, frame), y: sampleScalarPropertyRightLimit(evProp, frame) },
+          shapeBounds,
+        ).gradientEnd[axis],
+        fitSpanPieces: (t0, t1) => subdivideScalarCubicPieces({
+          evalFn: tau => evalOnSpan(t0, t1, tau),
+          tolerance: pixelValueTolerance,
+          tauA: 0,
+          tauB: 1,
+          maxDepth: 6,
+        }),
+      });
+
+      if (!composed.ok) {
+        precisionExceeded = true;
+
+        return undefined;
+      }
+
+      return composed.keyframes;
+    };
+    const endX = fitAxis(0);
+    const endY = fitAxis(1);
+    const combinedEnd = endX != null && endY != null
+      ? combineVector2AnimatedProperty({ xKeyframes: endX, yKeyframes: endY }, pixelValueTolerance)
+      : undefined;
+
+    if (precisionExceeded) {
+      const diagTrackId = endTrackId ?? startTrackId;
+
+      if (diagTrackId != null) {
+        pushShapeTrackPrecisionDiagnostic(ctx, componentId, diagTrackId, `${listKind}.${rawIndex}.endPoint`);
+      }
+      continue;
+    }
+
+    const combinedStart = startUVCurves != null && startTrackId != null
+      ? combineVector2AnimatedProperty(scaleUVAxisCurvesToPixels(startUVCurves, shapeBounds), pixelValueTolerance)
+      : undefined;
+
+    // Require every present endpoint track to reconstruct cleanly before consuming either track;
+    // partial commits would emit a new endPoint track alongside an unconsumed preserved endPoint track.
+    if ((startTrackId != null && combinedStart == null) || combinedEnd == null) {
+      continue;
+    }
+    if (combinedStart != null && startTrackId != null) {
+      paint.gradientStart = combinedStart;
+      consumedTrackIds.add(startTrackId);
+    }
+    paint.gradientEnd = combinedEnd;
+    if (endTrackId != null) {
+      consumedTrackIds.add(endTrackId);
+    }
+  }
+}
+
 /**
  * Parses single-clip non-looping GE `ShapeComponent` property tracks into normalized `IRShape` animated channels;
  * multi-clip, looping, or mismatched multi-channel tracks remain unconsumed in `preservedData.componentTimeline`.
@@ -547,9 +754,19 @@ export function parseShapeComponentTimeline(options: {
     return { shape: options.shape, consumedTrackIds };
   }
 
+  const rawStrokeWidth = component['strokeWidth'];
+  const strokeWidthPx = typeof rawStrokeWidth === 'number' && Number.isFinite(rawStrokeWidth) && rawStrokeWidth >= 0
+    ? rawStrokeWidth / ctx.ratio
+    : 1 / ctx.ratio;
+  const rawStrokeAlignment = component['strokeAlignment'];
+  const strokeAlignment = typeof rawStrokeAlignment === 'number' && Number.isFinite(rawStrokeAlignment)
+    ? rawStrokeAlignment
+    : 0.5;
+
   const state: ShapeTimelineCommitState = {
     originalShape: options.shape,
     nextShape: structuredClone(options.shape),
+    shapeBounds: computeShapeLocalPixelBounds(options.shape, strokeWidthPx, strokeAlignment),
     component,
     componentId,
     inFrame,
@@ -563,6 +780,8 @@ export function parseShapeComponentTimeline(options: {
     pendingRectGeometryTracks: [],
     hasUnconsumableRectGeometryTrack: false,
     pendingTrimTracks: { start: {}, end: {}, offset: {} },
+    pendingGradientTracks: new Map(),
+    unconsumableGradientPaints: new Set(),
     rawPoints: Array.isArray(component['points']) ? (component['points'] as Array<{ x?: number; y?: number }>) : [],
     rawEasingIns: Array.isArray(component['easingIns'])
       ? (component['easingIns'] as Array<{ x?: number; y?: number }>)
@@ -589,6 +808,9 @@ export function parseShapeComponentTimeline(options: {
       trackType === DataType.FloatPropertyTrack &&
       state.nextShape.primitiveType === IRShapePrimitiveType.Rectangle &&
       RECTANGLE_GEOMETRY_TRACK_PATHS.has(propPath);
+    const gradEndpointMatch = trackType === DataType.Vector2PropertyTrack
+      ? GRADIENT_ENDPOINT_TRACK_PATH_RE.exec(propPath)
+      : null;
     const rawClips = childTrack['clips'];
 
     if (!Array.isArray(rawClips) || rawClips.length === 0) {
@@ -606,6 +828,9 @@ export function parseShapeComponentTimeline(options: {
       if (isRectGeometryPath) {
         state.hasUnconsumableRectGeometryTrack = true;
       }
+      if (gradEndpointMatch != null) {
+        state.unconsumableGradientPaints.add(`${gradEndpointMatch[1]}.${gradEndpointMatch[2]}`);
+      }
       continue;
     }
 
@@ -619,6 +844,7 @@ export function parseShapeComponentTimeline(options: {
   }
 
   commitTrimPathTracks(state);
+  commitGradientEndpointTracks(state);
   commitRectangleGeometryTracks(state);
   commitCustomVertexTracks(state);
 

@@ -53,7 +53,6 @@ export const SHAPE_FEATURE_LABELS: Record<string, string> = {
   'stroke-dash': 'stroke-dash',
   'paint-order': 'paint-order',
   'fill-rule': 'fill-rule',
-  'group-transform': 'group-transform',
 };
 
 export interface LottieShapeConversion {
@@ -342,9 +341,6 @@ function buildParametricShape(
   collector: ShapeFeatureCollector,
 ): IRShape | undefined {
   collector.hasRenderableGeometry = true;
-  if (!leafMatrix.isAxisAligned) {
-    collector.unsupportedFeatures.add('group-transform');
-  }
 
   const localGeoPos = parseLottieAnimatedVec2(geometry.p, [0, 0], 1, 1);
   const position = transformPointByGroupMatrix(leafMatrix, localGeoPos);
@@ -735,7 +731,12 @@ function materializeLeavesIntoShapes(
 
     const hasActiveTrim = activeTrim != null;
 
-    if (runBottomToTop.length === 1 && first.kind === 'parametric' && !hasActiveTrim) {
+    if (
+      runBottomToTop.length === 1 &&
+      first.kind === 'parametric' &&
+      !hasActiveTrim &&
+      first.leafMatrix.isAxisAligned
+    ) {
       const built = buildParametricShape(
         first.geometry,
         first.leafMatrix,

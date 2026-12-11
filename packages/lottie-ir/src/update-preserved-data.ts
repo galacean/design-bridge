@@ -384,6 +384,18 @@ function invalidateChangedLayerFields(params: {
   const baselineLayerData = baselineBinding.layerDataById[baselineLayer.id];
   const baselineHelperChildId = baselineLayerData?.syntheticParentForLayerId;
 
+  if (
+    binding != null &&
+    (baselineLayer.type !== updatedLayer.type || baselineLayer.visible !== updatedLayer.visible) &&
+    binding.layerDataById[baselineLayer.id]?.hd != null
+  ) {
+    delete binding.layerDataById[baselineLayer.id].hd;
+    if (Object.keys(binding.layerDataById[baselineLayer.id]).length === 0) {
+      delete binding.layerDataById[baselineLayer.id];
+    }
+    options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'hd' });
+  }
+
   for (const target of targets) {
     const removedFields = invalidateLottieLayerPreservedData(
       preservedData,

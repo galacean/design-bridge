@@ -12,7 +12,9 @@ const GE_BLENDING_BY_IR_MODE: Record<IRBlendMode, BlendingMode | undefined> = {
   [IRBlendMode.ColorDodge]: undefined,
   [IRBlendMode.ColorBurn]: undefined,
   [IRBlendMode.HardLight]: BlendingMode.STRONG_LIGHT,
-  [IRBlendMode.SoftLight]: BlendingMode.WEAK_LIGHT,
+  // GE's WEAK_LIGHT uses premultiplied (DST_COLOR, ZERO) blending, which darkens transparent pixels to black
+  // and does not implement W3C/AE SoftLight compositing.
+  [IRBlendMode.SoftLight]: undefined,
   [IRBlendMode.Difference]: BlendingMode.SUBTRACTION,
   [IRBlendMode.Exclusion]: undefined,
   [IRBlendMode.Hue]: undefined,

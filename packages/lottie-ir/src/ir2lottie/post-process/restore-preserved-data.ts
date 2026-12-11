@@ -248,6 +248,30 @@ export function synchronizeExportedTrackMattes(
     }
   }
 
+  const layerById = new Map(composition.layers.map(layer => [layer.id, layer] as const));
+  const syncMatteSourceVisibility = (sourceIRId: string, builtSource: Layer.Value): void => {
+    const sourceRecord = builtSource as unknown as Record<string, unknown>;
+    const preservedSource = binding.layerDataById[sourceIRId];
+    const preservedTd = preservedSource?.td;
+    const sourceLayer = layerById.get(sourceIRId);
+
+    // IR models layer visibility with a single `visible` flag (`td: 1` and `hd: true` both map to
+    // `visible: false`). Authored `hd: true` layers stay disabled; active hidden matte sources emit
+    // `td: 1` without `hd: true` so Lottie players hide direct rendering while masking targets.
+    if (sourceLayer?.visible === false) {
+      if (preservedSource?.hd === true) {
+        sourceRecord['hd'] = true;
+        if (preservedTd != null) {
+          sourceRecord['td'] = preservedTd;
+        }
+      } else {
+        sourceRecord['td'] = 1;
+        delete sourceRecord['hd'];
+      }
+    } else if (preservedTd != null && preservedTd !== 1) {
+      sourceRecord['td'] = preservedTd;
+    }
+  };
   const unmappedInds = new Set<number>();
 
   for (let index = 0; index < orderedLayers.length; index++) {
@@ -271,18 +295,16 @@ export function synchronizeExportedTrackMattes(
     if (typeof rawTp === 'number') {
       const sourceIRId = irIdByAssignedInd.get(rawTp);
       const sourceBuilt = sourceIRId != null ? builtLayerByIRId.get(sourceIRId) : undefined;
-      const preservedTd = sourceIRId != null ? binding.layerDataById[sourceIRId]?.td : undefined;
 
-      if (sourceBuilt != null && preservedTd != null) {
-        (sourceBuilt as unknown as Record<string, unknown>)['td'] = preservedTd;
+      if (sourceIRId != null && sourceBuilt != null) {
+        syncMatteSourceVisibility(sourceIRId, sourceBuilt);
       }
     } else if (index > 0) {
       const prevBuilt = orderedLayers[index - 1];
       const prevIRId = irIdByBuiltLayer.get(prevBuilt);
-      const preservedTd = prevIRId != null ? binding.layerDataById[prevIRId]?.td : undefined;
 
-      if (prevIRId != null && preservedTd != null) {
-        (prevBuilt as unknown as Record<string, unknown>)['td'] = preservedTd;
+      if (prevIRId != null) {
+        syncMatteSourceVisibility(prevIRId, prevBuilt);
       }
     }
   }
@@ -316,14 +338,9 @@ export function synchronizeExportedTrackMattes(
     if (builtSource == null || sourceInd == null) {
       continue;
     }
-    const sourceRecord = builtSource as unknown as Record<string, unknown>;
-    const preservedSource = binding.layerDataById[layer.matte.sourceLayerId];
 
     targetRecord['tt'] = preservedTarget.matte.tt;
-    // Preserve the source layer's authored visibility: only emit `td` when the source originally carried `td`.
-    if (preservedSource?.td != null) {
-      sourceRecord['td'] = preservedSource.td;
-    }
+    syncMatteSourceVisibility(layer.matte.sourceLayerId, builtSource);
 
     if (targetIndex <= 0 || orderedLayers[targetIndex - 1] !== builtSource || preservedTarget.matte.tp != null) {
       targetRecord['tp'] = sourceInd;

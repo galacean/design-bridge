@@ -22,7 +22,11 @@ import { mapBlendModeToGE } from '../mapping';
 import { getLayerLocalBounds } from '../converter/transform';
 import type { GeneratedComponentData, LayerGenerationContext } from '../types';
 import type { EffectsSpriteSplit, EffectsTextureSheetAnimation } from '../../preserved-data';
-import { hasAnimatedScalarVariation } from '../../common/scalar-curve';
+import { hasAnimatedScalarVariation, sampleScalarPropertyRightLimit } from '../../common/scalar-curve';
+import {
+  computeShapeLocalPixelBounds, mapIRGradientEndpointsToGEUV, type ShapeLocalPixelBounds,
+} from '../../common/shape-gradient';
+import { bridgeCompoundCutoutPaths } from '../converter/bridge-compound-paths';
 import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
 import { appendParticleComponent } from './append-particle-component';
 import {
@@ -206,7 +210,7 @@ function appendTextComponent(
       text: textInfo.text,
       fontSize: textInfo.fontSize,
       textColor,
-      fontFamily: fontAsset.family,
+      fontFamily: ctx.fontFamilyByAssetId?.get(fontAsset.id) ?? fontAsset.family,
       fontWeight: mapFontWeightToGE(fontAsset.weight),
       textAlign:
         textInfo.textAlign === 'center'
@@ -279,6 +283,7 @@ export function buildShapeOptions(
   renderStyle?: ShapeRenderStyle,
   layerId?: string,
   shapeIndex = 0,
+  initialFrame?: number,
 ): Record<string, unknown> {
   const options: Record<string, unknown> = {
     type: mapShapePrimitiveType(shapeData.primitiveType),
@@ -288,10 +293,22 @@ export function buildShapeOptions(
   const strokes = renderStyle?.strokes ?? shapeData.strokes;
 
   switch (shapeData.primitiveType) {
-    case IRShapePrimitiveType.Custom:
-      Object.assign(options, mapCustomPaths(readInitialShapeProperty(shapeData.customPaths), ratio));
+    case IRShapePrimitiveType.Custom: {
+      const initialPaths = readInitialShapeProperty(shapeData.customPaths);
+      const canBridgeHoles =
+        fills.length > 0 &&
+        strokes.length === 0 &&
+        shapeData.trimPath == null &&
+        shapeData.customPaths.type === 'static' &&
+        initialPaths.length > 1;
+      const emittedPaths = canBridgeHoles
+        ? bridgeCompoundCutoutPaths(initialPaths, shapeData.fillRule)
+        : initialPaths;
+
+      Object.assign(options, mapCustomPaths(emittedPaths, ratio));
 
       break;
+    }
     case IRShapePrimitiveType.Rectangle:
       options['width'] = roundNumber(readInitialShapeProperty(shapeData.width) * ratio, 4);
       options['height'] = roundNumber(readInitialShapeProperty(shapeData.height) * ratio, 4);
@@ -360,16 +377,18 @@ export function buildShapeOptions(
   }
 
   const strokeStyle = strokes[0];
+  const strokeWidthPx = strokeStyle != null ? readInitialShapeProperty(strokeStyle.width) : 0;
+  const shapeBounds = computeShapeLocalPixelBounds(shapeData, strokeWidthPx);
 
   options['fills'] = fills.map((fill, index) =>
-    mapShapePaint(fill, ratio, ctx, layerId, shapeIndex, `fills[${index}]`),
+    mapShapePaint(fill, shapeBounds, ctx, layerId, shapeIndex, `fills[${index}]`, initialFrame),
   );
   options['strokes'] = strokes.map((stroke, index) =>
-    mapShapePaint(stroke.paint, ratio, ctx, layerId, shapeIndex, `strokes[${index}].paint`),
+    mapShapePaint(stroke.paint, shapeBounds, ctx, layerId, shapeIndex, `strokes[${index}].paint`, initialFrame),
   );
 
   if (strokeStyle != null) {
-    options['strokeWidth'] = roundNumber(readInitialShapeProperty(strokeStyle.width) * ratio, 4);
+    options['strokeWidth'] = roundNumber(strokeWidthPx * ratio, 4);
     options['strokeCap'] = mapLineCap(strokeStyle.cap);
     options['strokeJoin'] = mapLineJoin(strokeStyle.join);
   } else {
@@ -504,13 +523,18 @@ export function pushShapeDiagnosticOnce(options: {
 
 function mapShapePaint(
   paint: IRShapePaint,
-  ratio: number,
+  shapeBounds: ShapeLocalPixelBounds,
   ctx: LayerGenerationContext | undefined,
   layerId?: string,
   shapeIndex = 0,
   paintPath?: string,
+  initialFrame?: number,
 ): Record<string, unknown> {
-  const opacity = paint.opacity == null ? 1 : readInitialShapeProperty(paint.opacity);
+  const opacity = paint.opacity == null
+    ? 1
+    : initialFrame != null && paint.opacity.type === 'keyframed'
+      ? sampleScalarPropertyRightLimit(paint.opacity, initialFrame)
+      : readInitialShapeProperty(paint.opacity);
   const emitPaintDiag = (field: string, code: string, message: string): void => {
     pushShapeDiagnosticOnce({
       diagnostics: ctx?.diagnostics,
@@ -550,14 +574,21 @@ function mapShapePaint(
           'Animated gradient paint opacity is approximated in GE using the initial opacity value.',
         );
       }
+      const { startPoint, endPoint } = mapIRGradientEndpointsToGEUV(
+        paint.type,
+        readInitialShapeProperty(paint.gradientStart),
+        readInitialShapeProperty(paint.gradientEnd),
+        shapeBounds,
+        paint.gradientTransform?.value,
+      );
 
       return {
         type: FILL_TYPE_TO_GE[paint.type],
         gradientStops: [ValueType.GRADIENT_COLOR, readInitialShapeProperty(paint.gradientStops).map(stop => [
           stop[0], stop[1], stop[2], stop[3], stop[4] * opacity,
         ])],
-        startPoint: vec2ToGE(readInitialShapeProperty(paint.gradientStart), ratio),
-        endPoint: vec2ToGE(readInitialShapeProperty(paint.gradientEnd), ratio),
+        startPoint,
+        endPoint,
       };
     }
     case IRPaintType.Texture: {
@@ -591,13 +622,6 @@ function colorToGE(color: IRColor): { r: number; g: number; b: number; a: number
     g: roundNumber(color[1], 4),
     b: roundNumber(color[2], 4),
     a: roundNumber(color[3], 4),
-  };
-}
-
-function vec2ToGE(point: [number, number], ratio: number): { x: number; y: number } {
-  return {
-    x: roundNumber(point[0] * ratio, 4),
-    y: roundNumber(-point[1] * ratio, 4),
   };
 }
 

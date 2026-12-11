@@ -2,16 +2,17 @@ import { getCompositionItemIds } from '../../src/ge2ir/parser/build-scene-contex
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IRComposition, IRLayer, IRMask, IRScene } from '@galacean/animation-ir';
 import {
-  IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode, IRShapePrimitiveType,
-  IRTextureScaleMode,
+  IRBlendMode, IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode,
+  IRShapePrimitiveType, IRTextureScaleMode,
 } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import {
-  BezierKeyframeType, DataType, EndBehavior, ItemType, TextSizeMode, TexturePaintScaleMode, ValueType,
+  BezierKeyframeType, BlendingMode, DataType, EndBehavior, ItemType,
+  TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
-  convertGEToIR as convertGEToIRScene, convertIRToGE as convertIRSceneToGE,
+  convertGEToIR as convertGEToIRScene, convertIRToGE as convertIRSceneToGE, updateGEToIRPreservedData,
   type GEToIRResult, type GEToIRPreservedData,
 } from '../../src';
 import {
@@ -1570,6 +1571,106 @@ describe('ge2ir convertGEToIR', () => {
         30,
       ),
     ).toBeUndefined();
+  });
+
+  it('clamps out-of-range GE opacity keyframes and static color channels into IR 0..1', () => {
+    const rawOpacity = [
+      ValueType.BEZIER_CURVE,
+      [
+        [BezierKeyframeType.LINE, [0, -0.2]],
+        [BezierKeyframeType.LINE, [0.5, 1.0417]],
+        [BezierKeyframeType.LINE, [1, -0.05]],
+      ],
+    ];
+    const opacity = parseOpacityAnimation({ colorOverLifetime: { opacity: rawOpacity } }, 0, 30);
+
+    expect(opacity).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: 0 },
+        { frame: 15, value: 1 },
+        { frame: 30, value: 0 },
+      ],
+    });
+    expect(parseOpacityAnimation({ colorOverLifetime: { opacity: [ValueType.CONSTANT, 1.25] } }, 0, 30)).toEqual({
+      type: 'static',
+      value: 1,
+    });
+
+    const baseScene = convertIRToGE(
+      createIR([
+        createMinimalLayer({
+          orderIndex: 0,
+          name: 'solid-overshoot',
+          type: 'solid',
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 0, 0.5, 1] },
+          transform: {
+            position: { type: 'static', value: [200, 200, 0] },
+            anchor: { type: 'static', value: [50, 50, 0] },
+            scale: { type: 'static', value: [1, 1, 1] },
+            rotation: { z: { type: 'static', value: 0 } },
+            opacity: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: 0 },
+                { frame: 90, value: 1 },
+              ],
+            },
+          },
+        }),
+        createMinimalLayer({
+          orderIndex: 1,
+          name: 'text-overshoot',
+          type: 'text',
+          localBounds: { x: 0, y: 0, width: 100, height: 40 },
+          content: {
+            text: 'Hi',
+            fontAssetId: 'font:overshoot-sans',
+            fontSize: 20,
+            color: [1, 0.2, 0, 1],
+            letterSpacing: 0,
+            lineHeight: 20,
+            textAlign: 'left',
+          },
+        }),
+      ]),
+    ) as unknown as Record<string, unknown>;
+    const spriteComp = findFirstSpriteComponent(baseScene);
+    const textComp = findFirstTextComponent(baseScene);
+    const colorAsset = (baseScene['miscs'] as Array<Record<string, unknown>>).find(
+      misc => misc['dataType'] === DataType.SpriteColorPlayableAsset && misc['colorOverLifetime'] != null,
+    );
+
+    (spriteComp?.['options'] as Record<string, unknown>)['startColor'] = [1.05, -0.1, 0.5, 1.2];
+    (textComp?.['options'] as Record<string, unknown>)['textColor'] = [1.1, 0.2, -0.05, 1.02];
+    (baseScene['compositions'] as Array<Record<string, unknown>>)[0]['background'] = {
+      color: [1.2, -0.3, 0.4, 1.5],
+    };
+    (colorAsset?.['colorOverLifetime'] as Record<string, unknown>)['opacity'] = rawOpacity;
+
+    const imported = convertGEToIR(baseScene, { frameRate: 30 });
+    const solidLayer = imported.layers.find(layer => layer.name === 'solid-overshoot');
+    const textLayer = imported.layers.find(layer => layer.name === 'text-overshoot');
+
+    expect(imported.backgroundColor).toEqual([1, 0, 0.4, 1]);
+    expect(solidLayer?.type === 'solid' ? solidLayer.content.color : undefined).toEqual([1, 0, 0.5, 1]);
+    expect(textLayer?.type === 'text' ? textLayer.content.color : undefined).toEqual([1, 0.2, 0, 1]);
+    expect(solidLayer?.transform?.opacity).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: 0 },
+        { frame: 45, value: 1 },
+        { frame: 90, value: 0 },
+      ],
+    });
+
+    const restored = convertIRToGE(imported);
+    const restoredColorAsset = (restored.miscs as unknown as Array<Record<string, unknown>>).find(
+      misc => misc['dataType'] === DataType.SpriteColorPlayableAsset && misc['colorOverLifetime'] != null,
+    );
+
+    expect(restoredColorAsset?.['colorOverLifetime']).toEqual({ opacity: rawOpacity });
   });
 
   it('skips a canonical position bridge and reads controls from the first real segment', () => {
@@ -3175,6 +3276,57 @@ describe('ge2ir convertGEToIR', () => {
     expect(importedMasked.content.clipToBounds).toBe(true);
     expect(importedMasked.masks).toHaveLength(1);
     expect(importedMasked.masks?.[0]?.mode).toBe(IRMaskMode.Add);
+  });
+
+  it('preserves GE-native WEAK_LIGHT blending on untouched round-trip and clears it when blendMode is edited', () => {
+    const sourceIR = createTestIRScene(createIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'weak-light-solid',
+        type: 'solid',
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [0.6, 0.7, 0.9, 1] },
+      }),
+    ]));
+    const generated = convertIRSceneToGE(sourceIR).scene as unknown as Record<string, unknown>;
+    const spriteComp = (generated['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    if (spriteComp == null) {
+      throw new Error('expected SpriteComponent');
+    }
+    (spriteComp['renderer'] as Record<string, unknown>)['blending'] = BlendingMode.WEAK_LIGHT;
+
+    const imported = convertGEToIRScene(generated, { frameRate: 30 });
+    const importedEntry = getIRSceneEntryComposition(imported.scene);
+
+    expect(importedEntry.layers[0]?.blendMode).toBeUndefined();
+
+    const untouchedExport = convertIRSceneToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const untouchedComp = (untouchedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((untouchedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBe(
+      BlendingMode.WEAK_LIGHT,
+    );
+
+    const editedScene = structuredClone(imported.scene);
+    const editedEntry = getIRSceneEntryComposition(editedScene);
+
+    editedEntry.layers[0].blendMode = IRBlendMode.Normal;
+    const updatedPreserved = updateGEToIRPreservedData(imported.scene, editedScene, imported.preservedData);
+    const editedExport = convertIRSceneToGE(editedScene, {
+      preservedData: updatedPreserved,
+    }).scene as unknown as Record<string, unknown>;
+    const editedComp = (editedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((editedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
   });
 });
 

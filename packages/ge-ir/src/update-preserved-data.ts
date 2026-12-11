@@ -480,6 +480,16 @@ function invalidateChangedLayerData(
   if (layerData?.renderer != null && changedType) {
     delete layerData.renderer;
     options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'renderer' });
+  } else if (
+    layerData?.renderer != null &&
+    baselineLayer.blendMode !== updatedLayer.blendMode &&
+    'blending' in layerData.renderer
+  ) {
+    delete layerData.renderer['blending'];
+    if (Object.keys(layerData.renderer).length === 0) {
+      delete layerData.renderer;
+    }
+    options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'renderer.blending' });
   }
 
   for (const target of targets) {

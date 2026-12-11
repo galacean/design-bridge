@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BezierCurve } from '@galacean/effects';
 import {
-  IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode, IRShapePrimitiveType, IRTextureScaleMode,
-  type IRComposition, type IRLayer, type IRMask, type IRShape, type IRTransform,
+  IRBlendMode, IREndBehavior, IRFillRule, IRPaintType, IRMaskMode,
+  IRMatteMode, IRShapePrimitiveType, IRTextureScaleMode,
+  type IRComposition, type IRLayer, type IRMask, type IRPrecompLayer,
+  type IRShape, type IRTransform,
 } from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import {
@@ -10,9 +12,10 @@ import {
   LineJoin, TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
-  convertIRToGE as convertIRSceneToGE, type GEToIRPreservedData,
+  convertGEToIR, convertIRToGE as convertIRSceneToGE, type GEToIRPreservedData,
 } from '../../src';
 import { GE_PRESERVED_DATA_VERSION, type EffectsLayerPreservedData } from '../../src/preserved-data';
+import { computeShapeLocalPixelBounds } from '../../src/common/shape-gradient';
 import { getCompositionItemIds } from '../../src/ge2ir/parser/build-scene-context';
 import { convert2dTo3dPoint, get2dTo3dRatio } from '../../src/common/coordinate-mapping';
 import {
@@ -485,7 +488,7 @@ describe('convertIRToGE', () => {
     expect(timelineVisualNames).toEqual(['card-background', 'card-overlay', 'card-foreground']);
   });
 
-  it('maps a non-zero composition inPoint to GE startTime while keeping layer delay relative', () => {
+  it('keeps entry composition startTime at 0 when inPoint is non-zero while keeping layer delay relative', () => {
     const ir = createMinimalIR([
       createMinimalLayer({
         orderIndex: 0,
@@ -502,7 +505,7 @@ describe('convertIRToGE', () => {
     const composition = scene.compositions[0] as unknown as Record<string, unknown>;
     const item = scene.items[0] as unknown as Record<string, unknown>;
 
-    expect(composition['startTime']).toBe(1);
+    expect(composition['startTime']).toBe(0);
     expect(composition['duration']).toBe(2);
     expect(item['delay']).toBe(0);
     expect(item['duration']).toBe(1);
@@ -3284,7 +3287,7 @@ describe('convertIRToGE', () => {
         localBounds: { x: -70, y: -15, width: 200, height: 40 },
         content: {
           text: 'Hello',
-          fontAssetId: 'font:test-arial',
+          fontAssetId: 'font:test-sans',
           fontSize: 24,
           color: [1, 0, 0, 1],
           letterSpacing: 0,
@@ -3321,7 +3324,7 @@ describe('convertIRToGE', () => {
         localBounds: { x: 0, y: 0, width: 200, height: 40 },
         content: {
           text: 'Hello',
-          fontAssetId: 'font:test-arial',
+          fontAssetId: 'font:test-sans',
           fontSize: 24,
           color: [1, 0, 0, 1],
           letterSpacing: 0,
@@ -3419,7 +3422,7 @@ describe('convertIRToGE', () => {
         localBounds: { x: 30, y: 15, width: 200, height: 40 },
         content: {
           text: 'Hello',
-          fontAssetId: 'font:test-arial',
+          fontAssetId: 'font:test-sans',
           fontSize: 24,
           color: [1, 0, 0, 1],
           letterSpacing: 0,
@@ -3865,5 +3868,1254 @@ describe('parent-child relationship', () => {
 
     expect(scene.items.map(item => item.name)).toEqual(['child-layer', 'parent-layer']);
     expect(childItem?.parentId).toBe(parentItem?.id);
+  });
+
+  it('uses a pivot null container for rotated offset shapes and folds layer opacity into paint alpha', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'offset-shape',
+        type: 'shape',
+        transform: {
+          position: { type: 'static', value: [360, 640, 0] },
+          anchor: { type: 'static', value: [0, 0, 0] },
+          scale: { type: 'static', value: [1, 1, 1] },
+          rotation: { z: { type: 'static', value: 45 } },
+          opacity: { type: 'static', value: 0.4 },
+        },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              position: { type: 'static', value: [80, 0] },
+              width: { type: 'static', value: 40 },
+              height: { type: 'static', value: 20 },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 0.5] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRToGE(ir);
+    const nullItem = scene.items.find(item => item.type === ItemType.null);
+    const shapeItem = scene.items.find(item => item.type === ItemType.shape);
+    const shapeComp = (scene.components as unknown as Record<string, unknown>[]).find(
+      component => component['dataType'] === DataType.ShapeComponent,
+    );
+    const fills = shapeComp?.['fills'] as Array<{ color?: { a: number } }> | undefined;
+    const shapeTracks = shapeItem == null ? [] : getItemTimelineTracks(scene, shapeItem.id);
+
+    expect(nullItem).toBeDefined();
+    expect(shapeItem?.parentId).toBe(nullItem?.id);
+    expect(fills?.[0]?.color?.a).toBeCloseTo(0.2, 4);
+    expect(shapeTracks.some(track => track['dataType'] === 'SpriteColorTrack')).toBe(false);
+  });
+
+  it('bridges nested cutout holes into their enclosing outer contour while preserving disjoint contours', () => {
+    const outer = {
+      points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const hole = {
+      points: [{ x: 25, y: 25 }, { x: 25, y: 75 }, { x: 75, y: 75 }, { x: 75, y: 25 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const island = {
+      points: [{ x: 150, y: 0 }, { x: 180, y: 0 }, { x: 180, y: 30 }, { x: 150, y: 30 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      closed: true,
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'cutout-and-island',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: { type: 'static', value: [outer, hole, island] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [0, 0.5, 1, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRToGE(ir);
+    const shapeComp = (scene.components as unknown as Record<string, unknown>[]).find(
+      component => component['dataType'] === DataType.ShapeComponent,
+    );
+    const geShapes = shapeComp?.['shapes'] as Array<{ indexes: unknown[] }> | undefined;
+
+    expect(geShapes).toHaveLength(2);
+    expect(geShapes?.[0]?.indexes.length).toBeGreaterThan(outer.points.length);
+    expect(geShapes?.[1]?.indexes).toHaveLength(island.points.length);
+  });
+
+  it('inlines a matted non-looping precomp into its parent composition and binds the parent track matte', () => {
+    const childComp: IRComposition = {
+      id: 'child-comp',
+      name: 'Child',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        createMinimalLayer({
+          id: 'child-solid',
+          orderIndex: 0,
+          name: 'child-solid',
+          type: 'solid',
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 200, height: 200 },
+          content: { color: [0, 0, 1, 1] },
+        }),
+      ],
+    };
+    const entryComp: IRComposition = {
+      id: 'entry-comp',
+      name: 'Entry',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        {
+          id: 'matted-precomp',
+          name: 'matted-precomp',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 200, height: 200 },
+          transform: {
+            position: { type: 'static', value: [200, 200, 0] },
+            anchor: { type: 'static', value: [100, 100, 0] },
+            scale: { type: 'static', value: [1, 1, 1] },
+            rotation: { z: { type: 'static', value: 0 } },
+            opacity: { type: 'static', value: 1 },
+          },
+          content: { compositionId: 'child-comp', clipToBounds: false },
+          matte: { sourceLayerId: 'matte-source', mode: IRMatteMode.Alpha },
+        },
+        createMinimalLayer({
+          id: 'matte-source',
+          orderIndex: 1,
+          name: 'matte-source',
+          type: 'solid',
+          visible: false,
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+      ],
+    };
+    const irScene = createIRScene(entryComp, []);
+
+    irScene.compositions.push(childComp);
+    const result = convertIRSceneToGE(irScene);
+    const components = result.scene.components as unknown as Array<Record<string, unknown>>;
+    const matteSourceComp = components.find(
+      component => (component['trackMatte'] as Record<string, unknown> | undefined)?.['isTrackMatte'] === true,
+    );
+    const mattedChildComp = components.find(
+      component => Array.isArray((component['trackMatte'] as Record<string, unknown> | undefined)?.['references']),
+    );
+
+    expect(result.diagnostics.some(d => d.code === 'GE_MATTE_COMPONENT_UNSUPPORTED')).toBe(false);
+    expect(result.scene.compositions).toHaveLength(1);
+    expect(matteSourceComp).toBeDefined();
+    expect(mattedChildComp?.['trackMatte']).toEqual({
+      references: [{ source: { id: matteSourceComp?.['id'] } }],
+    });
+  });
+
+  it('disambiguates colliding custom font URLs sharing a family and round-trips italic text fontOffset', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'bold-italic',
+        type: 'text',
+        localBounds: { x: 0, y: -50, width: 250, height: 67.5 },
+        content: {
+          text: 'Speed',
+          fontAssetId: 'font:inst-bold-italic',
+          fontSize: 50,
+          color: [1, 0, 0, 1],
+          letterSpacing: 0,
+          lineHeight: 50,
+          textAlign: 'left',
+        },
+        transform: {
+          position: { type: 'static', value: [400, 100, 0] },
+          anchor: { type: 'static', value: [50, -20, 0] },
+          scale: { type: 'static', value: [1.5, 1.5, 1] },
+          rotation: { z: { type: 'static', value: 0 } },
+          opacity: { type: 'static', value: 1 },
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 'regular-italic',
+        type: 'text',
+        localBounds: { x: 0, y: -50, width: 250, height: 67.5 },
+        content: {
+          text: 'Fast',
+          fontAssetId: 'font:inst-regular-italic',
+          fontSize: 50,
+          color: [1, 0, 0, 1],
+          letterSpacing: 0,
+          lineHeight: 50,
+          textAlign: 'left',
+        },
+      }),
+    ]);
+    const irScene = createTestIRScene(ir, [
+      {
+        id: 'font:inst-bold-italic',
+        type: 'font',
+        family: 'Instrument Sans',
+        style: 'italic',
+        weight: 700,
+        source: { kind: 'url', url: 'https://example.com/fonts/inst-bold-italic.ttf' },
+      },
+      {
+        id: 'font:inst-regular-italic',
+        type: 'font',
+        family: 'Instrument Sans',
+        style: 'italic',
+        weight: 400,
+        source: { kind: 'url', url: 'https://example.com/fonts/inst-regular-italic.ttf' },
+      },
+    ]);
+    const exported = convertIRSceneToGE(irScene).scene;
+    const textComponents = (exported.components as unknown as Array<Record<string, unknown>>).filter(
+      component => component['dataType'] === DataType.TextComponent,
+    );
+    const exportedFamilies = new Set(
+      textComponents.map(component => (component['options'] as Record<string, unknown>)['fontFamily']),
+    );
+
+    expect(exported.fonts).toHaveLength(2);
+    expect(exportedFamilies.size).toBe(2);
+
+    const reimported = convertGEToIR(exported as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const boldLayer = reimported.compositions[0].layers.find(layer => layer.name === 'bold-italic');
+
+    expect(boldLayer?.transform?.position).toMatchObject({ type: 'static' });
+    if (boldLayer?.transform?.position?.type === 'static') {
+      expect(boldLayer.transform.position.value[0]).toBeCloseTo(400, 3);
+      expect(boldLayer.transform.position.value[1]).toBeCloseTo(100, 3);
+    }
+  });
+
+  it('maps diagonal shape linear gradients between IR local pixels and GE UV space across non-square bounds', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'gradient-rect',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              position: { type: 'static', value: [0, 0] },
+              width: { type: 'static', value: 200 },
+              height: { type: 'static', value: 100 },
+              fills: [
+                {
+                  type: IRPaintType.LinearGradient,
+                  gradientStart: { type: 'static', value: [-100, -50] },
+                  gradientEnd: { type: 'static', value: [100, 50] },
+                  gradientStops: {
+                    type: 'static',
+                    value: [
+                      [0, 1, 0, 0, 1],
+                      [1, 0, 0, 1, 1],
+                    ],
+                  },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const exported = convertIRToGE(ir);
+    const shapeComp = (exported.components as unknown as Record<string, unknown>[]).find(
+      component => component['dataType'] === DataType.ShapeComponent,
+    );
+    const fill = (shapeComp?.['fills'] as Array<{
+      startPoint?: { x: number; y: number };
+      endPoint?: { x: number; y: number };
+    }>)?.[0];
+
+    // On a 200x100 box, pixel gradient (-100,-50)->(100,50) maps UV start to (0,1) and
+    // anisotropic-corrected UV end to (20/17, 12/17) so pixel-space projection matches at every corner.
+    expect(fill?.startPoint?.x).toBeCloseTo(0, 4);
+    expect(fill?.startPoint?.y).toBeCloseTo(1, 4);
+    expect(fill?.endPoint?.x).toBeCloseTo(20 / 17, 4);
+    expect(fill?.endPoint?.y).toBeCloseTo(12 / 17, 4);
+
+    const reimported = convertGEToIR(exported as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const layer = reimported.compositions[0].layers[0];
+
+    expect(layer.type).toBe('shape');
+    if (layer.type === 'shape') {
+      const grad = layer.content.shapes[0].fills[0];
+
+      expect(grad.type).toBe(IRPaintType.LinearGradient);
+      if (
+        grad.type === IRPaintType.LinearGradient &&
+        grad.gradientStart.type === 'static' &&
+        grad.gradientEnd.type === 'static'
+      ) {
+        expect(grad.gradientStart.value[0]).toBeCloseTo(-100, 2);
+        expect(grad.gradientStart.value[1]).toBeCloseTo(-50, 2);
+        expect(grad.gradientEnd.value[0]).toBeCloseTo(100, 2);
+        expect(grad.gradientEnd.value[1]).toBeCloseTo(50, 2);
+      }
+    }
+  });
+
+  it('expands shape gradient bounds by (1 - strokeAlignment) and centers open paths', () => {
+    const rectShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 100 },
+      height: { type: 'static', value: 50 },
+      fills: [],
+      strokes: [],
+    };
+    const openCustomShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Custom,
+      position: { type: 'static', value: [0, 0] },
+      customPaths: {
+        type: 'static',
+        value: [{
+          points: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+          inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }],
+          closed: false,
+        }],
+      },
+      fills: [],
+      strokes: [],
+    };
+
+    expect(computeShapeLocalPixelBounds(rectShape, 20, 0)).toMatchObject({ width: 140, height: 90 });
+    expect(computeShapeLocalPixelBounds(rectShape, 20, 0.5)).toMatchObject({ width: 120, height: 70 });
+    expect(computeShapeLocalPixelBounds(rectShape, 20, 1)).toMatchObject({ width: 100, height: 50 });
+    expect(computeShapeLocalPixelBounds(openCustomShape, 20, 1)).toMatchObject({
+      minX: -10, maxX: 110, minY: -10, maxY: 10,
+    });
+  });
+
+  it('round-trips animated anisotropic linear gradients including static endPoint with animated startPoint', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'anim-grad',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              position: { type: 'static', value: [0, 0] },
+              width: { type: 'static', value: 200 },
+              height: { type: 'static', value: 100 },
+              fills: [
+                {
+                  type: IRPaintType.LinearGradient,
+                  gradientStart: {
+                    type: 'keyframed',
+                    keyframes: [
+                      { frame: 0, value: [-100, -50] },
+                      { frame: 60, value: [-50, 50] },
+                    ],
+                  },
+                  gradientEnd: { type: 'static', value: [100, 50] },
+                  gradientStops: {
+                    type: 'static',
+                    value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]],
+                  },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const exported = convertIRToGE(ir);
+    const reimported = convertGEToIR(exported as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const layer = reimported.compositions[0].layers[0];
+
+    expect(layer.type).toBe('shape');
+    if (layer.type === 'shape') {
+      const fill = layer.content.shapes[0].fills[0];
+
+      expect(fill.type).toBe(IRPaintType.LinearGradient);
+      if (fill.type === IRPaintType.LinearGradient) {
+        expect(fill.gradientStart.type).toBe('keyframed');
+        expect(fill.gradientEnd.type).toBe('keyframed');
+        if (fill.gradientEnd.type === 'keyframed') {
+          const first = fill.gradientEnd.keyframes[0].value;
+          const last = fill.gradientEnd.keyframes[fill.gradientEnd.keyframes.length - 1].value;
+
+          expect(first[0]).toBeCloseTo(100, 1);
+          expect(first[1]).toBeCloseTo(50, 1);
+          expect(last[0]).toBeCloseTo(100, 1);
+          expect(last[1]).toBeCloseTo(50, 1);
+        }
+      }
+    }
+  });
+
+  it('inlines matted precomps with clipToBounds via a hidden bounds track matte and fixes omitted anchor & clipped parents', () => {
+    const childComp: IRComposition = {
+      id: 'child-comp',
+      name: 'Child',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        createMinimalLayer({
+          id: 'clipped-parent',
+          orderIndex: 0,
+          name: 'clipped-parent',
+          type: 'null',
+          time: { inFrame: 0, outFrame: 5 },
+          transform: {
+            position: { type: 'static', value: [120, 100, 0] },
+            anchor: { type: 'static', value: [0, 0, 0] },
+            scale: { type: 'static', value: [1, 1, 1] },
+            rotation: { z: { type: 'static', value: 0 } },
+            opacity: { type: 'static', value: 1 },
+          },
+        }),
+        createMinimalLayer({
+          id: 'surviving-child',
+          orderIndex: 1,
+          name: 'surviving-child',
+          type: 'solid',
+          parentId: 'clipped-parent',
+          time: { inFrame: 10, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 40, height: 40 },
+          content: { color: [0, 1, 0, 1] },
+        }),
+      ],
+    };
+    const matteSource = createMinimalLayer({
+      id: 'matte-src',
+      orderIndex: 1,
+      name: 'matte-src',
+      type: 'solid',
+      time: { inFrame: 0, outFrame: 60 },
+      localBounds: { x: 0, y: 0, width: 200, height: 200 },
+      content: { color: [1, 1, 1, 1] },
+    });
+    const entryWithoutClip: IRComposition = {
+      id: 'entry-comp',
+      name: 'Entry',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        {
+          id: 'matted-precomp',
+          name: 'matted-precomp',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 10, outFrame: 60, sourceStartFrame: 10 },
+          localBounds: { x: 0, y: 0, width: 200, height: 200 },
+          // Omitted anchor must still center referenced composition at position [200, 200].
+          transform: { position: { type: 'static', value: [200, 200, 0] } },
+          content: { compositionId: 'child-comp', clipToBounds: false },
+          matte: { mode: IRMatteMode.Alpha, sourceLayerId: 'matte-src' },
+        },
+        matteSource,
+      ],
+    };
+    const sceneWithoutClip = createIRScene(entryWithoutClip, []);
+
+    sceneWithoutClip.compositions.push(childComp);
+    const inlinedResult = convertIRSceneToGE(sceneWithoutClip);
+    const childItem = inlinedResult.scene.items.find(item => item.name === 'surviving-child');
+    const parentNullItem = inlinedResult.scene.items.find(item => item.name === 'clipped-parent');
+    const containerNullItem = inlinedResult.scene.items.find(item => item.name === 'matted-precomp');
+
+    expect(inlinedResult.scene.compositions).toHaveLength(1);
+    expect(parentNullItem).toBeDefined();
+    expect(childItem?.parentId).toBe(parentNullItem?.id);
+    expect(parentNullItem?.parentId).toBe(containerNullItem?.id);
+
+    // clipToBounds: true inlines into a Null container and adds a hidden bounds rect track matte.
+    const entryWithClip = structuredClone(entryWithoutClip);
+
+    (entryWithClip.layers[0] as IRPrecompLayer).content.clipToBounds = true;
+    const sceneWithClip = createIRScene(entryWithClip, []);
+
+    sceneWithClip.compositions.push(childComp);
+    const clippedResult = convertIRSceneToGE(sceneWithClip);
+    const clippedChildItem = clippedResult.scene.items.find(item => item.name === 'surviving-child');
+    const clipBoundsItem = clippedResult.scene.items.find(item => item.name === 'matted-precomp_clip_bounds');
+    const clippedChildComp = clippedResult.scene.components.find(
+      comp => comp.item?.id === clippedChildItem?.id,
+    ) as Record<string, unknown> | undefined;
+    const clipBoundsComp = clippedResult.scene.components.find(
+      comp => comp.item?.id === clipBoundsItem?.id,
+    ) as Record<string, unknown> | undefined;
+    const matteSourceItem = clippedResult.scene.items.find(item => item.name === 'matte-src');
+    const matteSourceComp = clippedResult.scene.components.find(
+      comp => comp.item?.id === matteSourceItem?.id,
+    ) as Record<string, unknown> | undefined;
+    const childMatteRefs = (
+      clippedChildComp?.['trackMatte'] as { references?: Array<{ source?: { id?: string } }> } | undefined
+    )?.references ?? [];
+
+    expect(clippedResult.scene.compositions).toHaveLength(1);
+    expect(clipBoundsItem?.parentId).toBe(
+      clippedResult.scene.items.find(item => item.name === 'matted-precomp')?.id,
+    );
+    expect(clipBoundsComp?.['dataType']).toBe(DataType.ShapeComponent);
+    expect(clipBoundsComp?.['enabled']).toBeUndefined();
+    expect(clipBoundsComp?.['trackMatte']).toEqual({ isTrackMatte: true });
+    expect(childMatteRefs.map(ref => ref.source?.id)).toEqual([matteSourceComp?.['id'], clipBoundsComp?.['id']]);
+  });
+
+  it('falls back to default alpha blending for IRBlendMode.SoftLight instead of GE WEAK_LIGHT', () => {
+    const ir = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'soft-light-shape',
+        type: 'shape',
+        blendMode: IRBlendMode.SoftLight,
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Ellipse,
+            position: { type: 'static', value: [0, 0] },
+            xRadius: { type: 'static', value: 40 },
+            yRadius: { type: 'static', value: 40 },
+            fills: [{
+              type: IRPaintType.Solid,
+              color: { type: 'static', value: [0.64, 0.77, 0.93, 1] },
+              opacity: { type: 'static', value: 1 },
+            }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]), []);
+    const generated = convertIRSceneToGE(ir).scene;
+    const shapeComp = generated.components.find(
+      comp => comp.dataType === DataType.ShapeComponent,
+    ) as Record<string, unknown> | undefined;
+
+    expect((shapeComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+  });
+
+  it('prevents colliding font disambiguation from shadowing non-colliding fonts and uses safe family names', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 't1',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 100, height: 40 },
+        content: {
+          text: 'A',
+          fontAssetId: 'font:foo-bold',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 24,
+          textAlign: 'left',
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 't2',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 100, height: 40 },
+        content: {
+          text: 'B',
+          fontAssetId: 'font:foo-regular',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 24,
+          textAlign: 'left',
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 2,
+        name: 't3',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 100, height: 40 },
+        content: {
+          text: 'C',
+          fontAssetId: 'font:literal-match',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 24,
+          textAlign: 'left',
+        },
+      }),
+    ]);
+    const exported = convertIRSceneToGE(createTestIRScene(ir, [
+      {
+        id: 'font:foo-bold',
+        type: 'font',
+        family: 'Foo',
+        style: 'italic',
+        weight: 700,
+        source: { kind: 'url', url: 'https://example.com/foo-bold.ttf' },
+      },
+      {
+        id: 'font:foo-regular',
+        type: 'font',
+        family: 'Foo',
+        style: 'normal',
+        weight: 400,
+        source: { kind: 'url', url: 'https://example.com/foo-reg.ttf' },
+      },
+      {
+        id: 'font:literal-match',
+        type: 'font',
+        family: 'Foo-700-italic',
+        style: 'normal',
+        weight: 400,
+        source: { kind: 'url', url: 'https://example.com/literal.ttf' },
+      },
+    ])).scene;
+
+    const exportedFonts = (exported.fonts ?? []) as Array<{ fontFamily?: string; fontURL?: string }>;
+
+    expect(exportedFonts).toHaveLength(3);
+    expect(exportedFonts.map(f => f.fontURL)).toEqual([
+      'https://example.com/foo-bold.ttf',
+      'https://example.com/foo-reg.ttf',
+      'https://example.com/literal.ttf',
+    ]);
+    for (const font of exportedFonts) {
+      expect(font.fontFamily).toMatch(/^[^\d.][\w-]*$/);
+    }
+  });
+
+  it('bridges 2-vertex curved cutouts, 4-level nested holes, and multi-epoch shape opacity', () => {
+    const circle2 = (r: number, reverse = false) => {
+      const k = r * 1.3333;
+
+      return reverse
+        ? {
+            points: [{ x: 0, y: -r }, { x: 0, y: r }],
+            inTangents: [{ x: -k, y: 0 }, { x: k, y: 0 }],
+            outTangents: [{ x: k, y: 0 }, { x: -k, y: 0 }],
+            closed: true,
+          }
+        : {
+            points: [{ x: 0, y: -r }, { x: 0, y: r }],
+            inTangents: [{ x: k, y: 0 }, { x: -k, y: 0 }],
+            outTangents: [{ x: -k, y: 0 }, { x: k, y: 0 }],
+            closed: true,
+          };
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'nested-rings',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              fillRule: IRFillRule.EvenOdd,
+              customPaths: {
+                type: 'static',
+                value: [circle2(100), circle2(70, true), circle2(40), circle2(15, true)],
+              },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 'multi-epoch-fade',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 60 },
+        transform: {
+          position: { type: 'static', value: [100, 100, 0] },
+          anchor: { type: 'static', value: [0, 0, 0] },
+          scale: { type: 'static', value: [1, 1, 1] },
+          rotation: { z: { type: 'static', value: 0 } },
+          opacity: {
+            type: 'keyframed',
+            keyframes: [
+              { frame: 0, value: 0.2 },
+              { frame: 30, value: 0.8 },
+              { frame: 60, value: 0.8 },
+            ],
+          },
+        },
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              customPaths: {
+                type: 'keyframed',
+                keyframes: [
+                  { frame: 0, value: [circle2(40)], hold: true },
+                  {
+                    frame: 30,
+                    value: [{
+                      points: [{ x: 0, y: -40 }, { x: 40, y: 40 }, { x: -40, y: 40 }],
+                      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+                      closed: true,
+                    }],
+                  },
+                ],
+              },
+              fills: [
+                {
+                  type: IRPaintType.LinearGradient,
+                  gradientStart: { type: 'static', value: [-40, 0] },
+                  gradientEnd: { type: 'static', value: [40, 0] },
+                  gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+                },
+              ],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+    const scene = convertIRToGE(ir);
+    const comps = scene.components as unknown as Array<Record<string, unknown>>;
+    const items = scene.items;
+    const ringsItem = items.find(item => item.name === 'nested-rings');
+    const ringsComp = comps.find(comp => (comp['item'] as { id?: string })?.id === ringsItem?.id);
+
+    // 4 nested contours (outer -> hole -> island -> innerHole) bridge into 2 contours (outer+hole, island+innerHole).
+    expect((ringsComp?.['shapes'] as unknown[])?.length).toBe(2);
+
+    const epochItems = items
+      .filter(item => item.name.startsWith('multi-epoch-fade'))
+      .sort((a, b) => (a.delay ?? 0) - (b.delay ?? 0));
+
+    expect(epochItems).toHaveLength(2);
+    const secondEpochComp = comps.find(comp => (comp['item'] as { id?: string })?.id === epochItems[1].id);
+    const secondStops = (
+      (secondEpochComp?.['fills'] as Array<{ gradientStops: [number, number[][]] }>)?.[0]?.gradientStops?.[1]
+    );
+
+    // Second epoch starts at frame 30 where layer opacity is 0.8 (not frame 0's 0.2).
+    expect(secondStops?.[0]?.[4]).toBeCloseTo(0.8, 3);
+  });
+
+  it('handles inherited precomp endBehavior, external children, stretch/matte clipping, and deep far plane', () => {
+    const matteSource = createMinimalLayer({
+      id: 'matte-src',
+      orderIndex: 9,
+      name: 'matte-src',
+      type: 'solid',
+      time: { inFrame: 0, outFrame: 60 },
+      localBounds: { x: 0, y: 0, width: 200, height: 200 },
+      content: { color: [1, 1, 1, 1] },
+    });
+
+    // 1. Inherited `referenced.endBehavior = Loop` (with omitted `content.endBehavior`) must NOT be inlined.
+    const loopingSubcomp: IRComposition = {
+      id: 'loop-sub',
+      name: 'LoopSub',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Loop,
+      layers: [createMinimalLayer({
+        id: 'loop-child',
+        orderIndex: 0,
+        name: 'loop-child',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [1, 0, 0, 1] },
+      })],
+    };
+    const loopEntry: IRComposition = {
+      id: 'loop-entry',
+      name: 'LoopEntry',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        {
+          id: 'loop-precomp',
+          name: 'loop-precomp',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60 },
+          content: { compositionId: 'loop-sub', clipToBounds: false },
+          matte: { mode: IRMatteMode.Alpha, sourceLayerId: 'matte-src' },
+        },
+        matteSource,
+      ],
+    };
+    const loopScene = createIRScene(loopEntry, []);
+
+    loopScene.compositions.push(loopingSubcomp);
+    expect(convertIRSceneToGE(loopScene).scene.compositions).toHaveLength(2);
+
+    // 2. Omitted precomp anchor keeps external sibling child anchored at `[0, 0, 0]`, handles clipped internal
+    //    matte sources & nested `stretch`, and expands `camera.far` for deep-Z inlined layers.
+    const nestedLeaf: IRComposition = {
+      id: 'nested-leaf',
+      name: 'NestedLeaf',
+      width: 100,
+      height: 100,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Loop,
+      layers: [createMinimalLayer({
+        id: 'leaf-solid',
+        orderIndex: 0,
+        name: 'leaf-solid',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [0, 1, 1, 1] },
+      })],
+    };
+    const richSubcomp: IRComposition = {
+      id: 'rich-sub',
+      name: 'RichSub',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        createMinimalLayer({
+          id: 'dead-matte-src',
+          orderIndex: 0,
+          name: 'dead-matte-src',
+          type: 'solid',
+          time: { inFrame: 0, outFrame: 5 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+        {
+          ...createMinimalLayer({
+            id: 'masked-by-dead',
+            orderIndex: 1,
+            name: 'masked-by-dead',
+            type: 'solid',
+            time: { inFrame: 10, outFrame: 60 },
+            localBounds: { x: 0, y: 0, width: 100, height: 100 },
+            content: { color: [1, 0, 0, 1] },
+          }),
+          matte: { mode: IRMatteMode.Alpha, sourceLayerId: 'dead-matte-src' },
+        },
+        {
+          ...createMinimalLayer({
+            id: 'inv-masked-by-dead',
+            orderIndex: 2,
+            name: 'inv-masked-by-dead',
+            type: 'solid',
+            time: { inFrame: 10, outFrame: 60 },
+            localBounds: { x: 0, y: 0, width: 100, height: 100 },
+            transform: { position: { type: 'static', value: [100, 100, 3000] } },
+            content: { color: [0, 1, 0, 1] },
+          }),
+          matte: { mode: IRMatteMode.Alpha, sourceLayerId: 'dead-matte-src', inverted: true },
+        },
+        {
+          id: 'stretched-nested',
+          name: 'stretched-nested',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60, stretch: 2 },
+          content: { compositionId: 'nested-leaf', clipToBounds: false },
+        },
+      ],
+    };
+    const richEntry: IRComposition = {
+      id: 'rich-entry',
+      name: 'RichEntry',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        {
+          id: 'rich-precomp',
+          name: 'rich-precomp',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 10, outFrame: 60, sourceStartFrame: 10 },
+          localBounds: { x: 0, y: 0, width: 200, height: 200 },
+          transform: { position: { type: 'static', value: [200, 200, 0] } },
+          content: { compositionId: 'rich-sub', clipToBounds: false },
+          matte: { mode: IRMatteMode.Alpha, sourceLayerId: 'matte-src' },
+        },
+        {
+          ...createMinimalLayer({
+            id: 'external-child',
+            orderIndex: 8,
+            name: 'external-child',
+            type: 'null',
+            parentId: 'rich-precomp',
+            time: { inFrame: 10, outFrame: 60 },
+          }),
+          transform: { position: { type: 'static', value: [30, 0, 0] } },
+        },
+        matteSource,
+      ],
+    };
+    const richScene = createIRScene(richEntry, []);
+
+    richScene.compositions.push(richSubcomp, nestedLeaf);
+    const richResult = convertIRSceneToGE(richScene);
+    const ratio = get2dTo3dRatio(400, 400);
+    const externalItem = richResult.scene.items.find(item => item.name === 'external-child');
+
+    // External child sits at +30px from precomp's `[0, 0, 0]`, NOT shifted by `-100px` from precomp center.
+    expect(externalItem?.transform?.position.x).toBeCloseTo(30 * ratio, 5);
+    expect(externalItem?.transform?.position.y).toBeCloseTo(0, 5);
+    // Target of clipped-out non-inverted matte is dropped; target of clipped-out inverted matte survives unmasked.
+    expect(richResult.scene.items.find(item => item.name === 'masked-by-dead')).toBeUndefined();
+    expect(richResult.scene.items.find(item => item.name === 'inv-masked-by-dead')).toBeDefined();
+    // Deep-Z layer inlined from matted precomp expands root camera far plane past default 40.
+    expect(richResult.scene.compositions[0].camera.far).toBeGreaterThan(40);
+    // Nested `stretch: 2` trimmed by 10 frames shifts `nested-leaf` variant inPoint by `10 / 2 = 5` frames (`5/30`s).
+    const nestedComp = richResult.scene.compositions.find(comp => comp.id !== 'rich-entry');
+
+    expect(nestedComp?.startTime).toBeCloseTo(5 / 30, 4);
+  });
+
+  it('preserves linear gradient iso-lines under anisotropic transform, nonzero winding, and italic split text', () => {
+    const sq = (half: number, ccw: boolean) => {
+      const pts = ccw
+        ? [{ x: -half, y: -half }, { x: half, y: -half }, { x: half, y: half }, { x: -half, y: half }]
+        : [{ x: -half, y: -half }, { x: -half, y: half }, { x: half, y: half }, { x: half, y: -half }];
+
+      return {
+        points: pts,
+        inTangents: pts.map(() => ({ x: 0, y: 0 })),
+        outTangents: pts.map(() => ({ x: 0, y: 0 })),
+        closed: true,
+      };
+    };
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'aniso-grad-and-nonzero',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              position: { type: 'static', value: [0, 0] },
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              fills: [{
+                type: IRPaintType.LinearGradient,
+                gradientStart: { type: 'static', value: [0, 0] },
+                gradientEnd: { type: 'static', value: [10, 10] },
+                gradientTransform: { type: 'static', value: [2, 0, 0, 1, 0, 0] },
+                gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+              }],
+              strokes: [],
+            },
+            {
+              // 3 concentric `(+, +, -)` contours under `nonzero` stay completely solid (1 contour, no false hole).
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              fillRule: IRFillRule.NonZero,
+              customPaths: { type: 'static', value: [sq(50, true), sq(35, true), sq(20, false)] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 'rotated-italic-text',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 50 },
+        content: {
+          text: 'Slant',
+          fontAssetId: 'font:italic-sans',
+          fontSize: 40,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 60,
+          textAlign: 'left',
+        },
+        transform: {
+          position: { type: 'static', value: [300, 250, 0] },
+          anchor: { type: 'static', value: [25, 10, 0] },
+          rotation: { z: { type: 'static', value: 30 } },
+        },
+      }),
+    ]);
+    const scene = createTestIRScene(ir, [{
+      id: 'font:italic-sans',
+      type: 'font',
+      family: 'Italic Sans',
+      style: 'italic',
+      weight: 400,
+      source: { kind: 'url', url: 'https://example.com/italic.ttf' },
+    }]);
+    const exported = convertIRSceneToGE(scene).scene;
+    const shapeComps = (exported.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === DataType.ShapeComponent,
+    );
+    const rectComp = shapeComps.find(comp => !Array.isArray(comp['shapes']))!;
+    const customComp = shapeComps.find(comp => Array.isArray(comp['shapes']))!;
+    const fill0 = (rectComp['fills'] as Array<{
+      startPoint: { x: number; y: number };
+      endPoint: { x: number; y: number };
+    }>)?.[0];
+    // At pixel `(20, -10)` on the `tau = 0` iso-line (`u = 0.7, v = 0.6`), UV projection onto `end - start` must be 0.
+    const du = fill0.endPoint.x - fill0.startPoint.x;
+    const dv = fill0.endPoint.y - fill0.startPoint.y;
+    const tauAtIsoPoint = ((0.7 - fill0.startPoint.x) * du + (0.6 - fill0.startPoint.y) * dv) / (du * du + dv * dv);
+
+    expect(tauAtIsoPoint).toBeCloseTo(0, 5);
+    expect(customComp['shapes']).toHaveLength(1);
+    expect(((customComp['shapes'] as Array<{ indexes: unknown[] }>)[0]).indexes).toHaveLength(4);
+
+    // Split rotated italic text round-trips its off-center anchor without italic overhang or lineHeight drift.
+    const reimported = convertGEToIR(exported as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const textLayer = reimported.compositions[0].layers.find(l => l.name === 'rotated-italic-text');
+
+    expect(textLayer?.transform?.anchor?.value[0]).toBeCloseTo(25, 3);
+    expect(textLayer?.transform?.anchor?.value[1]).toBeCloseTo(10, 3);
+  });
+
+  it('keeps partially overlapping same-winding nonzero contours and couples animated non-similarity linear gradients on squares', () => {
+    const rectPath = (x0: number, y0: number, x1: number, y1: number) => ({
+      closed: true,
+      points: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+    });
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'overlap-and-square-gradient',
+        type: 'shape',
+        content: {
+          shapes: [
+            {
+              // Smaller contour protrudes past the larger contour's right edge -> must NOT be omitted as nested.
+              primitiveType: IRShapePrimitiveType.Custom,
+              position: { type: 'static', value: [0, 0] },
+              fillRule: IRFillRule.NonZero,
+              customPaths: { type: 'static', value: [rectPath(-50, -50, 50, 50), rectPath(-10, -20, 70, 20)] },
+              fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+              strokes: [],
+            },
+            {
+              // Square 100x100 with non-uniform scale gradientTransform [2, 0, 0, 1, 0, 0] and animated gradientStart.
+              primitiveType: IRShapePrimitiveType.Rectangle,
+              position: { type: 'static', value: [0, 0] },
+              width: { type: 'static', value: 100 },
+              height: { type: 'static', value: 100 },
+              fills: [{
+                type: IRPaintType.LinearGradient,
+                gradientStart: {
+                  type: 'keyframed',
+                  keyframes: [
+                    { frame: 0, value: [0, 0] },
+                    { frame: 30, value: [10, 0] },
+                  ],
+                },
+                gradientEnd: { type: 'static', value: [25, 25] },
+                gradientTransform: { type: 'static', value: [2, 0, 0, 1, 0, 0] },
+                gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+              }],
+              strokes: [],
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const exported = convertIRSceneToGE(createTestIRScene(ir)).scene;
+    const shapeComps = (exported.components as unknown as Array<Record<string, unknown>>).filter(
+      comp => comp['dataType'] === DataType.ShapeComponent,
+    );
+    const customComp = shapeComps.find(comp => Array.isArray(comp['shapes']))!;
+    const miscs = (exported.miscs ?? []) as unknown as Array<Record<string, unknown>>;
+
+    // Both overlapping contours remain in `shapes` (none falsely omitted).
+    expect(customComp['shapes']).toHaveLength(2);
+    // Coupled covariant endPoint track is emitted even though width === height and only gradientStart is animated.
+    expect(miscs.some(m => m['path'] === 'fills.0.startPoint')).toBe(true);
+    expect(miscs.some(m => m['path'] === 'fills.0.endPoint')).toBe(true);
+  });
+
+  it('prunes chained time-clipped mattes, warns on inlined animated opacity, and merges split auto-width text on round-trip', () => {
+    const childComp = createMinimalIR([
+      createMinimalLayer({
+        id: 'c-clipped-source',
+        orderIndex: 0,
+        name: 'c-clipped-source',
+        type: 'solid',
+        time: { inFrame: 40, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 40, height: 40 },
+        content: { color: [1, 1, 1, 1] },
+      }),
+      createMinimalLayer({
+        id: 'b-mid-matte',
+        orderIndex: 1,
+        name: 'b-mid-matte',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 40, height: 40 },
+        content: { color: [1, 1, 1, 1] },
+        matte: { sourceLayerId: 'c-clipped-source', mode: IRMatteMode.Alpha },
+      }),
+      createMinimalLayer({
+        id: 'a-chained-target',
+        orderIndex: 2,
+        name: 'a-chained-target',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 40, height: 40 },
+        content: { color: [1, 0, 0, 1] },
+        matte: { sourceLayerId: 'b-mid-matte', mode: IRMatteMode.Alpha },
+      }),
+      createMinimalLayer({
+        id: 'visible-animated-child',
+        orderIndex: 3,
+        name: 'visible-animated-child',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 40, height: 40 },
+        content: { color: [0, 1, 0, 1] },
+        transform: {
+          opacity: {
+            type: 'keyframed',
+            keyframes: [{ frame: 0, value: 0.2 }, { frame: 30, value: 1 }],
+          },
+        },
+      }),
+    ]);
+
+    childComp.id = 'chained-matte-child';
+    childComp.endBehavior = IREndBehavior.Destroy;
+
+    const entryComp = createMinimalIR([
+      createMinimalLayer({
+        id: 'outer-matte-src',
+        orderIndex: 0,
+        name: 'outer-matte-src',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        visible: false,
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [1, 1, 1, 1] },
+      }),
+      {
+        id: 'matted-precomp-layer',
+        name: 'matted-precomp-layer',
+        type: 'precomp',
+        visible: true,
+        time: { inFrame: 0, outFrame: 30 },
+        content: { compositionId: 'chained-matte-child', clipToBounds: false },
+        matte: { sourceLayerId: 'outer-matte-src', mode: IRMatteMode.Alpha },
+        transform: {
+          position: { type: 'static', value: [360, 640, 0] },
+          opacity: {
+            type: 'keyframed',
+            keyframes: [{ frame: 0, value: 1 }, { frame: 30, value: 0.5 }],
+          },
+        },
+      },
+      createMinimalLayer({
+        id: 'auto-width-rotated-text',
+        orderIndex: 2,
+        name: 'auto-width-rotated-text',
+        type: 'text',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 160, height: 40 },
+        content: {
+          text: 'AutoWidth',
+          fontAssetId: 'font:auto-sans',
+          fontSize: 32,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 40,
+          textAlign: 'left',
+          sizeMode: 'auto-width',
+        },
+        transform: {
+          position: { type: 'static', value: [250, 200, 0] },
+          anchor: { type: 'static', value: [20, 10, 0] },
+          rotation: { z: { type: 'static', value: 25 } },
+        },
+      }),
+    ]);
+    const scene = createIRScene(entryComp, [{
+      id: 'font:auto-sans',
+      type: 'font',
+      family: 'Auto Sans',
+      style: 'normal',
+      weight: 400,
+      source: { kind: 'system' },
+    }]);
+
+    scene.compositions.push(childComp);
+    const result = convertIRSceneToGE(scene);
+
+    expect(result.scene.items.some(item => item.name === 'a-chained-target')).toBe(false);
+    expect(result.scene.items.some(item => item.name === 'b-mid-matte')).toBe(false);
+    expect(result.diagnostics.some(d => d.code === 'GE_MATTE_COMPONENT_UNSUPPORTED')).toBe(false);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'GE_PRECOMP_OPACITY_APPROXIMATED',
+    }));
+
+    const reimported = convertGEToIR(result.scene as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const mergedTextLayers = reimported.compositions[0].layers.filter(l => l.name === 'auto-width-rotated-text');
+
+    expect(mergedTextLayers).toHaveLength(1);
+    expect(mergedTextLayers[0].type).toBe('text');
   });
 });

@@ -567,6 +567,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const reordered = structuredClone(imported.scene);
     const byName = new Map(reordered.compositions[0].layers.map(l => [l.name, l] as const));
 
+    expect(byName.get('mask')?.visible).toBe(false);
     // IR layers are back-to-front: `[target, other, mask]` exports top-to-bottom as `[mask, other, target]`.
     reordered.compositions[0].layers = [byName.get('target')!, byName.get('other')!, byName.get('mask')!];
 
@@ -580,6 +581,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const targetOut = exported.animation.layers[2] as unknown as Record<string, unknown>;
 
     expect(maskOut['td']).toBe(1);
+    expect(maskOut['hd']).toBeUndefined();
     expect(otherOut['td']).toBeUndefined();
     expect(targetOut['tt']).toBe(1);
     expect(targetOut['tp']).toBe(maskOut['ind']);
@@ -590,7 +592,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
 
     expect(reimportedTarget.matte?.sourceLayerId).toBe(reimportedMask.id);
 
-    // Clearing target.matte removes stale `td` from mask so it renders normally again.
+    // Clearing target.matte removes stale `td` from mask (mask stays hidden via `hd: true` until made visible).
     const unmasked = structuredClone(reordered);
 
     delete unmasked.compositions[0].layers.find(l => l.name === 'target')!.matte;
@@ -598,6 +600,41 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const unmaskedMaskOut = unmaskedExport.animation.layers.find(l => l.nm === 'mask') as unknown as Record<string, unknown>;
 
     expect(unmaskedMaskOut['td']).toBeUndefined();
+
+    // Hiding a matte source that originally had `td: 0` (visible) must emit `td: 1` without `hd: true`.
+    const visibleSourceMatte = structuredClone(matteSource);
+
+    (visibleSourceMatte.layers[0] as unknown as Record<string, unknown>)['td'] = 0;
+    const importedVisibleSource = convertLottieToIR(visibleSourceMatte);
+    const hiddenInIR = structuredClone(importedVisibleSource.scene);
+    const maskLayer = hiddenInIR.compositions[0].layers.find(l => l.name === 'mask')!;
+
+    expect(maskLayer.visible).toBe(true);
+    maskLayer.visible = false;
+    const exportedHidden = convertIRToLottie(hiddenInIR, { preservedData: importedVisibleSource.preservedData });
+    const hiddenMaskOut = exportedHidden.animation.layers.find(
+      l => l.nm === 'mask',
+    ) as unknown as Record<string, unknown>;
+
+    expect(hiddenMaskOut['td']).toBe(1);
+    expect(hiddenMaskOut['hd']).toBeUndefined();
+
+    // Authored `hd: true` disabled matte source must stay `hd: true` on round-trip instead of resurrecting as `td: 1`.
+    const disabledSourceMatte = structuredClone(matteSource);
+    const disabledRawSource = disabledSourceMatte.layers[0] as unknown as Record<string, unknown>;
+
+    delete disabledRawSource['td'];
+    disabledRawSource['hd'] = true;
+    const importedDisabledSource = convertLottieToIR(disabledSourceMatte);
+    const roundTrippedDisabled = convertIRToLottie(importedDisabledSource.scene, {
+      preservedData: importedDisabledSource.preservedData,
+    });
+    const disabledOut = roundTrippedDisabled.animation.layers.find(
+      l => l.nm === 'mask',
+    ) as unknown as Record<string, unknown>;
+
+    expect(disabledOut['hd']).toBe(true);
+    expect(disabledOut['td']).toBeUndefined();
   });
 
   it('invalidates preserved precomp st/sr when child composition frameRate changes', () => {

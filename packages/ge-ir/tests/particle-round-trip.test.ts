@@ -816,7 +816,7 @@ describe('particle GE preservation', () => {
       lifetime: [ValueType.CONSTANT, 0.5],
       widthOverTrail: [ValueType.CONSTANT, 0.2],
       minimumVertexDistance: 0.05,
-      blending: 8,
+      blending: BlendingMode.WEAK_LIGHT,
       colorOverTrail: ['unsupported-trail-color'],
     };
 
@@ -840,7 +840,7 @@ describe('particle GE preservation', () => {
       expect(Math.max(...rotVel.keyframes.map(kf => Math.abs(kf.value)))).toBeLessThan(500);
     }
 
-    // Unedited export preserves partial burstOffsets, spindle Donut, unsupported colors, unmapped blend, & sampler flags.
+    // Unedited export preserves partial burstOffsets, spindle Donut, unsupported colors, WEAK_LIGHT, & sampler flags.
     const untouched = convertIRToGE(imported.scene, {
       preservedData: imported.preservedData,
     }).scene as unknown as Record<string, unknown>;
@@ -854,7 +854,7 @@ describe('particle GE preservation', () => {
     expect(untouchedComp['shape']).toMatchObject({ radius: 0.2, donutRadius: 0.5 });
     expect(untouchedComp['colorOverLifetime']).toMatchObject({ color: ['unsupported-gradient'] });
     expect(untouchedComp['trails']).toMatchObject({
-      blending: 8,
+      blending: BlendingMode.WEAK_LIGHT,
       colorOverTrail: ['unsupported-trail-color'],
     });
     expect((untouched['textures'] as Array<Record<string, unknown>>)[0]).toMatchObject({
