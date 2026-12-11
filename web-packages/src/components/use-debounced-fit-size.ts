@@ -5,8 +5,21 @@ interface FitSize {
   height: number;
 }
 
+function measureAvailableWidth(container: HTMLElement | null): number | null {
+  if (container == null || container.clientWidth <= 0) {
+    return null;
+  }
+
+  const computedStyle = window.getComputedStyle(container);
+  const horizontalPadding =
+    parseFloat(computedStyle.paddingLeft || '0') + parseFloat(computedStyle.paddingRight || '0');
+  const availableWidth = Math.floor(container.clientWidth - horizontalPadding);
+
+  return Number.isFinite(availableWidth) && availableWidth > 0 ? availableWidth : null;
+}
+
 function resolveFitSize(
-  container: HTMLElement | null,
+  availableWidth: number | null,
   sourceWidth: number,
   sourceHeight: number,
   enabled: boolean,
@@ -18,13 +31,7 @@ function resolveFitSize(
     return { width: safeWidth, height: safeHeight };
   }
 
-  const horizontalPadding =
-    container != null
-      ? parseFloat(window.getComputedStyle(container).paddingLeft || '0') +
-        parseFloat(window.getComputedStyle(container).paddingRight || '0')
-      : 0;
-  const availableWidth = Math.max(1, Math.floor((container?.clientWidth ?? safeWidth) - horizontalPadding));
-  const fittedWidth = Math.max(1, Math.min(safeWidth, availableWidth));
+  const fittedWidth = availableWidth == null ? safeWidth : Math.max(1, Math.min(safeWidth, availableWidth));
 
   return {
     width: fittedWidth,
@@ -39,33 +46,58 @@ export function useDebouncedFitSize(
   enabled: boolean,
   delay = 180,
 ): FitSize {
-  const [size, setSize] = useState<FitSize>(() => resolveFitSize(null, sourceWidth, sourceHeight, enabled));
+  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+
+  // Re-measure immediately when source aspect changes because parent layout wrappers may resize their maxWidth.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const measured = measureAvailableWidth(containerRef.current);
+
+    setAvailableWidth(previous => (previous === measured ? previous : measured));
+  }, [containerRef, sourceWidth, sourceHeight, enabled]);
 
   useEffect(() => {
-    const container = containerRef.current;
-    let timeoutId: number | undefined;
-
-    const commitSize = () => {
-      setSize(resolveFitSize(container, sourceWidth, sourceHeight, enabled));
-    };
-    const scheduleSize = () => {
-      if (timeoutId != null) {
-        window.clearTimeout(timeoutId);
-      }
-      timeoutId = window.setTimeout(commitSize, delay);
-    };
-
-    commitSize();
-
-    if (!enabled || container == null || typeof ResizeObserver === 'undefined') {
-      return () => {
-        if (timeoutId != null) {
-          window.clearTimeout(timeoutId);
-        }
-      };
+    if (!enabled) {
+      return undefined;
     }
 
-    const observer = new ResizeObserver(scheduleSize);
+    const container = containerRef.current;
+
+    if (container == null || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    let timeoutId: number | undefined;
+    let wasCollapsed = measureAvailableWidth(container) == null;
+    const commitWidth = (measured: number | null) => {
+      setAvailableWidth(previous => (previous === measured ? previous : measured));
+    };
+    const scheduleWidth = () => {
+      if (timeoutId != null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+      const measured = measureAvailableWidth(container);
+      const isCollapsed = measured == null;
+
+      if (wasCollapsed && !isCollapsed) {
+        wasCollapsed = false;
+        commitWidth(measured);
+
+        return;
+      }
+      wasCollapsed = isCollapsed;
+      timeoutId = window.setTimeout(() => {
+        const latest = measureAvailableWidth(container);
+
+        wasCollapsed = latest == null;
+        commitWidth(latest);
+      }, delay);
+    };
+
+    const observer = new ResizeObserver(scheduleWidth);
 
     observer.observe(container);
 
@@ -75,7 +107,7 @@ export function useDebouncedFitSize(
         window.clearTimeout(timeoutId);
       }
     };
-  }, [containerRef, sourceWidth, sourceHeight, enabled, delay]);
+  }, [containerRef, enabled, delay]);
 
-  return size;
+  return resolveFitSize(availableWidth, sourceWidth, sourceHeight, enabled);
 }

@@ -4,6 +4,7 @@ import { Player, AssetManager } from '@galacean/effects';
 import type { Scene } from '@galacean/effects';
 import { useDebouncedFitSize } from '../../components/use-debounced-fit-size';
 import { readGESceneMetadata } from './read-scene-metadata';
+import { resizeEffectsPlayer, useEffectsPlayerResize } from './resize-effects-player';
 
 interface EffectsPlayerProps {
   effectsData: Record<string, unknown> | null;
@@ -33,6 +34,7 @@ export default function EffectsPlayer({
   const [statusMsg, setStatusMsg] = useState('等待转换...');
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeedState] = useState(1);
+  const frameSize = useDebouncedFitSize(frameWrapRef, width, height, fitContainer);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +68,7 @@ export default function EffectsPlayer({
       .then(scene => {
         if (cancelled) {return;}
         setStatusMsg('正在渲染场景...');
+        resizeEffectsPlayer(player, containerRef.current);
 
         return player.loadScene(scene, { autoplay: false, timeout: 10000 });
       })
@@ -90,6 +93,8 @@ export default function EffectsPlayer({
       playerRef.current = null;
     };
   }, [effectsData]);
+
+  useEffectsPlayerResize(playerRef, containerRef, frameSize.width, frameSize.height);
 
   const togglePlay = () => {
     const p = playerRef.current;
@@ -131,8 +136,6 @@ export default function EffectsPlayer({
         : 'text-[var(--color-text-secondary)]';
 
   const metadata = readGESceneMetadata(effectsData);
-
-  const frameSize = useDebouncedFitSize(frameWrapRef, width, height, fitContainer);
 
   return (
     <div ref={frameWrapRef} className={`flex flex-col items-center gap-2 ${fitContainer ? 'w-full min-w-0' : ''}`}>

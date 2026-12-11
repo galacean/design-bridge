@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { spec} from '@galacean/effects';
 import { Player } from '@galacean/effects';
 import { useDebouncedFitSize } from '../../../components/use-debounced-fit-size';
+import { useEffectsPlayerResize } from '../../../features/ge-preview/resize-effects-player';
 
 interface PlayerPanelProps {
   scene: spec.JSONScene;
@@ -45,6 +46,8 @@ export default function PlayerPanel({ scene }: PlayerPanelProps) {
       playerRef.current = null;
     };
   }, [scene]);
+
+  useEffectsPlayerResize(playerRef, containerRef, displaySize.width, displaySize.height);
 
   return (
     <div ref={previewWrapRef} className="ui-card-compact flex min-w-0 justify-center py-2">
