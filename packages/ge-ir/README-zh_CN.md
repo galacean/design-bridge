@@ -60,9 +60,9 @@ console.info(imported.preservedData.particleSourceData);
 每个包含 ParticleSystem 的来源 Composition 对应一个 `particleEffectGroup`；每个 ParticleSystem 保留
 独立绑定和原始 Item 顺序。由于 GE 不提供主要视觉边界，adapter 保存
 `[0, 0, previewWidth, previewHeight]` 作为 fallback `authoringBounds`，并标记 `authoringBoundsSource: 'source_preview'`。
-可通过 `particleAuthoringBounds` 按来源 GE Composition ID 提供创作或多帧回放确认的活动区域。没有
-ParticleSystem 时 group 和 Layer 数组都为空。源 GE 可以省略未使用的 `animations` 集合；提供时必须为数组。
-完整 renderer、shape 和资源数据仍保存在 GE Layer 保真数据中，不进入这份布局索引。
+可通过 `particleAuthoringBounds` 按来源 GE Composition ID 提供创作或多帧回放确认的活动区域。没有 ParticleSystem 时 group 和 Layer 数组都为空。源 GE 可以省略未使用的 `animations` 集合；提供时必须为数组。
+规范化后的发射器、形状、渲染器、运动、颜色、序列帧与拖尾参数均进入 `IRParticleContent`，而 GE 专属扩展字段保留在可选的
+GE Layer 保真数据中，不进入这份布局索引。
 
 ### 粒子空间适配
 
@@ -171,10 +171,11 @@ const roundTripped = convertIRToGE(imported.scene, {
 });
 ```
 
-IR Scene 脱离保真数据后仍然合法并且可以独立导出。显式传入保真数据时，
-转换器会恢复兼容的 GE 对象池数据、原始动画 payload、mask、预合成 payload、
-Sprite 元数据和来源层级等无法在来源无关 IR 中无损表达的信息。
-粒子 Layer 需要可信的 GE 保真数据才能导出，因为 renderer、shape 和资源绑定不属于来源无关的粒子契约。
+IR Scene 脱离保真数据后仍然合法，所有受支持的 IR 图层类型（包括完整的 2D/3D 粒子图层）均可在不传入 `preservedData`
+的情况下直接合成为可播放的 GE 3.10 JSONScene。显式传入保真数据时，转换器会恢复兼容的 GE 对象池数据、原始动画 payload、
+组件属性轨道、相机配置、渲染与几何设置、mask、预合成 payload、Sprite 元数据、GE 专属粒子字段（如 `particleFollowParent`、
+`forceTarget`、`asMovement`/`asRotation`、`interaction`、`occlusion`、按周期区分的 `burstOffsets` 及未编辑原始表达式）
+和来源层级。
 
 ### 使用保留的 GE 数据导出编辑后 IR
 
@@ -223,13 +224,13 @@ const exported = convertIRToGE(updatedScene, {
 | 变换动画 | 部分支持 | 映射等比例三维像素坐标（`z_ir = -z_ge / ratio`）、三维空间切线、`Rx*Ry*Rz` 旋转（`rx = -gx`）及基础缩放乘子；原始编码保留在 sidecar 中。 |
 | GE 运行时对象关系 | 保真保留 | Effect、后处理、模型/灯光、FFD、视频、相机控制器及 Animator 仍由 GE 管理。 |
 | 组件属性轨道 | 部分支持 | 通过保真数据恢复组件绑定、属性轨道及其 playable asset。 |
-| 相机与渲染配置 | 部分支持 | 将静态轴对齐透视相机归一化为 `IRComposition.perspective`（支持无 sidecar 导出相机）；含旋转相机、深度与渲染设置及几何引用通过保真数据恢复。 |
+| 相机与渲染配置 | 部分支持 | 将静态轴对齐透视相机归一化为 `IRComposition.perspective`（支持无 sidecar 导出相机，超出远裁剪面时输出 `GE_CAMERA_FAR_CLIPPING`）；含旋转相机、深度与渲染设置及几何引用通过保真数据恢复。 |
 | Sprite 元数据 | 部分支持 | tint、图集裁剪、纹理采样、图片候选地址和序列帧设置通过保真数据恢复。 |
 | 文字与形状 paint | 部分支持 | 规范化文字 metrics；缺少端点的渐变被丢弃并告警。 |
 | 形状属性与裁剪导出 | 部分支持 | 通过 `ShapeComponent` 属性轨道双向映射静态与关键帧自由路径形变、参数化尺寸/圆角、填充与描边同步 `strokeTrimPath` / `fillTrimPath`、描边宽度、纯色颜色/透明度及渐变端点（动画渐变色标使用首帧色标并输出告警）。 |
 | Mask 引用 | 部分支持 | 单个可解析 mask；多个或无法解析的引用保留在来源专属数据中。 |
-| 预合成导出 | 部分支持 | opacity、非零来源起点和 stretch 可能产生诊断；画布裁剪可与 Mask 组合。 |
-| 粒子编辑 | 部分支持 | 映射支持的参数；导出需要可信来源的 renderer、shape 和资源。 |
+| 预合成与 3D 穿透 | 部分支持 | 双向映射 `preserve3D`（传播三维 `intrinsicScale`，二维修饰项压平或与 GE 共享三维空间不一致时报告 `GE_PRECOMP_3D_FLATTENED` / `GE_PRECOMP_2D_FLATTEN_UNSUPPORTED`）；opacity、非零来源起点和 stretch 可能产生诊断；画布裁剪可与 Mask 组合。 |
+| 粒子双向转换 | 部分支持 | 在像素三维空间中双向映射完整的 `IRParticleContent`（周期时长、出生参数、发射与 burst 偏移、发射器形状、渲染器与 UV 裁剪、速度/重力、尺寸/旋转/颜色随生命周期变化、序列帧动画与拖尾），支持无 `preservedData` 的纯 IR 直接生成 `ParticleSystem`；GE 专属与 IR 专属能力会输出诊断，GE 专属字段通过 `preservedData` 往返保留。 |
 | 粒子透明度动画 | 不支持 | 应用静态 opacity；动画 opacity 在导出时告警。 |
 | Luminance matte 导出 | 不支持 | 不生成，并报告 `GE_MATTE_MODE_UNSUPPORTED`。 |
 | 其他 Item / 插件类型 | 保真保留 | 未映射子集中的 Item 保存在 sidecar 中，并报告 `GE_RUNTIME_ITEM_PRESERVED`。 |
@@ -290,10 +291,12 @@ Composition 缺少有效 `previewSize` 时仍会正常导入 IR，但不会生�
 编辑完整 Scene 时使用 `updateGEToIRPreservedData`。它根据基线和编辑后 IR Scene 的差异计算全部
 受支持的失效项；Layer 级查询和失效处理属于包内实现细节。
 
-Composition 绑定还保留来源相机配置。修改图层类型或时间会清除组件属性轨道；内容或边界变化会使属性轨道失效，
-opacity 修改会使颜色轨道失效。替换图片会清除对应纹理元数据；修改 scale 会同时清除原始缩放曲线和基础缩放。
-Composition 绑定覆盖导入的内容，新建 Composition 不要求来源绑定；粒子层仍必须带有可信 GE payload。
-导出保留来源要求的最低 Web Player 版本与二进制数组槽位。
+Composition 绑定还保留来源相机配置；修改 Composition 的 `width`、`height` 或 `perspective` 会清理保留的相机、世界空间
+`position`/`anchor` 绑定及受影响的跨比例 Precomp `scale` 绑定，并同步缩放保留的粒子世界空间字段。修改图层类型或时间会清除
+组件属性轨道；内容或边界变化会使属性轨道失效，opacity 修改会使颜色轨道失效。替换图片会清除对应纹理元数据；修改 scale
+会同时清除原始缩放曲线和基础缩放；修改粒子 `startLifetime`（或所属合成 `frameRate`）会清理强耦合的
+`textureSheetAnimation` 与 `rotationOverLifetime`。Composition 绑定覆盖导入的内容；新建的 Composition 与粒子图层均不要求
+来源保真绑定。传入 `preservedData` 时，导出会保留来源要求的最低 Web Player 版本与二进制数组槽位。
 
 ## 数据边界
 
@@ -304,10 +307,18 @@ Composition 绑定覆盖导入的内容，新建 Composition 不要求来源绑�
 - 进入 IR 的外部图片和字体资源必须解析为绝对 URL 或 Data URL。
 - 转换 diagnostics 用于报告规范化、近似、数据丢弃和不支持的能力。
 - 应用通过 Animation IR 组合 GE 与 DSL adapter，两个包的生产代码不得相互依赖。
-- 粒子导入会把可编辑的 GE `options` 映射为扁平 IR 粒子字段，并将支持的 GE 标量表达式规范化为 IR 曲线；
-  renderer、shape 和资源等引擎字段保留在可信 sidecar 中。GE 的 `options.startLifetime` 使用秒，导入和导出时
-  按所属合成的帧率与 IR 的 `startLifetime` 双向换算。导出时应用 `maxParticles`、寿命表达式、
-  `rateOverTime`、`bursts`、Layer blend mode、anchor 和静态 opacity，不会伪造 renderer、shape 或资源默认值。
+- 粒子双向转换完整映射 GE `ParticleSystem` 各模块（`options`、`emission` 与 `burstOffsets`、`shape`、`renderer` 与
+  `splits`、`positionOverLifetime`、`sizeOverLifetime`、`rotationOverLifetime`、`colorOverLifetime`、
+  `textureSheetAnimation` 及 `trails`）与像素三维空间的 `IRParticleContent`：粒子发射器以局部 `[0, 0, 0]` 为原点
+  （GE 世界原点 `(0, 0, 0)` 直接对应 IR 画布中心 `[width / 2, height / 2, 0]`，不叠加 Sprite 半包围盒偏移）；
+  按所属合成帧率双向换算周期时长、寿命与秒制 `textureSheetAnimation.animationDuration`；将 IR 角速度（`deg/s`）与
+  GE `2.11.0` 生命周期累计偏转角曲线（`asRotation: true`）双向换算；按合成相机 `ratio` 换算空间尺寸/速度/重力；按
+  `(x, -y, -z)` 转换三维向量；对静态三维粒子旋转做 GE 粒子 `Rz(-gz)*Ry(-gy)*Rx(-gx)` 与 IR `Rx*Ry*Rz` 的精确矩阵换算
+  （动态多轴旋转输出近似诊断）；将单粒子局部枢轴 `renderer.pivot` 与 GE `renderer.anchor`（`[pivotX - 0.5, 0.5 - pivotY]`）
+  双向映射，并分别处理 `options.startColor` 的 `0..1` 浮点颜色与生命周期/拖尾色带的 `0..255` 字节编码。纯 IR 粒子图层无需
+  `preservedData` 即可直接生成可播放的 GE 3.10 `ParticleSystem`；传入 `preservedData` 时，规范化 IR 修改会覆盖对应字段并
+  清理冲突项，未编辑的原始表达式与 GE 专属粒子属性保持不变。动画 Particle Layer `opacity` 因 GE 无对应的粒子时间轴透明度
+  轨道而报告为不支持。
 - 粒子随机端点按 IR 范围顺序规范化，曲线裁剪到发射器进度 `[0, 1]`。未编辑的参数导出时恢复原始 GE
   表达式，以保持求值和带种子的随机顺序。负 Item 尺寸转为正的局部边界，并在 scale 通道中表达镜像。
 - GE burst 的默认值会规范化为显式的 IR `cycleCount` 和 `repeatIntervalFrames`，包括无限循环，并返回信息性
@@ -358,6 +369,10 @@ interface IRToGEResult {
 interface GEToIROptions {
   frameRate: number;
   resourceBaseUrl?: string;
+  particleAuthoringBounds?: Readonly<Record<string, {
+    bounds: readonly [x: number, y: number, width: number, height: number];
+    source: 'authored' | 'reviewed_multiframe_playback';
+  }>>;
 }
 
 interface IRToGEOptions {
@@ -367,6 +382,9 @@ interface IRToGEOptions {
     scene: IRScene;
     preservedData: GEToIRPreservedData;
     idMap: Readonly<Record<string, string>>;
+    authoringBounds?: readonly [x: number, y: number, width: number, height: number];
+    particleTextureFills?: Readonly<Record<string, number>>;
+    sizeCompensation?: boolean | number;
   }[];
 }
 ```
@@ -400,7 +418,7 @@ src/
   ge2ir/                   GE 解析、映射、组装和后处理
   ir2ge/                   IR 转换、GE 生成、组装和后处理
   particle/                粒子 Fragment 提取、布局与宿主 Scene 合并
-  common/                  坐标、DataPath、JSON、ID 和数学工具
+  common/                  坐标、相机/三维空间、粒子、DataPath、JSON、ID 和数学工具
   conversion.ts            公开转换结果和选项类型
   preserved-data.ts        GE 自有的 Composition 和 Layer 数据契约
   layer-preserved-data.ts  Layer 数据查询和字段失效处理

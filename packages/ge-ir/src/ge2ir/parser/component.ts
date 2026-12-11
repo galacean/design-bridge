@@ -19,7 +19,8 @@ import {
 import { resolveDataPath, resolveDataPathId } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
-import { clampPercentage, clampUnit } from '../../common/math';
+import { clampPercentage, clampUnit, cleanNormalizedCoordinate } from '../../common/math';
+import { mapGESplitToSourceRect, parseSpriteSplits } from '../../common/sprite-split';
 import { mapBlendModeToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import type {
@@ -55,7 +56,12 @@ interface ParsedComponentData {
   rawParticleContent?: Record<string, unknown>;
 }
 
-export function parseComponent(item: Record<string, unknown>, ctx: GESceneContext): ParsedComponentData | undefined {
+export function parseComponent(
+  item: Record<string, unknown>,
+  ctx: GESceneContext,
+  layerDurationFrames?: number,
+  hasAnimatedPosition?: boolean,
+): ParsedComponentData | undefined {
   const componentRefs = item['components'] as DataPath[] | undefined;
 
   if (componentRefs == null || componentRefs.length === 0) {
@@ -87,27 +93,21 @@ export function parseComponent(item: Record<string, unknown>, ctx: GESceneContex
     } else if (dataType === DataType.ShapeComponent) {
       result = parseShapeComponent(component, ctx);
     } else if (dataType === DataType.ParticleSystem) {
-      const parsedParticle = parseParticleComponent(component, ctx.frameRate);
+      const parsedParticle = parseParticleComponent({
+        component,
+        componentId,
+        item,
+        layerDurationFrames,
+        hasAnimatedPosition,
+        ctx,
+        resolveTextureAssetId: textureRef => resolveImageAssetIdFromTexture(textureRef, ctx),
+      });
 
       if (parsedParticle != null) {
-        const { normalizedBurstRuntimeDefaults, ...particleData } = parsedParticle;
-
         result = {
           type: 'particle',
-          ...particleData,
-          ...parseRendererLayerProperties(component['renderer'], [0, 0]),
+          ...parsedParticle,
         };
-        if (normalizedBurstRuntimeDefaults) {
-          ctx.diagnostics.push({
-            code: 'GE_PARTICLE_BURST_RUNTIME_DEFAULTS_NORMALIZED',
-            severity: 'info',
-            action: 'normalized',
-            path: `$.components[id=${JSON.stringify(componentId)}].emission.bursts`,
-            sourceId: componentId,
-            feature: 'particle-bursts',
-            message: 'GE burst cycles or interval used zero/omitted runtime defaults and were made explicit in IR.',
-          });
-        }
       }
     }
 
@@ -218,41 +218,6 @@ function parseSpriteAssetSplit(spriteAsset: Record<string, unknown> | undefined)
   return [rect[0] as number, rect[1] as number, rect[2] as number, rect[3] as number, rotation];
 }
 
-function cleanNormalizedCoordinate(value: number): number {
-  const rounded = Math.round(value * 1e6) / 1e6;
-
-  return Math.abs(rounded - value) < 1e-9 ? rounded : value;
-}
-
-function mapGESplitToSourceRect(split: EffectsSpriteSplit): IRImageSourceRect | undefined {
-  const [sx, sy, sw, sh, flip] = split;
-  const rotated = flip === 1;
-  const width = cleanNormalizedCoordinate(rotated ? sh : sw);
-  const height = cleanNormalizedCoordinate(rotated ? sw : sh);
-  const u = cleanNormalizedCoordinate(sx);
-  const rawV = 1 - sy - height;
-  const v = cleanNormalizedCoordinate(Math.abs(rawV) < 1e-9 ? 0 : rawV);
-
-  if (
-    u < 0 || u >= 1 || v < 0 || v >= 1 ||
-    width <= 0 || width > 1 || height <= 0 || height > 1 ||
-    u + width > 1 + 1e-6 || v + height > 1 + 1e-6
-  ) {
-    return undefined;
-  }
-  if (!rotated && u === 0 && v === 0 && width === 1 && height === 1) {
-    return undefined;
-  }
-
-  return {
-    u,
-    v,
-    width,
-    height,
-    ...(rotated && { rotated: true }),
-  };
-}
-
 function mapTextureSheetAnimationToIR(
   sheet: EffectsTextureSheetAnimation,
 ): IRSpriteSheetAnimation | undefined {
@@ -293,32 +258,6 @@ function parseRendererLayerProperties(
     ...(blendMode != null && { blendMode }),
     ...(anchorScale != null && { anchorScale }),
   };
-}
-
-function parseSpriteSplits(value: unknown): EffectsSpriteSplit[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-
-  const splits: EffectsSpriteSplit[] = [];
-
-  for (const split of value) {
-    if (!isSpriteSplit(split)) {
-      return undefined;
-    }
-    splits.push([split[0], split[1], split[2], split[3], split[4]]);
-  }
-
-  return splits;
-}
-
-function isSpriteSplit(value: unknown): value is EffectsSpriteSplit {
-  return (
-    Array.isArray(value) &&
-    value.length === 5 &&
-    value.slice(0, 4).every(entry => typeof entry === 'number' && Number.isFinite(entry)) &&
-    (value[4] === 0 || value[4] === 1)
-  );
 }
 
 function parseTextureSheetAnimation(value: unknown): EffectsTextureSheetAnimation | undefined {
@@ -1134,21 +1073,70 @@ function readPointCount(component: Record<string, unknown>): number | undefined 
   return typeof value === 'number' && Number.isInteger(value) && value >= 2 ? value : undefined;
 }
 
+function resolveImageFromTextureSource(
+  sourceReference: unknown,
+  ctx: GESceneContext,
+): { image: Record<string, unknown> | undefined; sourceKey: string | undefined; explicitId: string | undefined } {
+  if (typeof sourceReference === 'number' && Number.isSafeInteger(sourceReference) && sourceReference >= 0) {
+    const candidate = ctx.rawImages[sourceReference];
+    const image = isRecord(candidate) ? candidate : undefined;
+    const explicitId = typeof image?.['id'] === 'string' && image['id'] !== '' ? image['id'] : undefined;
+
+    return {
+      image,
+      sourceKey: explicitId ?? `__image_index__:${sourceReference}`,
+      explicitId,
+    };
+  }
+  if (sourceReference != null) {
+    const image = resolveDataPath(ctx.imageById, sourceReference);
+    const explicitId = resolveDataPathId(sourceReference);
+
+    return { image, sourceKey: explicitId, explicitId };
+  }
+
+  return { image: undefined, sourceKey: undefined, explicitId: undefined };
+}
+
+function allocateIndexedImageAssetId(index: number, ctx: GESceneContext): string {
+  const base = `image-index-${index}`;
+
+  if (!ctx.imageById.has(base) && !ctx.imageAssetById.has(base)) {
+    return base;
+  }
+  let suffix = 1;
+
+  while (ctx.imageById.has(`${base}-${suffix}`) || ctx.imageAssetById.has(`${base}-${suffix}`)) {
+    suffix++;
+  }
+
+  return `${base}-${suffix}`;
+}
+
 function resolveImageAssetIdFromTexture(textureReference: unknown, ctx: GESceneContext): string | undefined {
   const texture = resolveDataPath(ctx.textureById, textureReference);
   const sourceReference = texture?.['source'];
-  const image = sourceReference != null ? resolveDataPath(ctx.imageById, sourceReference) : undefined;
-  const sourceId = resolveDataPathId(sourceReference);
+  const { image, sourceKey, explicitId } = resolveImageFromTextureSource(sourceReference, ctx);
   const url = image?.['url'];
 
-  if (sourceId == null || typeof url !== 'string' || url.trim() === '') {
+  if (sourceKey == null || typeof url !== 'string' || url.trim() === '') {
     return undefined;
   }
-  const existingId = ctx.imageAssetIdBySourceId.get(sourceId);
-  const assetId = isIRId(sourceId) ? sourceId : existingId ?? createId();
+  const existingId = ctx.imageAssetIdBySourceId.get(sourceKey);
+  let assetId: string;
 
-  if (!isIRId(sourceId) && existingId == null) {
-    ctx.imageAssetIdBySourceId.set(sourceId, assetId);
+  if (existingId != null) {
+    assetId = existingId;
+  } else if (explicitId != null && isIRId(explicitId)) {
+    assetId = explicitId;
+  } else if (typeof sourceReference === 'number') {
+    assetId = allocateIndexedImageAssetId(sourceReference, ctx);
+  } else {
+    assetId = createId();
+  }
+
+  if (existingId == null) {
+    ctx.imageAssetIdBySourceId.set(sourceKey, assetId);
   }
 
   ctx.imageAssetById.set(assetId, {
@@ -1184,7 +1172,7 @@ function parseSpriteTexture(
     ? renderer['texture']
     : spriteAsset?.['texture'];
   const texture = textureRef == null ? undefined : resolveDataPath(ctx.textureById, textureRef);
-  const image = texture == null ? undefined : resolveDataPath(ctx.imageById, texture['source']);
+  const image = texture == null ? undefined : resolveImageFromTextureSource(texture['source'], ctx).image;
 
   if (texture == null || image == null) {
     return undefined;

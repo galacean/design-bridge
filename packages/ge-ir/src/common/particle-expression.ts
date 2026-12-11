@@ -1,4 +1,5 @@
 import { mapIRParticleScalarValues } from '@galacean/animation-ir/adapter';
+import { normalizeZero } from './coordinate-mapping';
 import { normalizeJSONValue } from './json-normalization';
 import type {
   IRParticleCurveKeyframe, IRParticleCurvePoint, IRParticleScalarExpression,
@@ -198,6 +199,9 @@ export function parseGEParticleScalarExpression(value: unknown): IRParticleScala
 }
 
 function parseScalarExpression(value: unknown): IRParticleScalarExpression | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return { type: 'constant', value: normalizeZero(value) };
+  }
   if (!Array.isArray(value) || value.length !== 2) {
     return undefined;
   }
@@ -205,11 +209,15 @@ function parseScalarExpression(value: unknown): IRParticleScalarExpression | und
   switch (value[0]) {
     case ValueType.CONSTANT:
       return typeof value[1] === 'number' && Number.isFinite(value[1])
-        ? { type: 'constant', value: value[1] }
+        ? { type: 'constant', value: normalizeZero(value[1]) }
         : undefined;
     case ValueType.RANDOM:
       return isFiniteTuple(value[1], 2)
-        ? { type: 'randomBetweenConstants', min: Math.min(...value[1]), max: Math.max(...value[1]) }
+        ? {
+            type: 'randomBetweenConstants',
+            min: normalizeZero(Math.min(...value[1])),
+            max: normalizeZero(Math.max(...value[1])),
+          }
         : undefined;
     case ValueType.LINE:
       return parseLineCurve(value[1]);
@@ -281,9 +289,14 @@ export function convertIRParticleScalarExpressionToGE(
 }
 
 function cropCurve(source: IRParticleCurveKeyframe[]): IRParticleCurveKeyframe[] {
-  if (source.some((keyframe, index) => index > 0 && keyframe.progress <= source[index - 1].progress)) {
+  if (
+    source.length === 0 ||
+    source.some((keyframe, index) => index > 0 && keyframe.progress <= source[index - 1].progress)
+  ) {
     return source;
   }
+  const wasCroppedLeft = source[0].progress < 0;
+  const wasCroppedRight = source[source.length - 1].progress > 1;
   const keyframes = normalizeJSONValue(source);
 
   for (const boundary of [0, 1]) {
@@ -304,8 +317,9 @@ function cropCurve(source: IRParticleCurveKeyframe[]): IRParticleCurveKeyframe[]
       middle = interpolatePoint(left, right, (boundary - left.progress) / (right.progress - left.progress));
       middle.progress = boundary;
     } else {
-      const control1 = left.outControl ?? left;
-      const control2 = right.inControl ?? right;
+      const span = right.progress - left.progress;
+      const control1 = left.outControl ?? { progress: left.progress + span / 3, value: left.value };
+      const control2 = right.inControl ?? { progress: right.progress - span / 3, value: right.value };
       let low = 0;
       let high = 1;
 
@@ -338,6 +352,13 @@ function cropCurve(source: IRParticleCurveKeyframe[]): IRParticleCurveKeyframe[]
   const cropped = keyframes.filter(keyframe => keyframe.progress >= 0 && keyframe.progress <= 1);
 
   if (cropped.length > 0) {
+    if (wasCroppedLeft) {
+      delete cropped[0].inControl;
+    }
+    if (wasCroppedRight) {
+      delete cropped[cropped.length - 1].outControl;
+    }
+
     return cropped;
   }
   const nearest = keyframes[0].progress > 1 ? keyframes[0] : keyframes[keyframes.length - 1];
@@ -349,33 +370,128 @@ function interpolatePoint(a: IRParticleCurvePoint, b: IRParticleCurvePoint, t: n
   return { progress: a.progress + (b.progress - a.progress) * t, value: a.value + (b.value - a.value) * t };
 }
 
-function matchesParticleExpression(
-  source: IRParticleScalarExpression,
-  current: IRParticleScalarExpression,
-  lifetimeFrameRate?: number,
-): boolean {
-  const matchesValue = (value: number, actual: number): boolean => {
-    if (lifetimeFrameRate === undefined) {
-      return value === actual;
-    }
-    const expected = value * lifetimeFrameRate;
+export function scaleIRParticleScalar(
+  expression: IRParticleScalarExpression,
+  factor: number,
+): IRParticleScalarExpression {
+  if (factor === 1) {
+    return expression;
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    const first = normalizeZero(expression.min * factor);
+    const second = normalizeZero(expression.max * factor);
 
-    // Resampling seconds through two composition frame rates can change the last few bits.
-    return expected === actual || Math.abs(actual - expected) <= 4 * Number.EPSILON * Math.abs(actual);
+    return {
+      type: 'randomBetweenConstants',
+      min: Math.min(first, second),
+      max: Math.max(first, second),
+    };
+  }
+
+  return mapIRParticleScalarValues(expression, value => normalizeZero(value * factor));
+}
+
+export function clampIRParticleScalarRange(
+  expression: IRParticleScalarExpression,
+  min?: number,
+  max?: number,
+): { expression: IRParticleScalarExpression; clamped: boolean } {
+  let clamped = false;
+  const clampVal = (raw: number): number => {
+    let next = raw;
+
+    if (min !== undefined && next < min) {
+      if (min - next > 1e-5) {
+        clamped = true;
+      }
+      next = min;
+    }
+    if (max !== undefined && next > max) {
+      if (next - max > 1e-5) {
+        clamped = true;
+      }
+      next = max;
+    }
+
+    return normalizeZero(next);
+  };
+
+  if (expression.type === 'constant') {
+    return {
+      expression: { type: 'constant', value: clampVal(expression.value) },
+      clamped,
+    };
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    const low = clampVal(expression.min);
+    const high = clampVal(expression.max);
+
+    return {
+      expression: { type: 'randomBetweenConstants', min: Math.min(low, high), max: Math.max(low, high) },
+      clamped,
+    };
+  }
+
+  return {
+    expression: {
+      type: 'curve',
+      keyframes: expression.keyframes.map(kf => ({
+        ...kf,
+        value: clampVal(kf.value),
+      })),
+    },
+    clamped,
+  };
+}
+
+export function isConstantParticleScalar(
+  expression: IRParticleScalarExpression | undefined,
+  expectedValue: number,
+  tolerance = 1e-6,
+): boolean {
+  return expression?.type === 'constant' && Math.abs(expression.value - expectedValue) <= tolerance;
+}
+
+export function hasPositiveParticleScalarValues(expression: IRParticleScalarExpression): boolean {
+  if (expression.type === 'constant') {
+    return expression.value > 0;
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    return expression.min > 0 && expression.max > 0;
+  }
+
+  return expression.keyframes.every(kf => kf.value > 0);
+}
+
+function matchesParticleExpression(
+  sourceInGE: IRParticleScalarExpression,
+  currentInIR: IRParticleScalarExpression,
+  scaleToIR = 1,
+): boolean {
+  const scaledSource = scaleIRParticleScalar(sourceInGE, scaleToIR);
+  const matchesValue = (expected: number, actual: number): boolean => {
+    if (expected === actual) {
+      return true;
+    }
+    const tolerance = scaleToIR === 1
+      ? 0
+      : 1e-9 * Math.max(1, Math.abs(actual));
+
+    return Math.abs(actual - expected) <= Math.max(tolerance, 4 * Number.EPSILON * Math.abs(actual));
   };
   const matchesPoint = (a?: IRParticleCurvePoint, b?: IRParticleCurvePoint): boolean =>
     a == null || b == null ? a === b : a.progress === b.progress && matchesValue(a.value, b.value);
 
-  switch (source.type) {
+  switch (scaledSource.type) {
     case 'constant':
-      return current.type === 'constant' && matchesValue(source.value, current.value);
+      return currentInIR.type === 'constant' && matchesValue(scaledSource.value, currentInIR.value);
     case 'randomBetweenConstants':
-      return current.type === 'randomBetweenConstants' &&
-        matchesValue(source.min, current.min) && matchesValue(source.max, current.max);
+      return currentInIR.type === 'randomBetweenConstants' &&
+        matchesValue(scaledSource.min, currentInIR.min) && matchesValue(scaledSource.max, currentInIR.max);
     case 'curve':
-      return current.type === 'curve' && source.keyframes.length === current.keyframes.length &&
-        source.keyframes.every((a, i) => {
-          const b = current.keyframes[i];
+      return currentInIR.type === 'curve' && scaledSource.keyframes.length === currentInIR.keyframes.length &&
+        scaledSource.keyframes.every((a, i) => {
+          const b = currentInIR.keyframes[i];
 
           return matchesPoint(a, b) && (a.hold === true) === (b.hold === true) &&
             matchesPoint(a.inControl, b.inControl) && (a.hold === true || matchesPoint(a.outControl, b.outControl));
@@ -383,20 +499,23 @@ function matchesParticleExpression(
   }
 }
 
-/** Preserve GE evaluation and seeded random ordering until the normalized parameter changes. */
+/**
+ * Preserve GE evaluation and seeded random ordering until the normalized parameter changes.
+ * `scaleToIR` maps GE scalar units to IR units (`IR = GE * scaleToIR`, e.g. `frameRate` or `1 / ratio`).
+ */
 export function restoreGEParticleScalarExpression(
   expression: IRParticleScalarExpression,
   source: unknown,
-  lifetimeFrameRate?: number,
+  scaleToIR = 1,
 ): unknown {
   const parsed = parseGEParticleScalarExpression(source);
 
-  if (parsed != null && matchesParticleExpression(parsed, expression, lifetimeFrameRate)) {
+  if (parsed != null && matchesParticleExpression(parsed, expression, scaleToIR)) {
     return normalizeJSONValue(source);
   }
-  const converted = lifetimeFrameRate === undefined
+  const converted = scaleToIR === 1
     ? expression
-    : mapIRParticleScalarValues(expression, frames => frames / lifetimeFrameRate);
+    : scaleIRParticleScalar(expression, 1 / scaleToIR);
 
   return convertIRParticleScalarExpressionToGE(converted);
 }

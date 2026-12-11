@@ -167,7 +167,7 @@ describe('GE particle source data', () => {
       id: 'particle-item',
       type: 'particle',
       localBounds: { x: 0, y: 0, width: 640, height: 480 },
-      transform: { position: { type: 'static', value: [0, 0, -2 / get2dTo3dRatio(640, 480)] } },
+      transform: { position: { type: 'static', value: [320, 240, -2 / get2dTo3dRatio(640, 480)] } },
     });
     expect(imported.preservedData.particleSourceData).toEqual({
       particleEffectGroups: [{

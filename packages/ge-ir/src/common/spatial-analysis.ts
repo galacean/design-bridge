@@ -1,4 +1,7 @@
-import type { IRAnimatedProperty, IRComposition, IRLayer } from '@galacean/animation-ir';
+import type {
+  IRAnimatedProperty, IRComposition, IRLayer, IRParticleRotationExpression,
+  IRParticleScalarExpression,
+} from '@galacean/animation-ir';
 import { ParticleEmitterShapeType, RenderMode } from '@galacean/effects-specification';
 import type { GECompositionSourceBinding } from '../preserved-data';
 import { isRecord } from './json-normalization';
@@ -17,6 +20,28 @@ export function hasNonZeroScalarAnimation(property: IRAnimatedProperty<number> |
     keyframe => Math.abs(keyframe.value) > SPATIAL_EPSILON ||
       (keyframe.endValue != null && Math.abs(keyframe.endValue) > SPATIAL_EPSILON),
   );
+}
+
+function hasNonZeroParticleScalar(expression: IRParticleScalarExpression | undefined): boolean {
+  if (expression == null) {
+    return false;
+  }
+  if (expression.type === 'constant') {
+    return Math.abs(expression.value) > SPATIAL_EPSILON;
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    return Math.abs(expression.min) > SPATIAL_EPSILON || Math.abs(expression.max) > SPATIAL_EPSILON;
+  }
+
+  return expression.keyframes.some(keyframe => Math.abs(keyframe.value) > SPATIAL_EPSILON);
+}
+
+function hasNonZeroOutOfPlaneRotation(rotation: IRParticleRotationExpression | undefined): boolean {
+  if (rotation == null || 'type' in rotation) {
+    return false;
+  }
+
+  return hasNonZeroParticleScalar(rotation.x) || hasNonZeroParticleScalar(rotation.y);
 }
 
 function hasNonZeroGEParticleScalar(value: unknown): boolean {
@@ -170,8 +195,52 @@ function layerHasDirect3DContent(layer: IRLayer): boolean {
       return true;
     }
   }
+  if (layer.type !== 'particle') {
+    return false;
+  }
 
-  return false;
+  const content = layer.content;
+  const shape = content.shape;
+  const shapeType = shape?.type;
+
+  if (
+    shapeType === 'sphere' ||
+    shapeType === 'hemisphere' ||
+    shapeType === 'cone' ||
+    shapeType === 'torus' ||
+    (shape?.type === 'points' && shape.points.some(pt => pt.length === 3 && Math.abs(pt[2]) > SPATIAL_EPSILON))
+  ) {
+    return true;
+  }
+  if (
+    Math.abs(shape?.offset?.[2] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.rotation?.[0] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.rotation?.[1] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.upDirection?.[2] ?? 0) > SPATIAL_EPSILON ||
+    ((shape?.spread ?? 0) > SPATIAL_EPSILON && hasNonZeroParticleScalar(content.startSpeed))
+  ) {
+    return true;
+  }
+  if (content.renderer?.renderMode === 'quad-3d') {
+    return true;
+  }
+  if (content.emission.bursts?.some(burst => Math.abs(burst.offset?.[2] ?? 0) > SPATIAL_EPSILON) === true) {
+    return true;
+  }
+  const velocity = content.velocityOverLifetime;
+
+  if (
+    hasNonZeroOutOfPlaneRotation(content.startRotation) ||
+    hasNonZeroOutOfPlaneRotation(content.rotationOverLifetime) ||
+    hasNonZeroParticleScalar(velocity?.linear?.z) ||
+    hasNonZeroParticleScalar(velocity?.orbital?.x) ||
+    hasNonZeroParticleScalar(velocity?.orbital?.y)
+  ) {
+    return true;
+  }
+
+  return Math.abs(velocity?.gravity?.[2] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(velocity?.orbital?.center?.[2] ?? 0) > SPATIAL_EPSILON;
 }
 
 /** Check whether a Composition contains 3D depth or out-of-plane rotation prior to 2D flattening. */

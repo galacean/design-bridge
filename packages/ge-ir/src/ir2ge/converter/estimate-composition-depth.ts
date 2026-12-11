@@ -1,7 +1,94 @@
 import type {
-  IRAnimatedProperty, IRComposition, IRLayer, IRVec3,
+  IRAnimatedProperty, IRComposition, IRLayer, IRParticleContent, IRParticleScalarExpression,
+  IRVec3,
 } from '@galacean/animation-ir';
 import { hasNonZeroScalarAnimation } from '../../common/spatial-analysis';
+
+const SPATIAL_EPSILON = 1e-6;
+
+function maxParticleScalarMagnitude(expression: IRParticleScalarExpression | undefined, fallback = 0): number {
+  if (expression == null) {
+    return fallback;
+  }
+  if (expression.type === 'constant') {
+    return Math.abs(expression.value);
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    return Math.max(Math.abs(expression.min), Math.abs(expression.max));
+  }
+
+  let maxValue = 0;
+
+  for (const keyframe of expression.keyframes) {
+    maxValue = Math.max(
+      maxValue,
+      Math.abs(keyframe.value),
+      keyframe.inControl == null ? 0 : Math.abs(keyframe.inControl.value),
+      keyframe.outControl == null ? 0 : Math.abs(keyframe.outControl.value),
+    );
+  }
+
+  return maxValue;
+}
+
+function estimateParticleLocalDepthExtentPx(
+  content: IRParticleContent,
+  frameRate: number,
+  includePlanarSpeed: boolean,
+): number {
+  const shape = content.shape;
+  const shapeOffsetZ = Math.abs(shape?.offset?.[2] ?? 0);
+  let spawnExtent = shapeOffsetZ;
+
+  if (shape != null) {
+    if (shape.type === 'sphere' || shape.type === 'hemisphere') {
+      spawnExtent += shape.radius;
+    } else if (shape.type === 'cone') {
+      spawnExtent += Math.max(shape.radius, shape.emitFrom === 'volume' ? (shape.length ?? shape.radius) : 0);
+    } else if (shape.type === 'torus') {
+      spawnExtent += shape.radius + shape.tubeRadius;
+    } else if (shape.type === 'points') {
+      for (const point of shape.points) {
+        if (point.length === 3) {
+          spawnExtent = Math.max(spawnExtent, shapeOffsetZ + Math.abs(point[2]));
+        }
+      }
+    }
+  }
+
+  let maxBurstOffsetZ = 0;
+
+  for (const burst of content.emission.bursts ?? []) {
+    maxBurstOffsetZ = Math.max(maxBurstOffsetZ, Math.abs(burst.offset?.[2] ?? 0));
+  }
+
+  const maxLifetimeSec = frameRate > 0 ? maxParticleScalarMagnitude(content.startLifetime, 0) / frameRate : 0;
+  const velocity = content.velocityOverLifetime;
+  const has3DEmissionDirection =
+    includePlanarSpeed ||
+    shape?.type === 'sphere' ||
+    shape?.type === 'hemisphere' ||
+    shape?.type === 'cone' ||
+    shape?.type === 'torus' ||
+    Math.abs(shape?.rotation?.[0] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.rotation?.[1] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.upDirection?.[2] ?? 0) > SPATIAL_EPSILON ||
+    (shape?.spread ?? 0) > SPATIAL_EPSILON;
+  const speedReach = has3DEmissionDirection
+    ? maxParticleScalarMagnitude(content.startSpeed, 0) *
+      maxParticleScalarMagnitude(velocity?.speedModifier, 1) *
+      maxLifetimeSec
+    : 0;
+  const linearZReach = maxParticleScalarMagnitude(velocity?.linear?.z, 0) * maxLifetimeSec;
+  const gravityZ = velocity?.gravity?.[2] ?? 0;
+  const gravityReach = Math.abs(gravityZ) > SPATIAL_EPSILON
+    ? 0.5 * Math.abs(gravityZ) * maxParticleScalarMagnitude(velocity?.gravityModifier, 1) *
+      maxLifetimeSec * maxLifetimeSec
+    : 0;
+  const orbitalCenterReach = Math.abs(velocity?.orbital?.center?.[2] ?? 0);
+
+  return spawnExtent + maxBurstOffsetZ + speedReach + linearZReach + gravityReach + orbitalCenterReach;
+}
 
 function readMaxScaleMagnitudes(scale: IRAnimatedProperty<IRVec3> | undefined): IRVec3 {
   if (scale == null) {
@@ -106,8 +193,8 @@ function readPositionEnvelope(position: IRAnimatedProperty<IRVec3> | undefined):
 
 /**
  * Compute a conservative upper bound on positive pixel depth (+Z, into the screen) across a Composition,
- * accounting for `parentId` chains, `preserve3D` child Precomps, and out-of-plane X/Y layer rotations.
- * Returns `0` for purely 2D compositions.
+ * accounting for `parentId` chains, `preserve3D` child Precomps, out-of-plane X/Y layer rotations, and
+ * 3D particle emission/velocity envelopes. Returns `0` for purely 2D compositions.
  */
 export function estimateMaxCompositionPositiveDepthPx(
   composition: Pick<IRComposition, 'width' | 'height'> & {
@@ -130,6 +217,7 @@ export function estimateMaxCompositionPositiveDepthPx(
     visitedCompositions.add(composition.id);
   }
 
+  const frameRate = composition.frameRate ?? 30;
   const layerById = new Map(layers.map(layer => [layer.id, layer] as const));
   const originEnvelopeMemo = new Map<string, { maxZ: number; scale: IRVec3; tiltedChain: boolean }>();
   const resolveLayerOrigin = (
@@ -224,6 +312,12 @@ export function estimateMaxCompositionPositiveDepthPx(
           new Set(visitedCompositions),
         );
       }
+    } else if (layer.type === 'particle') {
+      localContentDepth = estimateParticleLocalDepthExtentPx(
+        layer.content,
+        frameRate,
+        tilted,
+      );
     }
 
     let contentReachZ: number;

@@ -42,7 +42,14 @@ export function parseItemToLayer(
 
   const time = mapLayerTimingToIR(delay, duration, ctx.frameRate, ctx.inPoint);
 
-  const componentData = parseComponent(item, ctx);
+  const rawTimelinePosition = timeline?.transformAsset?.['positionOverLifetime'];
+  const hasAnimatedPosition = isRecord(rawTimelinePosition) && Object.keys(rawTimelinePosition).length > 0;
+  const componentData = parseComponent(
+    item,
+    ctx,
+    time.outFrame - time.inFrame,
+    hasAnimatedPosition,
+  );
   const visible = (item['visible'] as boolean | undefined) !== false && (componentData?.enabled ?? true);
   const topLevelRefId = typeof item['refId'] === 'string' ? item['refId'] : undefined;
   let type: IRLayerType | undefined;
@@ -339,7 +346,7 @@ export function parseItemToLayer(
       type: 'static',
       value: [anchorX, anchorY, 0],
     };
-  } else if (type !== 'null' && localBounds != null) {
+  } else if (type !== 'null' && type !== 'particle' && localBounds != null) {
     const layerWidth = localBounds.width;
     const layerHeight = localBounds.height;
     const anchorScale = componentData?.anchorScale ?? [0.5, 0.5];
@@ -495,7 +502,7 @@ export function parseItemToLayer(
   if (componentData?.blendMode != null) {
     layer.blendMode = componentData.blendMode;
   }
-  const maskOrigin: [number, number] = type === 'shape'
+  const maskOrigin: [number, number] = type === 'shape' || type === 'particle'
     ? [0, 0]
     : localBounds != null
       ? [localBounds.x + localBounds.width / 2, localBounds.y + localBounds.height / 2]
@@ -512,7 +519,7 @@ export function parseItemToLayer(
   }
   const normalizedMaskIdSet = new Set(parsedMaskComponent.normalizedComponentIds);
   const rawMask = componentData?.rawMask;
-  const sourceRenderer = sourceComponent?.['renderer'];
+  const sourceRenderer = type !== 'particle' ? sourceComponent?.['renderer'] : undefined;
   const renderer = isRecord(sourceRenderer) ? normalizeJSONValue(sourceRenderer) : undefined;
 
   if (renderer != null) {

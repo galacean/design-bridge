@@ -676,7 +676,74 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
     expect(innerWhenOpen.type === 'precomp' && innerWhenOpen.content.preserve3D).toBe(true);
     expect(outerWhenOpen.type === 'precomp' && outerWhenOpen.content.preserve3D).toBe(true);
 
-    // Preserved GE 3D ParticleSystem (e.g. SPHERE) is also detected for preserve3D.
+    // 3D particle emitter/motion features (torus, 3D points, upDirection[2], 3D spread, X/Y spin, linear.z) are 3D.
+    for (const partialContent of [
+      { shape: { type: 'torus' as const, radius: 50, tubeRadius: 10 } },
+      { shape: { type: 'points' as const, points: [[0, 0, 12] as [number, number, number]] } },
+      { shape: { type: 'point' as const, upDirection: [0, 0, 1] as [number, number, number] } },
+      {
+        startSpeed: { type: 'constant' as const, value: 120 },
+        shape: { type: 'circle' as const, radius: 40, spread: 15 },
+      },
+      { startRotation: { x: { type: 'constant' as const, value: 20 } } },
+      { velocityOverLifetime: { linear: { z: { type: 'constant' as const, value: 25 } } } },
+    ]) {
+      const comp = {
+        id: 'particle-comp',
+        width: 400,
+        height: 400,
+        frameRate: 30,
+        inPoint: 0,
+        outPoint: 30,
+        endBehavior: IREndBehavior.Freeze,
+        layers: [{
+          id: 'p',
+          type: 'particle' as const,
+          visible: true,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: {
+            maxParticles: 10,
+            startLifetime: { type: 'constant' as const, value: 15 },
+            emission: { rateOverTime: { type: 'constant' as const, value: 5 } },
+            ...partialContent,
+          },
+        }],
+      };
+
+      expect(compositionHas3DContent(comp, new Map([[comp.id, comp]]))).toBe(true);
+    }
+
+    const planarParticleComp = {
+      id: 'planar-particle-comp',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [{
+        id: 'p-2d',
+        type: 'particle' as const,
+        visible: true,
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: {
+          maxParticles: 10,
+          startLifetime: { type: 'constant' as const, value: 15 },
+          startRotation: { type: 'constant' as const, value: 45 },
+          rotationOverLifetime: { type: 'constant' as const, value: 90 },
+          emission: { rateOverTime: { type: 'constant' as const, value: 5 } },
+          shape: { type: 'rectangle' as const, width: 80, height: 60, thickness: 0 },
+        },
+      }],
+    };
+
+    expect(compositionHas3DContent(planarParticleComp, new Map([[planarParticleComp.id, planarParticleComp]]))).toBe(
+      false,
+    );
+
+    // Preserved GE 3D ParticleSystem (e.g. SPHERE) is detected for preserve3D, and edited IR shape overrides it.
     const geParticleComp = {
       id: 'ge-particle-comp',
       width: 400,
@@ -718,6 +785,43 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
     expect(
       compositionHas3DContent(geParticleComp, new Map([[geParticleComp.id, geParticleComp]]), bindings),
     ).toBe(true);
+
+    const particleExportScene: IRScene = {
+      format: 'animation-ir',
+      schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
+      entryCompositionId: 'ge-particle-comp',
+      assets: [],
+      compositions: [{
+        ...geParticleComp,
+        layers: [{
+          ...geParticleComp.layers[0],
+          content: {
+            ...geParticleComp.layers[0].content,
+            shape: { type: 'sphere', radius: 60 },
+          },
+        }],
+      }],
+    };
+    const particleExport = convertIRToGE(particleExportScene, {
+      preservedData: {
+        version: GE_PRESERVED_DATA_VERSION,
+        compositionBindings: bindings,
+        particleSourceData: { particleEffectGroups: [], layers: [] },
+      },
+    });
+    const exportedParticle = (particleExport.scene.components as unknown as Array<Record<string, unknown>>).find(
+      candidate => candidate['dataType'] === DataType.ParticleSystem,
+    );
+    const exportedShape = exportedParticle?.['shape'] as Record<string, unknown> | undefined;
+
+    expect(exportedShape?.['type']).toBe(ParticleEmitterShapeType.SPHERE);
+    expect(exportedShape?.['radius'] as number).toBeCloseTo(60 * get2dTo3dRatio(400, 400), 5);
+    expect(particleExport.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'GE_PARTICLE_SHAPE_THICKNESS_APPROXIMATED',
+        action: 'approximated',
+      }),
+    );
   });
 
   it('reports unsupported 2D flattening when preserve3D is false on a 3D sub-composition, and round-trips preserve3D', () => {
@@ -1021,6 +1125,29 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
     expect(convertIRToGE(parentChainDeepScene).scene.compositions[0].camera.far).toBeGreaterThan(40);
     expect(convertIRToGE(nestedPreserve3DDeepScene).scene.compositions[0].camera.far).toBeGreaterThan(40);
     expect(convertIRToGE(tiltedPlaneDeepScene).scene.compositions[0].camera.far).toBeGreaterThan(40);
+
+    expect(estimateMaxCompositionPositiveDepthPx({
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      layers: [{
+        id: 'deep-particles',
+        type: 'particle',
+        visible: true,
+        time: { inFrame: 0, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 400, height: 400 },
+        content: {
+          maxParticles: 50,
+          startLifetime: { type: 'constant', value: 60 },
+          startSpeed: { type: 'constant', value: 900 },
+          emission: { rateOverTime: { type: 'constant', value: 10 } },
+          shape: { type: 'cone', angle: 20, radius: 50 },
+          velocityOverLifetime: {
+            gravity: [0, 0, 200],
+          },
+        },
+      }],
+    })).toBeGreaterThan(2000);
 
     // Editing perspective.vanishingPoint invalidates preserved binding.camera instead of reusing stale GE camera data.
     const geCustomFov = structuredClone(defaultExport.scene);

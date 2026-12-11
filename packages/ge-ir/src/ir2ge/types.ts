@@ -84,6 +84,7 @@ export interface TransformAnimation {
 export interface LayerGenerationContext {
   /** IR Composition used for normalized semantics. */
   ir: IRComposition;
+  sourceScene?: Readonly<Record<string, unknown>>;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
   ratioByCompositionId?: ReadonlyMap<string, number>;
   threeDCompositionIds?: ReadonlySet<string>;

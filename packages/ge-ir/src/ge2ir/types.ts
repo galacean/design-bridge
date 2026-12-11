@@ -51,6 +51,7 @@ export interface GESceneContext {
   itemById: GESceneCollectionIndex;
   componentById: GESceneCollectionIndex;
   miscById: GESceneCollectionIndex;
+  rawImages: readonly unknown[];
   imageById: GESceneCollectionIndex;
   textureById: GESceneCollectionIndex;
   imageAssetById: Map<string, IRImageAsset>;

@@ -29,3 +29,10 @@ export function clampNonNegative(value: number): number {
 export function clampPercentage(value: number): number {
   return clampToRange(value, 0, 100);
 }
+
+/** Snap floating-point drift within `1e-9` of a 6-decimal coordinate while keeping intentional precision. */
+export function cleanNormalizedCoordinate(value: number): number {
+  const rounded = Math.round(value * 1e6) / 1e6;
+
+  return Math.abs(rounded - value) < 1e-9 ? rounded : value;
+}
