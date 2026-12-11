@@ -1,0 +1,18 @@
+packages/ge-ir/src/ir2ge/generator/build-particle-shape.ts
+  h_46fe096e0c556c 11,256-262
+packages/ge-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 703-712
+packages/ge-ir/tests/particle-round-trip.test.ts
+  h_46fe096e0c556c 617-665
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a593c1dc63de9dde6aa7601397b787688aa81027",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
