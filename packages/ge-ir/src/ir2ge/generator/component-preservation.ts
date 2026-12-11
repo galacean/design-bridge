@@ -90,7 +90,12 @@ export function restoreComponentRenderData(
   const data = ctx.layerDataById[layer.id];
 
   if (data?.renderer != null && isRecord(component['renderer'])) {
-    component['renderer'] = { ...component['renderer'], ...normalizeJSONValue(data.renderer) };
+    const preservedRenderer = normalizeJSONValue(data.renderer);
+
+    if (component['renderer']['blending'] !== undefined) {
+      delete preservedRenderer['blending'];
+    }
+    component['renderer'] = { ...component['renderer'], ...preservedRenderer };
   }
   if (data?.geometry != null) {
     component['geometry'] = normalizeJSONValue(data.geometry);

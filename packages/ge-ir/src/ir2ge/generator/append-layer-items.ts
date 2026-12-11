@@ -1,14 +1,19 @@
-import type { IRLayer, IRPrecompLayer, IRShapeLayer, IRVec3 } from '@galacean/animation-ir';
+import type {
+  IRAnimatedProperty, IRLayer, IRLocalBounds, IRPrecompLayer, IRShapeLayer,
+  IRShapePaint, IRVec3,
+} from '@galacean/animation-ir';
 import {
   DataType, EndBehavior, ItemType, RenderLevel, RenderMode, type TransformData,
 } from '@galacean/effects-specification';
+import { resolveGETextRuntimeBounds } from '../../common/anchor-mapping';
 import { resolveIRCameraExport } from '../../common/camera-mapping';
 import { normalizeZero, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { compositionHas3DContent } from '../../common/spatial-analysis';
 import { toDataPath } from '../../common/data-path';
 import { createId } from '../../common/id';
 import { roundNumber } from '../../common/math';
-import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
+import { isDefaultOpacity } from '../converter/opacity';
+import { composeAlphaProductProperty, hasAnimatedVec2Variation } from '../converter/shape-property-curves';
 import { splitShapeIntoConstantTopologyEpochs } from '../converter/split-shape-topology-epochs';
 import { appendShapeTimelineTracks } from './append-shape-timeline-tracks';
 import { appendTimelineTracks } from './append-timeline-tracks';
@@ -20,7 +25,8 @@ import {
   translatePositionOverLifetime,
 } from '../converter/normalized-animation';
 import {
-  appendComponent, buildShapeOptions, buildShapeRenderStyles, readInitialShapeProperty,
+  appendComponent, buildShapeOptions, buildShapeRenderStyles, pushShapeDiagnosticOnce,
+  readInitialShapeProperty, type ShapeRenderStyle,
 } from './append-component';
 import {
   copyPreservedMaskToComponent,
@@ -375,6 +381,19 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   return compositionItemId;
 }
 
+function resolveLayerPlacementBounds(
+  layer: IRLayer,
+  bounds: IRLocalBounds,
+  ctx: LayerGenerationContext,
+): IRLocalBounds {
+  if (layer.type !== 'text') {
+    return bounds;
+  }
+  const fontAsset = ctx.fontAssetById.get(layer.content.fontAssetId);
+
+  return resolveGETextRuntimeBounds(bounds, layer.content, fontAsset?.style, layer.content.lineHeight);
+}
+
 /**
  * Append a null/visual pair. The null owns the layer transform; the child owns
  * anchor-offset visual content.
@@ -383,7 +402,8 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
   const layerId = layer.id;
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
   const bounds = getLayerLocalBounds(layer);
-  const { x, y, width: layerWidth, height: layerHeight } = bounds;
+  const { width: layerWidth, height: layerHeight } = bounds;
+  const placementBounds = resolveLayerPlacementBounds(layer, bounds, ctx);
 
   const nullItemId = createItemId(layer, ctx, 0);
   const nullItemAnchor = resolvePreservedItemAnchor(layer, nullItemId, ctx);
@@ -433,8 +453,8 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
   const childItemId = createItemId(layer, ctx);
 
   const anchor = getStaticAnchor3D(layer);
-  const centerX = layer.type === 'particle' ? 0 : x + layerWidth / 2;
-  const centerY = layer.type === 'particle' ? 0 : y + layerHeight / 2;
+  const centerX = layer.type === 'particle' ? 0 : placementBounds.x + placementBounds.width / 2;
+  const centerY = layer.type === 'particle' ? 0 : placementBounds.y + placementBounds.height / 2;
   const childPosition: [number, number, number] = [
     normalizeZero(-ctx.ratio * (anchor[0] - centerX)),
     normalizeZero(ctx.ratio * (anchor[1] - centerY)),
@@ -501,7 +521,9 @@ export function appendParentLayer(layer: IRLayer, ctx: LayerGenerationContext): 
 }
 
 export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): void {
-  const strategy = resolveLayerGenerationStrategy(layer, ctx.layerDataById[layer.id]);
+  const bounds = getLayerLocalBounds(layer);
+  const placementBounds = resolveLayerPlacementBounds(layer, bounds, ctx);
+  const strategy = resolveLayerGenerationStrategy(layer, ctx.layerDataById[layer.id], placementBounds);
 
   if (strategy.kind === 'split-null-visual') {
     appendNullVisualPair(layer, ctx);
@@ -528,7 +550,6 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   ctx.layerToItemId[layerId] = itemId;
 
   const { delay, layerDuration } = computeLayerTiming(layer, ctx.frameRate, ctx.ir.inPoint);
-  const bounds = getLayerLocalBounds(layer);
   const { width: layerWidth, height: layerHeight } = bounds;
   const sizeRatio = layer.type === 'text' ? TEXT_WORLD_UNITS_PER_PIXEL : ctx.ratio;
 
@@ -545,7 +566,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
   // Particle bounds describe the effect region; scaling the emitter must not translate it like a sprite rectangle.
   const position = layer.type === 'particle'
     ? rawPosition
-    : applyScalePositionAdjust(rawPosition, layer, bounds, ctx.ratio);
+    : applyScalePositionAdjust(rawPosition, layer, placementBounds, ctx.ratio);
   const unshiftedPosition = computeStaticPosition(layer, ctx, 0, 0);
   const textScale = ctx.ratio / TEXT_WORLD_UNITS_PER_PIXEL;
   const itemScale: [number, number, number] = layer.type === 'text' ? [textScale, textScale, textScale] : [1, 1, 1];
@@ -577,7 +598,9 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
 
   ctx.layerToMaskTargets[layerId] = [{
     itemId,
-    origin: layer.type === 'particle' ? [0, 0] : [bounds.x + layerWidth / 2, bounds.y + layerHeight / 2],
+    origin: layer.type === 'particle'
+      ? [0, 0]
+      : [placementBounds.x + placementBounds.width / 2, placementBounds.y + placementBounds.height / 2],
     ratio: sizeRatio,
   }];
 
@@ -629,6 +652,59 @@ function hasMultipleShapeItems(layer: IRShapeLayer): boolean {
   return splitShapeIntoConstantTopologyEpochs(shapeData, layer.time.inFrame, layer.time.outFrame).length > 1;
 }
 
+function applyLayerOpacityToRenderStyle(
+  renderStyle: ShapeRenderStyle,
+  layerOpacity: IRAnimatedProperty<number> | undefined,
+  timeContext: { inFrame: number; outFrame: number },
+): { renderStyle: ShapeRenderStyle; approximated: boolean } {
+  if (layerOpacity == null || isDefaultOpacity(layerOpacity)) {
+    return { renderStyle, approximated: false };
+  }
+
+  let approximated = false;
+  const applyToPaint = (paint: IRShapePaint): IRShapePaint => {
+    if (paint.opacity == null) {
+      return { ...paint, opacity: layerOpacity };
+    }
+    const composed = composeAlphaProductProperty(paint.opacity, layerOpacity, timeContext);
+
+    if (composed.approximated) {
+      approximated = true;
+    }
+
+    return { ...paint, opacity: composed.property };
+  };
+
+  return {
+    renderStyle: {
+      fills: renderStyle.fills.map(applyToPaint),
+      strokes: renderStyle.strokes.map(stroke => ({
+        ...stroke,
+        paint: applyToPaint(stroke.paint),
+      })),
+    },
+    approximated,
+  };
+}
+
+function resolveEffectiveShapeLayerOpacity(
+  inheritedOpacity: IRAnimatedProperty<number> | undefined,
+  layerOpacity: IRAnimatedProperty<number> | undefined,
+  timeContext: { inFrame: number; outFrame: number },
+): { property: IRAnimatedProperty<number> | undefined; approximated: boolean } {
+  if (inheritedOpacity == null || isDefaultOpacity(inheritedOpacity)) {
+    return {
+      property: layerOpacity == null || isDefaultOpacity(layerOpacity) ? undefined : layerOpacity,
+      approximated: false,
+    };
+  }
+  if (layerOpacity == null || isDefaultOpacity(layerOpacity)) {
+    return { property: inheritedOpacity, approximated: false };
+  }
+
+  return composeAlphaProductProperty(inheritedOpacity, layerOpacity, timeContext);
+}
+
 function appendShapeLayerItems(
   layer: IRShapeLayer,
   ctx: LayerGenerationContext,
@@ -644,8 +720,7 @@ function appendShapeLayerItems(
   const isChildOfNull = parentNullItemId != null;
   const isPreservedNullPair = ctx.layerDataById[layer.id]?.sourceHierarchy === 'null-sprite-pair';
   const animation = isChildOfNull ? {} : buildTransformAnimation(layer, ctx);
-  const colorAnimation = buildColorAnimation(layer, ctx, ctx.inheritedOpacity);
-  const fullAnimation: TransformAnimation = { ...animation, colorOverLifetime: colorAnimation };
+  const fullAnimation: TransformAnimation = { ...animation };
   const hasNullPivotBounds =
     isChildOfNull && isPreservedNullPair && layer.localBounds != null && bounds.width > 0 && bounds.height > 0;
   const pivotCenterX = hasNullPivotBounds ? bounds.x + bounds.width / 2 : 0;
@@ -698,8 +773,34 @@ function appendShapeLayerItems(
       const isPositionAnimated = hasAnimatedVec2Variation(shapeData.position) || hasPreservedShapeTransform;
       const position = isPositionAnimated ? [0, 0] : readInitialShapeProperty(shapeData.position);
 
+      const epochTimeContext = { inFrame: epoch.inFrame, outFrame: epoch.outFrame };
+      const effectiveLayerOpacity = resolveEffectiveShapeLayerOpacity(
+        ctx.inheritedOpacity,
+        layer.transform?.opacity,
+        epochTimeContext,
+      );
+
       for (let styleIndex = renderStyles.length - 1; styleIndex >= 0; styleIndex -= 1) {
-        const renderStyle = renderStyles[styleIndex];
+        const appliedStyle = applyLayerOpacityToRenderStyle(
+          renderStyles[styleIndex],
+          effectiveLayerOpacity.property,
+          epochTimeContext,
+        );
+        const renderStyle = appliedStyle.renderStyle;
+
+        if (effectiveLayerOpacity.approximated || appliedStyle.approximated) {
+          pushShapeDiagnosticOnce({
+            diagnostics: ctx.diagnostics,
+            compositionId: ctx.ir.id,
+            layerId,
+            shapeIndex,
+            subpath: 'opacity',
+            code: 'GE_SHAPE_TRACK_APPROXIMATED',
+            feature: 'opacity',
+            message:
+              'Animated shape layer and paint opacity product exceeded cubic fit precision and was approximated.',
+          });
+        }
         const currentRenderIndex = renderIndex;
         const shapeItemId = isChildOfNull && isPreservedNullPair
           ? createItemId(layer, ctx)
@@ -736,7 +837,15 @@ function appendShapeLayerItems(
           dataType: DataType.ShapeComponent,
           item: toDataPath(shapeItemId),
           ...(disableComponent && { enabled: false }),
-          ...buildShapeOptions(shapeData, ctx.ratio, ctx, renderStyle, layerId, shapeIndex),
+          ...buildShapeOptions(
+            shapeData,
+            ctx.ratio,
+            ctx,
+            renderStyle,
+            layerId,
+            shapeIndex,
+            isMultiEpoch ? epoch.inFrame : undefined,
+          ),
           renderer: {
             renderMode: RenderMode.MESH,
             ...(blending !== undefined && { blending }),

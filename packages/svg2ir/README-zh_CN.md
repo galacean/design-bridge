@@ -69,8 +69,8 @@ const { data, warnings } = convertSVGToGE(
 );
 ```
 
-`convertSVGToGE` 始终使用 `@galacean/ge-ir` 的 `convertIRToGE` 生成基础 GE 场景；只有传入
-`preservedData` 时，才执行 SVG 专属的 RichText、paint 动画和渐变 UV 后处理。直接传入 `splitSVG` 返回的
+`convertSVGToGE` 始终使用 `@galacean/ge-ir` 的 `convertIRToGE` 生成基础 GE 场景（含规范化的 shape 渐变 UV 映射）；
+只有传入 `preservedData` 时，才执行 SVG 专属的 RichText 与 paint 动画后处理。直接传入 `splitSVG` 返回的
 `SVGConversionContext` 会复用已解析的 IR 和保留数据，不再重复解析 SVG；传入 SVG 字符串时仍需单独传入
 `preservedData` 才会启用这些后处理。`frameRate`、`durationSeconds`、`measureText` 等解析选项应传给
 `splitSVG`；传给 `convertSVGToGE` 的选项用于 GE 输出和诊断。字体由 `SVGToGEOptions.fonts` 独立注入。

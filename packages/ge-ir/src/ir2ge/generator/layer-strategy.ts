@@ -1,4 +1,4 @@
-import type { IRAnimatedProperty, IRLayer, IRLocalBounds } from '@galacean/animation-ir';
+import type { IRAnimatedProperty, IRLayer, IRLocalBounds, IRShapeLayer, IRVec2, IRVec3 } from '@galacean/animation-ir';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
 import { computeAnchorInfo, getLayerLocalBounds, getStaticAnchor3D } from '../converter/transform';
 
@@ -34,6 +34,7 @@ export function has3DPivotTransform(layer: IRLayer): boolean {
 export function resolveLayerGenerationStrategy(
   layer: IRLayer,
   preservedData?: EffectsLayerPreservedData,
+  boundsOverride?: IRLocalBounds,
 ): LayerGenerationStrategy {
   const sourceHierarchy = preservedData?.sourceHierarchy;
 
@@ -41,7 +42,7 @@ export function resolveLayerGenerationStrategy(
     return { kind: 'split-null-visual' };
   }
 
-  const bounds = getLayerLocalBounds(layer);
+  const bounds = boundsOverride ?? getLayerLocalBounds(layer);
   const anchor = getStaticAnchor3D(layer);
   const needs3DZPivot =
     (layer.type === 'particle' ||
@@ -83,6 +84,9 @@ function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds, anchor: [num
 
     return hasRotation || hasNonUnitOrAnimatedScale;
   }
+  if (layer.type === 'shape') {
+    return needsShapePivotContainer(layer, anchor);
+  }
   if (layer.type !== 'image' && layer.type !== 'solid' && layer.type !== 'text') {
     return false;
   }
@@ -114,6 +118,71 @@ function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds, anchor: [num
       hasNonZeroStaticValue(rotation?.z));
 
   return hasRotationAnimation || hasScaleAnimation || hasStaticTextRotation;
+}
+
+/**
+ * Shape items encode `(shape.position - layer.anchor)` directly on the item position when emitted
+ * inline, which does not commute with layer rotation or non-unit scale. Wrap them in a null pivot
+ * container whenever any shape is offset from the layer anchor under rotation or scale.
+ */
+function needsShapePivotContainer(
+  layer: IRShapeLayer,
+  anchor: readonly [number, number, number],
+): boolean {
+  const shapes = layer.content?.shapes;
+
+  if (shapes == null || shapes.length === 0) {
+    return false;
+  }
+
+  const transform = layer.transform;
+  const rotation = transform?.rotation;
+  const hasRotation =
+    hasMultipleKeyframes(rotation?.x) ||
+    hasNonZeroStaticValue(rotation?.x) ||
+    hasMultipleKeyframes(rotation?.y) ||
+    hasNonZeroStaticValue(rotation?.y) ||
+    hasMultipleKeyframes(rotation?.z) ||
+    hasNonZeroStaticValue(rotation?.z);
+  const hasScale = hasAnimatedOrNonUnitScale(transform?.scale);
+
+  if (!hasRotation && !hasScale) {
+    return false;
+  }
+
+  return shapes.some(shape => hasOffsetFromAnchor(shape.position, anchor));
+}
+
+function hasAnimatedOrNonUnitScale(property: IRAnimatedProperty<IRVec3> | undefined): boolean {
+  if (property == null) {
+    return false;
+  }
+  if (property.type === 'keyframed') {
+    if (property.keyframes.length > 1) {
+      return true;
+    }
+    const single = property.keyframes[0]?.value;
+
+    return single != null && (Math.abs(single[0] - 1) > 1e-6 || Math.abs(single[1] - 1) > 1e-6);
+  }
+
+  return Math.abs(property.value[0] - 1) > 1e-6 || Math.abs(property.value[1] - 1) > 1e-6;
+}
+
+function hasOffsetFromAnchor(
+  position: IRAnimatedProperty<IRVec2>,
+  anchor: readonly [number, number, number],
+): boolean {
+  if (position.type === 'keyframed') {
+    if (position.keyframes.length > 1) {
+      return true;
+    }
+    const single = position.keyframes[0]?.value;
+
+    return single != null && (Math.abs(single[0] - anchor[0]) > 1e-4 || Math.abs(single[1] - anchor[1]) > 1e-4);
+  }
+
+  return Math.abs(position.value[0] - anchor[0]) > 1e-4 || Math.abs(position.value[1] - anchor[1]) > 1e-4;
 }
 
 function hasMultipleKeyframes(property: IRAnimatedProperty | undefined): boolean {

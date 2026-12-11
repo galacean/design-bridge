@@ -3,9 +3,9 @@ import type {
   IRRotation, IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform, IRVec3,
 } from '@galacean/animation-ir';
 import { isIRId } from '@galacean/animation-ir/validator';
-import { ItemType, type EndBehavior } from '@galacean/effects-specification';
+import { BlendingMode, ItemType, type EndBehavior } from '@galacean/effects-specification';
 import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
-import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
+import { resolveGETextRuntimeBounds, rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
 import { createId } from '../../common/id';
 import { resolveDataPathId } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
@@ -315,7 +315,7 @@ export function parseItemToLayer(
 
   let rawColorOverLifetime: Record<string, unknown> | undefined;
 
-  if (type !== 'particle' && timeline?.spriteColorAsset != null) {
+  if (type !== 'particle' && type !== 'shape' && timeline?.spriteColorAsset != null) {
     const opacity = parseOpacityAnimation(timeline.spriteColorAsset, time.inFrame, time.outFrame);
 
     if (opacity != null) {
@@ -334,6 +334,8 @@ export function parseItemToLayer(
 
   // Renderer anchor metadata preserves the IR anchor relative to normalized local bounds.
   // Item position carries GE's bounds-center compensation for every visual layer, including Text.
+  let visualPlacementBounds = localBounds;
+
   if (type === 'precomp' && localBounds != null) {
     const anchorX = localBounds.x + localBounds.width / 2 + precompLocalAnchor[0] / precompReferencedRatio;
     const anchorY = localBounds.y + localBounds.height / 2 - precompLocalAnchor[1] / precompReferencedRatio;
@@ -347,10 +349,42 @@ export function parseItemToLayer(
       value: [anchorX, anchorY, 0],
     };
   } else if (type !== 'null' && type !== 'particle' && localBounds != null) {
-    const layerWidth = localBounds.width;
-    const layerHeight = localBounds.height;
+    const textFontStyle = type === 'text' && componentData?.text != null
+      ? ctx.fontAssetById.get(componentData.text.fontAssetId)?.style
+      : undefined;
+    let placementBounds = localBounds;
+
+    if (type === 'text' && componentData?.text != null) {
+      const runtimeFromTextBounds = componentData.textBounds != null
+        ? resolveGETextRuntimeBounds(componentData.textBounds, componentData.text, textFontStyle)
+        : undefined;
+      // Native GE scenes may serialize `item.transform.size.x` already including italic `fontOffset`;
+      // avoid adding `fontOffset` a second time when `localBounds.width` already matches it.
+      const sizeAlreadyIncludesFontOffset =
+        itemSize != null &&
+        runtimeFromTextBounds != null &&
+        Math.abs(localBounds.width - runtimeFromTextBounds.width) <= 0.5 &&
+        Math.abs(runtimeFromTextBounds.width - componentData.textBounds!.width) > 1e-3;
+
+      placementBounds = sizeAlreadyIncludesFontOffset
+        ? {
+            x: localBounds.x,
+            y: localBounds.y,
+            width: localBounds.width,
+            height: Math.max(localBounds.height, componentData.textBounds!.height),
+          }
+        : resolveGETextRuntimeBounds(
+            localBounds,
+            componentData.text,
+            textFontStyle,
+            componentData.textBounds?.height ?? localBounds.height,
+          );
+    }
+    visualPlacementBounds = placementBounds;
+    const layerWidth = placementBounds.width;
+    const layerHeight = placementBounds.height;
     const anchorScale = componentData?.anchorScale ?? [0.5, 0.5];
-    const anchorInfo = deriveAnchorFromScale(anchorScale, localBounds);
+    const anchorInfo = deriveAnchorFromScale(anchorScale, placementBounds);
     const { anchorX, anchorY } = anchorInfo;
     const [anchorOffsetX, anchorOffsetY] = rotateAnchorOffsetForParentedVisual(
       type,
@@ -379,8 +413,8 @@ export function parseItemToLayer(
           : [1, 1, 1];
       const scaleX = scale[0] ?? 1;
       const scaleY = scale[1] ?? 1;
-      const anchorDiffX = anchorX - (localBounds.x + layerWidth / 2);
-      const anchorDiffY = anchorY - (localBounds.y + layerHeight / 2);
+      const anchorDiffX = anchorX - (placementBounds.x + layerWidth / 2);
+      const anchorDiffY = anchorY - (placementBounds.y + layerHeight / 2);
       const anchorOffCenter = Math.abs(anchorDiffX) > 0.5 || Math.abs(anchorDiffY) > 0.5;
       const hasStaticScale = !(scaleX === 1 && scaleY === 1);
 
@@ -502,10 +536,11 @@ export function parseItemToLayer(
   if (componentData?.blendMode != null) {
     layer.blendMode = componentData.blendMode;
   }
+  const maskOriginBounds = type === 'text' ? visualPlacementBounds : localBounds;
   const maskOrigin: [number, number] = type === 'shape' || type === 'particle'
     ? [0, 0]
-    : localBounds != null
-      ? [localBounds.x + localBounds.width / 2, localBounds.y + localBounds.height / 2]
+    : maskOriginBounds != null
+      ? [maskOriginBounds.x + maskOriginBounds.width / 2, maskOriginBounds.y + maskOriginBounds.height / 2]
       : [0, 0];
   const maskRatio = type === 'precomp'
     ? precompReferencedRatio
@@ -524,7 +559,9 @@ export function parseItemToLayer(
 
   if (renderer != null) {
     delete renderer['anchor'];
-    delete renderer['blending'];
+    if (componentData?.blendMode != null || renderer['blending'] === BlendingMode.ALPHA) {
+      delete renderer['blending'];
+    }
     delete renderer['texture'];
   }
   const geometry = sourceComponent?.['geometry'];

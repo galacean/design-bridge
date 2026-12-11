@@ -4,7 +4,7 @@ import type {
 } from '@galacean/animation-ir';
 import { IRParticleRenderMode, IRParticleSideMode } from '@galacean/animation-ir';
 import { getIRResourceSourceUrl } from '@galacean/animation-ir/adapter';
-import { type DataPath, RenderMode, SideMode, ValueType } from '@galacean/effects-specification';
+import { BlendingMode, type DataPath, RenderMode, SideMode, ValueType } from '@galacean/effects-specification';
 import { normalizeZero } from '../../common/coordinate-mapping';
 import { resolveDataPathId, toDataPath } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
@@ -18,7 +18,7 @@ import { areIRValuesClose, estimateMeanPositiveScalar } from '../../common/parti
 import {
   mapGESplitToSourceRect, mapSourceRectToGESplit, parseSpriteSplits,
 } from '../../common/sprite-split';
-import { mapBlendModeToGE } from '../mapping';
+import { isMappedGEBlendingMode, mapBlendModeToGE } from '../mapping';
 import type { LayerGenerationContext } from '../types';
 import {
   pushParticleExportDiagnostic, type ParticleModuleBuildContext,
@@ -153,7 +153,13 @@ export function buildGEParticleRendererAndSplits(
   }
 
   if (blending == null) {
-    delete outRenderer['blending'];
+    if (
+      effectiveBlendMode != null ||
+      outRenderer['blending'] === BlendingMode.ALPHA ||
+      isMappedGEBlendingMode(outRenderer['blending'])
+    ) {
+      delete outRenderer['blending'];
+    }
   } else {
     outRenderer['blending'] = blending;
   }

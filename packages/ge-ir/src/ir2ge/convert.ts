@@ -71,14 +71,11 @@ function convertIRToGEInternal(
 ): IRToGEResult {
   const itemLayerIds = new Map<string, string>();
   const fontAssets = irScene.assets.filter((asset): asset is IRFontAsset => asset.type === 'font');
+  const { fonts, fontFamilyByAssetId } = buildCustomFontRegistry(fontAssets);
 
   const collector: ECSCollector = {
     images: [],
-    fonts: fontAssets.flatMap(asset =>
-      asset.source.kind !== 'system'
-        ? [{ fontFamily: asset.family, fontURL: getIRResourceSourceUrl(asset.source) }]
-        : [],
-    ),
+    fonts,
     components: [],
     items: [],
     textures: [],
@@ -90,7 +87,11 @@ function convertIRToGEInternal(
   );
   const fontAssetById = new Map(fontAssets.map(asset => [asset.id, asset] as const));
   const diagnostics: ConversionDiagnostic[] = [];
-  const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(irScene, diagnostics);
+  const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(
+    irScene,
+    diagnostics,
+    preservedData?.compositionBindings,
+  );
   const compositions = Array.from(compositionById.values());
   const threeDCompositionIds = new Set(
     compositions
@@ -148,6 +149,7 @@ function convertIRToGEInternal(
       textureCache,
       imageAssetById,
       fontAssetById,
+      fontFamilyByAssetId,
       parentLayerIdSet,
       ratio,
       cameraOffset,
@@ -176,8 +178,32 @@ function convertIRToGEInternal(
 
     for (const layer of layersInLoweringOrder) {
       appendLayer(layer, ctx);
-      if (collectDiagnostics && layer.type === 'precomp') {
-        collectPrecompExportDiagnostics(layer, compositionById, ir, diagnostics, preservedData?.compositionBindings);
+    }
+    if (collectDiagnostics) {
+      const sourceIr = compositionById.get(ir.id) ?? ir;
+
+      for (const layer of [...sourceIr.layers].reverse()) {
+        if (layer.type === 'precomp') {
+          collectPrecompExportDiagnostics(
+            layer,
+            compositionById,
+            sourceIr,
+            diagnostics,
+            preservedData?.compositionBindings,
+            request.inlinedPrecompIds.has(layer.id),
+          );
+        }
+      }
+      for (const layer of layersInLoweringOrder) {
+        if (layer.type === 'precomp' && !sourceIr.layers.some(sourceLayer => sourceLayer.id === layer.id)) {
+          collectPrecompExportDiagnostics(
+            layer,
+            compositionById,
+            ir,
+            diagnostics,
+            preservedData?.compositionBindings,
+          );
+        }
       }
     }
 
@@ -204,6 +230,7 @@ function convertIRToGEInternal(
       geComponentIdToNewId,
       layerDataById: ctx.layerDataById,
       ratioByCompositionId,
+      extraMattesByLayerId: request.extraMattesByLayerId,
       diagnostics,
       maskLookup: {
         getItemId: layerId => layerToItemId[layerId],
@@ -243,6 +270,83 @@ function convertIRToGEInternal(
     scene: assembleGEScene(irScene, collector, generatedCompositions, duration, preservedData),
     diagnostics,
   };
+}
+
+/**
+ * GE AssetManager caches loaded custom FontFaces by `fontFamily` string alone. When multiple
+ * non-system font assets share one family name with different font URLs (e.g. Regular vs Bold Italic),
+ * disambiguate their exported family names so each face loads instead of being skipped.
+ */
+function buildCustomFontRegistry(fontAssets: readonly IRFontAsset[]): {
+  fonts: NonNullable<ECSCollector['fonts']>;
+  fontFamilyByAssetId: Map<string, string>;
+} {
+  const urlsByFamily = new Map<string, Set<string>>();
+
+  for (const asset of fontAssets) {
+    if (asset.source.kind === 'system') {
+      continue;
+    }
+    const url = getIRResourceSourceUrl(asset.source);
+    const urls = urlsByFamily.get(asset.family) ?? new Set<string>();
+
+    urls.add(url);
+    urlsByFamily.set(asset.family, urls);
+  }
+
+  const fonts: NonNullable<ECSCollector['fonts']> = [];
+  const fontFamilyByAssetId = new Map<string, string>();
+  const familyNameByUrlKey = new Map<string, string>();
+  const emittedNonCollidingFamilies = new Set<string>();
+  const usedFamilyNames = new Set<string>();
+
+  // Reserve all non-colliding custom font families first so disambiguated names cannot shadow them.
+  for (const [family, urls] of urlsByFamily.entries()) {
+    if (urls.size === 1) {
+      usedFamilyNames.add(family);
+    }
+  }
+
+  for (const asset of fontAssets) {
+    if (asset.source.kind === 'system') {
+      continue;
+    }
+    const fontURL = getIRResourceSourceUrl(asset.source);
+    const hasCollision = (urlsByFamily.get(asset.family)?.size ?? 0) > 1;
+
+    if (!hasCollision) {
+      fontFamilyByAssetId.set(asset.id, asset.family);
+      if (!emittedNonCollidingFamilies.has(asset.family)) {
+        emittedNonCollidingFamilies.add(asset.family);
+        fonts.push({ fontFamily: asset.family, fontURL });
+      }
+      continue;
+    }
+
+    const urlKey = `${asset.family}\0${fontURL}`;
+    let resolvedFamily = familyNameByUrlKey.get(urlKey);
+
+    if (resolvedFamily == null) {
+      const sanitizedFamily = asset.family.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+      const safePrefix = sanitizedFamily !== '' && !/^[\d.]/.test(sanitizedFamily)
+        ? sanitizedFamily
+        : `font-${sanitizedFamily || 'custom'}`;
+      const baseCandidate = `${safePrefix}-${asset.weight}-${asset.style}`;
+      let candidate = baseCandidate;
+      let suffix = 2;
+
+      while (usedFamilyNames.has(candidate)) {
+        candidate = `${baseCandidate}-${suffix++}`;
+      }
+      resolvedFamily = candidate;
+      familyNameByUrlKey.set(urlKey, resolvedFamily);
+      usedFamilyNames.add(resolvedFamily);
+      fonts.push({ fontFamily: resolvedFamily, fontURL });
+    }
+    fontFamilyByAssetId.set(asset.id, resolvedFamily);
+  }
+
+  return { fonts, fontFamilyByAssetId };
 }
 
 function restorePreservedItemOrder(

@@ -1,4 +1,4 @@
-import type { IRComposition } from '@galacean/animation-ir';
+import type { IRComposition, IRLayerMatte } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { roundNumber } from '../../common/math';
 import type { ECSCollector, GeneratedItemBinding } from '../types';
@@ -25,6 +25,7 @@ interface PostProcessState {
   geComponentIdToNewId: Record<string, string>;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
   ratioByCompositionId?: ReadonlyMap<string, number>;
+  extraMattesByLayerId?: ReadonlyMap<string, readonly IRLayerMatte[]>;
   diagnostics: ConversionDiagnostic[];
 }
 
@@ -57,6 +58,7 @@ export function applyPostProcess(ir: IRComposition, state: PostProcessState): vo
     state.layerToComponentId,
     state.diagnostics,
     itemBindings,
+    state.extraMattesByLayerId,
   );
   // Generated IR masks already use regenerated IDs; only preserved Effects masks need remapping.
   if (Object.values(state.layerDataById).some(layerData => layerData.mask != null)) {

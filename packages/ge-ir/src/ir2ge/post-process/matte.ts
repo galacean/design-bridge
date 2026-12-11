@@ -1,36 +1,49 @@
-import { IRMatteMode, type IRComposition } from '@galacean/animation-ir';
+import { IRMatteMode, type IRComposition, type IRLayerMatte } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { DataType, type TrackMatteReferenceData } from '@galacean/effects-specification';
 import { resolveDataPathId, toDataPath } from '../../common/data-path';
 import { isRecord } from '../../common/json-normalization';
 import type { ECSCollector, GeneratedComponentData, GeneratedItemBinding } from '../types';
 
-/** Lower Layer-reference mattes to GE trackMatte source/reference metadata. */
+/** Lower Layer-reference mattes (plus inherited mattes from inlined matted Precomps) to GE trackMatte. */
 export function applyLayerMattes(
   ir: IRComposition,
   collector: ECSCollector,
   layerToComponentId: Readonly<Record<string, string>>,
   diagnostics: ConversionDiagnostic[],
   itemBindings: readonly GeneratedItemBinding[],
+  extraMattesByLayerId?: ReadonlyMap<string, readonly IRLayerMatte[]>,
 ): void {
   const componentById = new Map(collector.components.map(component => [component.id, component] as const));
   const componentsByLayerId = collectRenderComponentsByLayerId(collector, itemBindings, componentById);
 
   for (const layer of ir.layers) {
-    if (layer.matte == null) {
+    const inheritedMattes = extraMattesByLayerId?.get(layer.id) ?? [];
+    const mattes: IRLayerMatte[] = [
+      ...(layer.matte != null ? [layer.matte] : []),
+      ...inheritedMattes,
+    ];
+
+    if (mattes.length === 0) {
       continue;
     }
     const targetComponents = resolveLayerComponents(layer.id, componentsByLayerId, layerToComponentId, componentById);
 
-    bindMatteToTargetComponents({
-      layerId: layer.id,
-      matte: layer.matte,
-      targetComponents,
-      componentsByLayerId,
-      layerToComponentId,
-      componentById,
-      diagnostics,
-    });
+    for (const matte of mattes) {
+      // Layers inside an inlined matted precomp can include non-renderable Null layers; skip inherited mattes on them.
+      if (layer.type === 'null' && targetComponents.length === 0 && matte !== layer.matte) {
+        continue;
+      }
+      bindMatteToTargetComponents({
+        layerId: layer.id,
+        matte,
+        targetComponents,
+        componentsByLayerId,
+        layerToComponentId,
+        componentById,
+        diagnostics,
+      });
+    }
   }
 }
 

@@ -53,7 +53,9 @@ export function appendTimelineTracks(
 }
 
 function shouldAppendSpriteColorTrack(itemType: ItemType): boolean {
-  return itemType === ItemType.sprite || itemType === ItemType.text || itemType === ItemType.shape;
+  // ShapeComponent does not inherit from MaskableGraphic in effects-core, so SpriteColorTrack
+  // has no runtime effect on shapes; shape layer opacity is lowered into paint alpha/tracks instead.
+  return itemType === ItemType.sprite || itemType === ItemType.text;
 }
 
 function isPrecompItemType(itemType: ItemType): boolean {

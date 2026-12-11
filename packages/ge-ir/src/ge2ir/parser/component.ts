@@ -21,9 +21,12 @@ import { createId } from '../../common/id';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { clampPercentage, clampUnit } from '../../common/math';
 import {
+  computeShapeLocalPixelBounds, mapGEUVGradientEndpointsToIR, type ShapeLocalPixelBounds,
+} from '../../common/shape-gradient';
+import {
   cleanNormalizedCoordinate, mapGESplitToSourceRect, parseSpriteSplits,
 } from '../../common/sprite-split';
-import { mapBlendModeToIR } from '../mapping';
+import { mapBlendModeToIR, parseClampedIRColor } from '../mapping';
 import type { GESceneContext } from '../types';
 import type {
   EffectsLayerPreservedData, EffectsSpriteSplit, EffectsTextureSheetAnimation,
@@ -178,17 +181,17 @@ function parseSpriteComponent(component: Record<string, unknown>, ctx: GESceneCo
   const imageSourceRect = singleSplit != null ? mapGESplitToSourceRect(singleSplit) : undefined;
 
   if (options != null) {
-    const startColor = options['startColor'] as number[] | undefined;
+    const clampedColor = parseClampedIRColor(options['startColor']);
 
-    if (startColor != null && startColor.length >= 4) {
+    if (clampedColor != null) {
       const isWhite =
-        Math.abs(startColor[0] - 1) < 1e-4 &&
-        Math.abs(startColor[1] - 1) < 1e-4 &&
-        Math.abs(startColor[2] - 1) < 1e-4 &&
-        Math.abs(startColor[3] - 1) < 1e-4;
+        Math.abs(clampedColor[0] - 1) < 1e-4 &&
+        Math.abs(clampedColor[1] - 1) < 1e-4 &&
+        Math.abs(clampedColor[2] - 1) < 1e-4 &&
+        Math.abs(clampedColor[3] - 1) < 1e-4;
 
       if (!isWhite) {
-        spriteStartColor = [startColor[0], startColor[1], startColor[2], startColor[3]];
+        spriteStartColor = clampedColor;
       }
     }
   }
@@ -305,11 +308,7 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
     return { type: 'text' };
   }
 
-  const textColor = options['textColor'] as number[] | undefined;
-  const color: IRColor =
-    textColor != null && textColor.length >= 4
-      ? [textColor[0], textColor[1], textColor[2], textColor[3]]
-      : [0, 0, 0, 1];
+  const color: IRColor = parseClampedIRColor(options['textColor']) ?? [0, 0, 0, 1];
 
   const textAlignCode = options['textAlign'] as number | undefined;
   const textAlign =
@@ -500,6 +499,10 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
   const strokeWidth = typeof GEStrokeWidth === 'number' && Number.isFinite(GEStrokeWidth) && GEStrokeWidth >= 0
     ? GEStrokeWidth / ctx.ratio
     : 1 / ctx.ratio;
+  const rawStrokeAlignment = component['strokeAlignment'];
+  const strokeAlignment = typeof rawStrokeAlignment === 'number' && Number.isFinite(rawStrokeAlignment)
+    ? rawStrokeAlignment
+    : 0.5;
   const strokeCap = mapLineCapToIR(
     typeof component['strokeCap'] === 'number' ? component['strokeCap'] : LineCap.Butt,
   );
@@ -591,12 +594,14 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
     return undefined;
   }
 
+  const shapeBounds = computeShapeLocalPixelBounds(shape, strokeWidth, strokeAlignment);
   const fillIndexMap = new Map<number, number>();
 
   if (GEFills != null) {
     for (let index = 0; index < GEFills.length; index++) {
       const parsedFill = parseShapePaint(
         GEFills[index],
+        shapeBounds,
         ctx,
         `${componentPath}.fills[${index}]`,
         sourceComponentId,
@@ -616,6 +621,7 @@ function parseShapeOptions(component: Record<string, unknown>, ctx: GESceneConte
     for (let index = 0; index < GEStrokes.length; index++) {
       const paint = parseShapePaint(
         GEStrokes[index],
+        shapeBounds,
         ctx,
         `${componentPath}.strokes[${index}]`,
         sourceComponentId,
@@ -650,6 +656,7 @@ function mapShapePrimitiveTypeToIR(GEType: ShapePrimitiveType): IRShape['primiti
 
 function parseShapePaint(
   paint: Record<string, unknown>,
+  shapeBounds: ShapeLocalPixelBounds,
   ctx: GESceneContext,
   path: string,
   sourceId?: string,
@@ -724,11 +731,19 @@ function parseShapePaint(
       return undefined;
     }
 
+    const paintType = typeMap[GEType] as 'linear-gradient' | 'radial-gradient' | 'angular-gradient';
+    const { gradientStart, gradientEnd } = mapGEUVGradientEndpointsToIR(
+      paintType,
+      startPoint,
+      endPoint,
+      shapeBounds,
+    );
+
     return {
-      type: typeMap[GEType] as 'linear-gradient' | 'radial-gradient' | 'angular-gradient',
+      type: paintType,
       gradientStops: { type: 'static', value: stops },
-      gradientStart: { type: 'static', value: [startPoint.x / ctx.ratio, -startPoint.y / ctx.ratio] },
-      gradientEnd: { type: 'static', value: [endPoint.x / ctx.ratio, -endPoint.y / ctx.ratio] },
+      gradientStart: { type: 'static', value: gradientStart },
+      gradientEnd: { type: 'static', value: gradientEnd },
     };
   }
 
