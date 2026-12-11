@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import * as animationIR from '@galacean/animation-ir';
 import { IREndBehavior } from '@galacean/animation-ir';
-import { createIRScene, getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
+import {
+  createIRScene, getIRSceneEntryComposition, projectIRPoint, resolveIRPerspective,
+} from '@galacean/animation-ir/adapter';
 import * as validation from '@galacean/animation-ir/validator';
 
 describe('public export smoke test', () => {
@@ -34,5 +36,13 @@ describe('public export smoke test', () => {
     expect(validation.validateIRScene(document).valid).toBe(true);
     expect(document.assets).toEqual([]);
     expect(getIRSceneEntryComposition(document)).toBe(composition);
+
+    const resolved = resolveIRPerspective(composition);
+
+    expect(resolved.near).toBeGreaterThan(0);
+    expect(resolved.near).toBeLessThan(resolved.distance);
+    expect(projectIRPoint([0.5, 0.5, 0], resolved)).toEqual([0.5, 0.5]);
+    expect(projectIRPoint([0.5, 0.5, -resolved.distance], resolved)).toBeUndefined();
+    expect(projectIRPoint([0.5, 0.5, Number.NaN], resolved)).toBeUndefined();
   });
 });

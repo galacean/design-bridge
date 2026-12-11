@@ -30,7 +30,7 @@ pnpm add @galacean/animation-ir
 | 导入路径 | 用途 |
 | --- | --- |
 | `@galacean/animation-ir` | 场景类型与运行时常量，如 `IRScene`、`IRLayerType` |
-| `@galacean/animation-ir/adapter` | 创建场景、解析资源地址、换算粒子参数 |
+| `@galacean/animation-ir/adapter` | 创建场景、求解透视投影、解析资源地址、换算粒子参数 |
 | `@galacean/animation-ir/validator` | 校验未知输入，返回诊断或抛出异常 |
 
 ## 创建场景
@@ -85,7 +85,7 @@ assertIRScene(scene);
 | `text` | 文本、字体、样式及文本块布局 | 固定宽高或自动高度模式必需；其他模式可选 |
 | `shape` | `content.shapes` 保存矢量图形、填充和描边 | 可选 |
 | `particle` | `content` 保存粒子数量上限、寿命和发射参数 | 必填，定义编辑区域 |
-| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪 | 可选 |
+| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪，`preserve3D` 控制向最近二维压平祖先穿透三维变换 | 可选 |
 | `null` | 可作为一组图层的变换父节点 | 可选 |
 
 `layers[0]` 位于最底层，最后一项位于最顶层。`parentId` 让子图层继承同一合成中父图层的变换。子图层的绘制顺序、可见性和活动区间各自独立。
@@ -270,20 +270,25 @@ Shape 的所有子路径共同参与判定。开放子路径仅在填充时隐�
 
 ### 坐标与关键帧
 
-坐标原点在左上角，X 向右、Y 向下。`anchor` 是图层局部像素坐标，`position` 指定该锚点在父坐标系中的位置。
+场景采用右手等比例像素三维空间：原点在左上角，X 向右、Y 向下、Z 指向屏幕深处（远离观众），三轴均以像素为单位。
+局部齐次列向量按 `local = T(position) * Rx(rotation.x) * Ry(rotation.y) * Rz(rotation.z) * S(scale) * T(-anchor)` 合成。
+合成可通过 `perspective`（`distance`、`vanishingPoint`、`near`、`orthographic`）配置投影；省略时默认以画布中心为灭点、
+按 60° 水平视场角取像素焦距 `distance`、近裁剪面 `near = distance / 80`（可通过 `@galacean/animation-ir/adapter` 的
+`resolveIRPerspective` 与 `projectIRPoint` 求解），对 `z >= -distance + near` 按 `distance / (distance + z)` 透视缩放，穿越近平面的多边形在投影前执行 Sutherland–Hodgman 裁剪。
 
 | 变换属性 | 单位 | 默认值 |
 | --- | --- | --- |
-| `position`、`anchor` | 像素 | `[0, 0, 0]` |
+| `position`、`anchor` | 像素（`[x, y, z]`） | `[0, 0, 0]` |
 | `scale` | 倍率 | `[1, 1, 1]` |
-| `rotation.x/y/z` | 度，正 Z 旋转在屏幕上呈顺时针 | 各轴 `0` |
+| `rotation.x/y/z` | 度（`Rx * Ry * Rz`），遵循右手定则，正 Z 旋转在屏幕上呈顺时针 | 各轴 `0` |
 | `opacity` | `0..1` | `1` |
 
-`anchor` 取静态值。其余变换支持 `static` 和 `keyframed`，关键帧按 `frame` 严格递增。若图层从第 10 帧开始，第 15 帧的关键帧就在图层出现 5 帧后生效。
+`anchor` 取静态值。其余变换支持 `static` 和 `keyframed`，关键帧按 `frame` 严格递增；首尾关键帧之外恒取边界值，
+连续段覆盖左闭右开 `[A.frame, B.frame)`（`freeze` 采样区间末端的左极限）。
 
 - **线性插值**是默认行为。起始关键帧设置 `hold: true` 时，在该片段保持起始值。
-- **贝塞尔缓动**使用起点的 `outTangent` 和终点的 `inTangent`，控制值随时间变化的速度。
-- **位置路径**使用 `spatialOut` 和 `spatialIn`。这两个手柄以像素表示相对各自端点的偏移。
+- **贝塞尔缓动**使用起点的 `outTangent` 和终点的 `inTangent`（单侧省略时补 `{ x: 0, y: 0 }` 或 `{ x: 1, y: 1 }`）。
+- **位置路径**使用 `spatialOut` 和 `spatialIn`（相对端点的像素偏移），按归一化弧长重参数化采样，时间超调时沿端点单位切线线性外推。
 
 ## 粒子
 

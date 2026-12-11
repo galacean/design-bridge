@@ -39,24 +39,36 @@ export function computeStaticPosition(
   ctx: LayerGenerationContext,
   anchorOffsetX = 0,
   anchorOffsetY = 0,
+  anchorOffsetZ = 0,
 ): [number, number, number] {
   const layerData = ctx.layerDataById[layer.id];
   const preservedBase = layerData?.positionOverLifetime != null ? layerData.transformBasePosition : undefined;
+  const offset = layer.parentId != null ? ([0, 0] as const) : (ctx.cameraOffset ?? ([0, 0] as const));
 
   if (preservedBase != null) {
     return convert2dTo3dPoint(
       preservedBase[0] + anchorOffsetX,
       preservedBase[1] + anchorOffsetY,
-      preservedBase[2],
+      preservedBase[2] + anchorOffsetZ,
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      offset,
     );
   }
 
   const transform = layer.transform;
 
   if (transform?.position?.type === 'keyframed' && transform.position.keyframes.length !== 1) {
-    return convert2dTo3dPoint(ctx.width / 2 + anchorOffsetX, ctx.height / 2 + anchorOffsetY, 0, ctx.width, ctx.height);
+    return convert2dTo3dPoint(
+      ctx.width / 2 + anchorOffsetX,
+      ctx.height / 2 + anchorOffsetY,
+      anchorOffsetZ,
+      ctx.width,
+      ctx.height,
+      ctx.ratio,
+      [0, 0],
+    );
   }
 
   const positionValue =
@@ -66,13 +78,30 @@ export function computeStaticPosition(
     return convert2dTo3dPoint(
       (positionValue[0] ?? 0) + anchorOffsetX,
       (positionValue[1] ?? 0) + anchorOffsetY,
-      positionValue[2] ?? 0,
+      (positionValue[2] ?? 0) + anchorOffsetZ,
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      offset,
     );
   }
 
-  return convert2dTo3dPoint(anchorOffsetX, anchorOffsetY, 0, ctx.width, ctx.height);
+  return convert2dTo3dPoint(anchorOffsetX, anchorOffsetY, anchorOffsetZ, ctx.width, ctx.height, ctx.ratio, offset);
+}
+
+export function computeParentPositionAdjust(
+  parentLayer: IRLayer,
+  ratio: number,
+  width: number,
+  height: number,
+): [number, number, number] {
+  const parentAnchor = getStaticAnchor3D(parentLayer);
+
+  return [
+    -ratio * (parentAnchor[0] - width / 2),
+    ratio * (parentAnchor[1] - height / 2),
+    ratio * parentAnchor[2],
+  ];
 }
 
 export function getStaticAnchor(layer: IRLayer): [number, number] {
@@ -85,22 +114,38 @@ export function getStaticAnchor(layer: IRLayer): [number, number] {
   return [0, 0];
 }
 
-function getStaticScaleFromIR(layer: IRLayer): [number, number] {
+export function getStaticAnchor3D(layer: IRLayer): [number, number, number] {
+  const value = layer.transform?.anchor?.value;
+
+  if (Array.isArray(value) && value.length >= 2) {
+    return [value[0], value[1], value[2] ?? 0];
+  }
+
+  return [0, 0, 0];
+}
+
+export function getStaticScale3DFromIR(layer: IRLayer): [number, number, number] {
   const scale = layer.transform?.scale;
 
   if (scale == null) {
-    return [1, 1];
+    return [1, 1, 1];
   }
   if (scale.type === 'keyframed' && scale.keyframes.length !== 1) {
-    return [1, 1];
+    return [1, 1, 1];
   }
   const value = scale.type === 'keyframed' ? scale.keyframes[0]?.value : scale.value;
 
   if (!Array.isArray(value)) {
-    return [1, 1];
+    return [1, 1, 1];
   }
 
-  return [value[0] ?? 1, value[1] ?? 1];
+  return [value[0] ?? 1, value[1] ?? 1, value[2] ?? 1];
+}
+
+function getStaticScaleFromIR(layer: IRLayer): [number, number] {
+  const [sx, sy] = getStaticScale3DFromIR(layer);
+
+  return [sx, sy];
 }
 
 export function applyScalePositionAdjust(
@@ -114,7 +159,7 @@ export function applyScalePositionAdjust(
   return [position[0] + offsetX * ratio, position[1] - offsetY * ratio, position[2]];
 }
 
-function computeScalePositionOffset(layer: IRLayer, bounds: IRLocalBounds): [number, number] {
+export function computeScalePositionOffset(layer: IRLayer, bounds: IRLocalBounds): [number, number] {
   const staticScale = getStaticScaleFromIR(layer);
   const { x, y, width, height } = bounds;
 
@@ -139,8 +184,15 @@ function computeScalePositionOffset(layer: IRLayer, bounds: IRLocalBounds): [num
 export function computeAnchorInfo(
   layer: IRLayer,
   bounds: IRLocalBounds,
-): { anchorScaleX: number; anchorScaleY: number; anchorOffsetX: number; anchorOffsetY: number } {
-  const anchor = getStaticAnchor(layer);
+): {
+  anchorScaleX: number;
+  anchorScaleY: number;
+  anchorOffsetX: number;
+  anchorOffsetY: number;
+  anchorOffsetZ: number;
+} {
+  const anchor = getStaticAnchor3D(layer);
+  const staticScaleZ = getStaticScale3DFromIR(layer)[2];
   const { x, y, width, height } = bounds;
   const localAnchorX = anchor[0] - x;
   const localAnchorY = anchor[1] - y;
@@ -148,6 +200,7 @@ export function computeAnchorInfo(
   let anchorScaleY = 0.5;
   let anchorOffsetX = 0;
   let anchorOffsetY = 0;
+  const anchorOffsetZ = anchor[2] === 0 ? 0 : -staticScaleZ * anchor[2];
 
   if (width > 0 && height > 0) {
     anchorScaleX = localAnchorX / width;
@@ -164,7 +217,7 @@ export function computeAnchorInfo(
     anchorOffsetY,
   );
 
-  return { anchorScaleX, anchorScaleY, anchorOffsetX, anchorOffsetY };
+  return { anchorScaleX, anchorScaleY, anchorOffsetX, anchorOffsetY, anchorOffsetZ };
 }
 
 export function getTimeContext(layer: IRLayer): IRToGETimeContext {

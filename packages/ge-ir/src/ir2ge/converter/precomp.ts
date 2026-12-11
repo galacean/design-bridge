@@ -1,6 +1,8 @@
 import type { IRAnimatedProperty, IRComposition, IRPrecompLayer, IRScene } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
+import { compositionHas3DContent } from '../../common/spatial-analysis';
 import { createId } from '../../common/id';
+import type { GECompositionSourceBinding } from '../../preserved-data';
 import {
   hasAnimatedOpacity, isDefaultOpacity, mapOpacityToReferencedComposition, multiplyOpacityProperties,
 } from './opacity';
@@ -118,10 +120,29 @@ export function collectPrecompExportDiagnostics(
   compositionById: ReadonlyMap<string, IRComposition>,
   composition: IRComposition,
   diagnostics: ConversionDiagnostic[],
+  compositionBindings?: Readonly<Record<string, GECompositionSourceBinding>>,
 ): void {
   const path = `$.compositions[id=${JSON.stringify(composition.id)}].layers[id=${JSON.stringify(layer.id)}]`;
+  const referenced = compositionById.get(layer.content.compositionId);
 
-  const expectedSourceStartFrame = compositionById.get(layer.content.compositionId)?.inPoint ?? 0;
+  if (
+    layer.content.preserve3D !== true &&
+    referenced != null &&
+    compositionHas3DContent(referenced, compositionById, compositionBindings)
+  ) {
+    diagnostics.push({
+      code: 'GE_PRECOMP_2D_FLATTEN_UNSUPPORTED',
+      severity: 'warning',
+      action: 'unsupported',
+      path: `${path}.content.preserve3D`,
+      sourceId: layer.id,
+      feature: 'precomp-2d-flatten',
+      message:
+        'GE renders nested Compositions in shared 3D space without offscreen 2D flattening; 3D content inside a non-preserve3D Precomp cannot be flattened.',
+    });
+  }
+
+  const expectedSourceStartFrame = referenced?.inPoint ?? 0;
 
   if (layer.time.sourceStartFrame != null && layer.time.sourceStartFrame < expectedSourceStartFrame) {
     diagnostics.push({

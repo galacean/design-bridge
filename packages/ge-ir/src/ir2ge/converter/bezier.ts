@@ -135,9 +135,13 @@ export function convertIRPositionKeyframesToGE(
       if (keyframe.hold === true) {
         outgoingControlPoint = [0, 0, 0];
         incomingControlPoint = [0, 0, 0];
-      } else if (keyframe.spatialOut != null && nextKeyframe.spatialIn != null) {
-        outgoingControlPoint = [keyframe.spatialOut[0], keyframe.spatialOut[1], keyframe.spatialOut[2] ?? 0];
-        incomingControlPoint = [nextKeyframe.spatialIn[0], nextKeyframe.spatialIn[1], nextKeyframe.spatialIn[2] ?? 0];
+      } else if (keyframe.spatialOut != null || nextKeyframe.spatialIn != null) {
+        outgoingControlPoint = keyframe.spatialOut != null
+          ? [keyframe.spatialOut[0], keyframe.spatialOut[1], keyframe.spatialOut[2] ?? 0]
+          : [0, 0, 0];
+        incomingControlPoint = nextKeyframe.spatialIn != null
+          ? [nextKeyframe.spatialIn[0], nextKeyframe.spatialIn[1], nextKeyframe.spatialIn[2] ?? 0]
+          : [0, 0, 0];
       } else {
         const startX = startPosition[0] ?? 0;
         const startY = startPosition[1] ?? 0;

@@ -24,6 +24,7 @@ interface PostProcessState {
   /** Remaps preserved mask references. */
   geComponentIdToNewId: Record<string, string>;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
+  ratioByCompositionId?: ReadonlyMap<string, number>;
   diagnostics: ConversionDiagnostic[];
 }
 
@@ -48,6 +49,7 @@ export function applyPostProcess(ir: IRComposition, state: PostProcessState): vo
     ratio,
     state.maskLookup,
     state.compositionById,
+    state.ratioByCompositionId,
   );
   applyLayerMattes(
     ir,

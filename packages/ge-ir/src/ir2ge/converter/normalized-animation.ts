@@ -16,13 +16,15 @@ import {
   convertIRVectorKeyframesToGE,
   type IRToGETimeContext,
 } from './bezier';
-import { convert2dTo3dPoint } from '../../common/coordinate-mapping';
+import { convert2dTo3dPoint, negateIRScalarProperty } from '../../common/coordinate-mapping';
 import { roundNumber } from '../../common/math';
 import { getTimeContext } from './transform';
 
 interface NormalizedAnimationContext {
   width: number;
   height: number;
+  ratio?: number;
+  cameraOffset?: readonly [number, number];
 }
 
 type NormalizedTransformAnimation = Pick<
@@ -47,7 +49,7 @@ export function buildNormalizedTransformAnimation(
   const timeContext = getTimeContext(layer);
 
   return {
-    positionOverLifetime: buildPositionAnimation(transform, timeContext, ctx),
+    positionOverLifetime: buildPositionAnimation(transform, timeContext, ctx, layer.parentId != null),
     rotationOverLifetime: buildRotationAnimation(transform, timeContext),
     sizeOverLifetime: buildSizeAnimation(transform, timeContext),
   };
@@ -57,6 +59,7 @@ function buildPositionAnimation(
   transform: IRTransform,
   timeContext: IRToGETimeContext,
   ctx: NormalizedAnimationContext,
+  isParented: boolean,
 ): PositionOverLifetime | undefined {
   if (transform.position == null || transform.position.type === 'static') {
     return undefined;
@@ -70,17 +73,34 @@ function buildPositionAnimation(
 
   const pathPoints: [number, number, number][] = [];
   const controlPoints: [number, number, number][] = [];
+  const offset = isParented ? ([0, 0] as const) : (ctx.cameraOffset ?? ([0, 0] as const));
 
   const firstPathPoint = positionResult.pathPoints[0]?.[0];
 
   if (firstPathPoint != null) {
-    const point3d = convert2dTo3dPoint(firstPathPoint[0], firstPathPoint[1], firstPathPoint[2], ctx.width, ctx.height);
+    const point3d = convert2dTo3dPoint(
+      firstPathPoint[0],
+      firstPathPoint[1],
+      firstPathPoint[2],
+      ctx.width,
+      ctx.height,
+      ctx.ratio,
+      offset,
+    );
 
     pathPoints.push(point3d);
   }
 
   for (const pathPoint of positionResult.pathPoints) {
-    const endPoint3d = convert2dTo3dPoint(pathPoint[1][0], pathPoint[1][1], pathPoint[1][2], ctx.width, ctx.height);
+    const endPoint3d = convert2dTo3dPoint(
+      pathPoint[1][0],
+      pathPoint[1][1],
+      pathPoint[1][2],
+      ctx.width,
+      ctx.height,
+      ctx.ratio,
+      offset,
+    );
 
     pathPoints.push(endPoint3d);
   }
@@ -95,6 +115,8 @@ function buildPositionAnimation(
       controlPointPair[0][2] + pathPointPair[0][2],
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      offset,
     );
     const secondControlPoint = convert2dTo3dPoint(
       controlPointPair[1][0] + pathPointPair[1][0],
@@ -102,6 +124,8 @@ function buildPositionAnimation(
       controlPointPair[1][2] + pathPointPair[1][2],
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      offset,
     );
 
     controlPoints.push(firstControlPoint, secondControlPoint);
@@ -230,7 +254,7 @@ function buildRotationAnimation(
 ): RotationOverLifetime | undefined {
   const result: RotationOverLifetime = {};
   const rotation = transform.rotation;
-  const x = buildRotationAxis(rotation?.x, timeContext);
+  const x = buildRotationAxis(negateIRScalarProperty(rotation?.x), timeContext);
   const y = buildRotationAxis(rotation?.y, timeContext);
   const z = buildRotationAxis(rotation?.z, timeContext);
   const hasX = x != null;

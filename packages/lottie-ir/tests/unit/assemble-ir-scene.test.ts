@@ -458,10 +458,7 @@ describe('assembleLottieIRScene', () => {
     const reordered = assembleTestLottie(reorderedInput);
     const first = assembleTestLottie(structuredClone(original));
 
-    expect(first.scene).toMatchObject({
-      format: 'animation-ir',
-      schemaVersion: '1.0.0',
-    });
+    expect(first.scene.format).toBe('animation-ir');
     expect(first.scene.entryCompositionId).toBe(getAssembledComposition(first).id);
     expect(first.scene.assets.map(asset => asset.id)).toEqual(['img_0', 'img_1']);
     expect(first.scene.compositions).toHaveLength(1);

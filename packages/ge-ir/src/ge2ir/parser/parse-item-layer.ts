@@ -3,10 +3,8 @@ import type {
   IRRotation, IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform, IRVec3,
 } from '@galacean/animation-ir';
 import { isIRId } from '@galacean/animation-ir/validator';
-import {
-  ItemType, type EndBehavior,
-} from '@galacean/effects-specification';
-import { DEFAULT_CAMERA_Z, get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { ItemType, type EndBehavior } from '@galacean/effects-specification';
+import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
 import { createId } from '../../common/id';
 import { resolveDataPathId } from '../../common/data-path';
@@ -118,9 +116,11 @@ export function parseItemToLayer(
       message: 'Particle item has no display size; Composition bounds were used as source-neutral authoring bounds.',
     });
   }
-  const precompReferencedRatio = type === 'precomp' && localBounds != null &&
-    localBounds.width > 0 && localBounds.height > 0
-    ? get2dTo3dRatio(localBounds.width, localBounds.height)
+  const precompReferencedRatio = type === 'precomp'
+    ? (precompReferencedSize?.ratio ??
+      (localBounds != null && localBounds.width > 0 && localBounds.height > 0
+        ? get2dTo3dRatio(localBounds.width, localBounds.height)
+        : ctx.ratio))
     : ctx.ratio;
   const precompIntrinsicScale = type === 'precomp' && precompReferencedRatio > 0
     ? ctx.ratio / precompReferencedRatio
@@ -385,12 +385,11 @@ export function parseItemToLayer(
         scaleAdjustY = anchorDiffY * (1 - scaleY);
       }
 
+      const totalX = anchorOffsetX + scaleAdjustX;
+      const totalY = anchorOffsetY + scaleAdjustY;
+
       if (rawTransformPreservedData?.transformBasePosition != null) {
         const basePos = rawTransformPreservedData.transformBasePosition;
-        const depthScale = (DEFAULT_CAMERA_Z - basePos[2]) / DEFAULT_CAMERA_Z;
-        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
 
         if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
           rawTransformPreservedData.transformBasePosition = [
@@ -402,33 +401,19 @@ export function parseItemToLayer(
       }
 
       if (position.type === 'static') {
-        // Scale compensation is a world-space offset, outside perspective projection.
-        const depthScale = (DEFAULT_CAMERA_Z - position.value[2]) / DEFAULT_CAMERA_Z;
-        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
-
         if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
           transform.position = subtractStaticPositionOffset(position, totalX, totalY);
         }
-      } else if (Math.abs(anchorOffsetX) > 1e-6 || Math.abs(anchorOffsetY) > 1e-6 ||
-        Math.abs(scaleAdjustX) > 1e-6 || Math.abs(scaleAdjustY) > 1e-6) {
+      } else if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
         transform.position = {
           type: 'keyframed',
-          keyframes: position.keyframes.map(kf => {
-            const depthScale = (DEFAULT_CAMERA_Z - kf.value[2]) / DEFAULT_CAMERA_Z;
-            const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-            const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-            const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
-
-            return {
-              ...kf,
-              value: [kf.value[0] - totalX, kf.value[1] - totalY, kf.value[2]],
-              ...(kf.endValue != null && {
-                endValue: [kf.endValue[0] - totalX, kf.endValue[1] - totalY, kf.endValue[2]] as IRVec3,
-              }),
-            };
-          }),
+          keyframes: position.keyframes.map(kf => ({
+            ...kf,
+            value: [kf.value[0] - totalX, kf.value[1] - totalY, kf.value[2]],
+            ...(kf.endValue != null && {
+              endValue: [kf.endValue[0] - totalX, kf.endValue[1] - totalY, kf.endValue[2]] as IRVec3,
+            }),
+          })),
         };
       }
     }

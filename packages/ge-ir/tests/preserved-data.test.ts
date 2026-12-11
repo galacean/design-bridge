@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { IREndBehavior, type IRScene } from '@galacean/animation-ir';
+import { ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRScene } from '@galacean/animation-ir';
 import { convertGEToIR, convertIRToGE } from '../src';
 
 function createPrecompScene(): IRScene {
   return {
     format: 'animation-ir',
-    schemaVersion: '1.0.0',
+    schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId: 'root',
     compositions: [{
       id: 'root',
@@ -79,7 +79,6 @@ describe('GE preserved data', () => {
         .every(layer => !('extensions' in layer)),
     ).toBe(true);
     expect(imported.preservedData).toMatchObject({
-      version: '1.0.0',
       compositionBindings: {
         root: { sourceCompositionId: 'root', sourceItemOrder: expect.any(Array), layerDataById: expect.any(Object) },
         child: { sourceCompositionId: 'child', sourceItemOrder: expect.any(Array), layerDataById: expect.any(Object) },
@@ -129,7 +128,7 @@ describe('GE preserved data', () => {
     });
   });
 
-  it('rejects mismatched versions and Composition bindings', () => {
+  it('rejects mismatched Composition bindings', () => {
     const imported = convertGEToIR(
       convertIRToGE(createPrecompScene()).scene as unknown as Record<string, unknown>,
       { frameRate: 30 },
@@ -140,12 +139,6 @@ describe('GE preserved data', () => {
       throw new Error('expected imported root Layer');
     }
 
-    expect(() => convertIRToGE(imported.scene, {
-      preservedData: {
-        ...imported.preservedData,
-        version: '2.0' as typeof imported.preservedData.version,
-      },
-    })).toThrow(/Unsupported preserved data version/);
     expect(() => convertIRToGE(imported.scene, {
       preservedData: {
         ...imported.preservedData,

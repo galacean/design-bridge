@@ -1,3 +1,4 @@
+import { getDefaultIRPerspectiveDistance } from '../adapter/perspective.js';
 import { IRLayerType } from '../schema/layer.js';
 import { IREndBehavior } from '../schema/value-types.js';
 import { ANIMATION_IR_SCHEMA_VERSION, type IRScene } from '../schema/scene.js';
@@ -6,8 +7,54 @@ import { IRValidationError, type IRValidationResult } from './contract.js';
 import { ValidationContext } from './context.js';
 import { validateCompositionLayers } from './layer-validation.js';
 import {
-  isFiniteNumber, isIRId, isOneOfConst, isRecord, validateColor,
+  isFiniteNumber, isIRId, isNumberTuple, isOneOfConst, isRecord,
+  validateColor,
 } from './value-validation.js';
+
+function validatePerspective(
+  ctx: ValidationContext,
+  value: unknown,
+  width: unknown,
+  path: string,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_COMPOSITION_PERSPECTIVE_INVALID', path, 'must be an object');
+
+    return;
+  }
+
+  const distance = value['distance'];
+  const vanishingPoint = value['vanishingPoint'];
+  const near = value['near'];
+  const orthographic = value['orthographic'];
+
+  if (distance !== undefined && (!isFiniteNumber(distance) || distance <= 0)) {
+    ctx.error('IR_COMPOSITION_PERSPECTIVE_INVALID', `${path}.distance`, 'must be finite and greater than 0');
+  }
+  if (vanishingPoint !== undefined && !isNumberTuple(vanishingPoint, 2)) {
+    ctx.error('IR_COMPOSITION_PERSPECTIVE_INVALID', `${path}.vanishingPoint`, 'must be a finite [cx, cy] tuple');
+  }
+  if (orthographic !== undefined && typeof orthographic !== 'boolean') {
+    ctx.error('IR_COMPOSITION_PERSPECTIVE_INVALID', `${path}.orthographic`, 'must be boolean when present');
+  }
+  if (near !== undefined) {
+    if (!isFiniteNumber(near) || near <= 0) {
+      ctx.error('IR_COMPOSITION_PERSPECTIVE_INVALID', `${path}.near`, 'must be finite and greater than 0');
+    } else if (orthographic === false || orthographic === undefined) {
+      const resolvedDistance = distance !== undefined
+        ? (isFiniteNumber(distance) && distance > 0 ? distance : undefined)
+        : (isFiniteNumber(width) && width > 0 ? getDefaultIRPerspectiveDistance(width) : undefined);
+
+      if (resolvedDistance !== undefined && near >= resolvedDistance) {
+        ctx.error(
+          'IR_COMPOSITION_PERSPECTIVE_INVALID',
+          `${path}.near`,
+          'must be less than perspective distance',
+        );
+      }
+    }
+  }
+}
 
 function validateComposition(ctx: ValidationContext, input: unknown, path: string): string | undefined {
   if (!isRecord(input)) {
@@ -48,6 +95,9 @@ function validateComposition(ctx: ValidationContext, input: unknown, path: strin
 
   if (input['backgroundColor'] !== undefined) {
     validateColor(ctx, input['backgroundColor'], 'IR_COMPOSITION_BACKGROUND_COLOR_INVALID', `${path}.backgroundColor`);
+  }
+  if (input['perspective'] !== undefined) {
+    validatePerspective(ctx, input['perspective'], input['width'], `${path}.perspective`);
   }
   if (!isOneOfConst(input['endBehavior'], IREndBehavior)) {
     ctx.error('IR_COMPOSITION_END_BEHAVIOR_INVALID', `${path}.endBehavior`, 'is invalid');

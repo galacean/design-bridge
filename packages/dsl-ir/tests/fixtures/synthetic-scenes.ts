@@ -2,7 +2,9 @@ import { IREndBehavior, type IRColor, type IRComposition, type IRLayer } from '@
 import {
   convertIRToGE as convertIRSceneToGE, type GEToIRPreservedData,
 } from '@galacean/ge-ir';
-import { createTestIRScene, migrateTestLayerAsset, type TestIRLayerOverrides } from './ir';
+import {
+  createTestGEPreservedData, createTestIRScene, migrateTestLayerAsset, type TestIRLayerOverrides,
+} from './ir';
 
 type EffectsLayerPreservedData = GEToIRPreservedData['compositionBindings'][string]['layerDataById'][string];
 
@@ -61,13 +63,7 @@ function convertIRToGE(
     return convertIRSceneToGE(scene).scene;
   }
 
-  const preservedData: GEToIRPreservedData = {
-    version: '1.0.0',
-    particleSourceData: { particleEffectGroups: [], layers: [] },
-    compositionBindings: {
-      [ir.id]: { sourceCompositionId: `source:${ir.id}`, sourceItemOrder: [], layerDataById },
-    },
-  };
+  const preservedData = createTestGEPreservedData(ir, layerDataById);
 
   return convertIRSceneToGE(scene, { preservedData }).scene;
 }
