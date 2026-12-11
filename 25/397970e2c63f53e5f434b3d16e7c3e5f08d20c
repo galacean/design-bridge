@@ -47,11 +47,11 @@ packages/ge-ir/README-zh_CN.md
 packages/ge-ir/README.md
   h_46fe096e0c556c 237,240
 packages/ge-ir/src/common/camera-mapping.ts
-  h_46fe096e0c556c 1-225
+  h_46fe096e0c556c 1-225,2-9,10-14,16-121,123,125-126,127-225
 packages/ge-ir/src/common/coordinate-mapping.ts
   h_46fe096e0c556c 1,8-11,18-23,32,42-43,51-52,54-58,62-63,71-72,74-90,92-99
 packages/ge-ir/src/common/spatial-analysis.ts
-  h_46fe096e0c556c 1-208
+  h_46fe096e0c556c 1-208,2-7,9-21,22-73,75-144,146-172,173,175-208
 packages/ge-ir/src/ge2ir/assemble.ts
   h_46fe096e0c556c 16
 packages/ge-ir/src/ge2ir/convert.ts
@@ -71,7 +71,7 @@ packages/ge-ir/src/ge2ir/types.ts
 packages/ge-ir/src/ir2ge/assemble.ts
   h_46fe096e0c556c 42,119
 packages/ge-ir/src/ir2ge/convert.ts
-  h_46fe096e0c556c 7-8,11,95-106,114-121,138-139,154,164-176,181,188,191-192,207,234
+  h_46fe096e0c556c 7-8,11,95-106,95-100,102-103,105-106,114-121,120-121,138-139,154,164-176,181,188,191-192,207,234
 packages/ge-ir/src/ir2ge/converter/bezier.ts
   h_46fe096e0c556c 138-144
 packages/ge-ir/src/ir2ge/converter/estimate-composition-depth.ts
@@ -81,7 +81,7 @@ packages/ge-ir/src/ir2ge/converter/normalized-animation.ts
 packages/ge-ir/src/ir2ge/converter/precomp.ts
   h_46fe096e0c556c 3,5,123,126,128-145
 packages/ge-ir/src/ir2ge/converter/transform.ts
-  h_46fe096e0c556c 42,46,52,55-56,63-71,81,84-85,89-104,117-127,131,134,139,142-148,162,187-195,203,220
+  h_46fe096e0c556c 42,46,52,55-56,63-71,81,84-85,89-104,89,117-127,131,134,139,142-148,162,187-195,203,220
 packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
   h_46fe096e0c556c 5-7,40-41,43,159-163,171-172,179-180,188,191-194,205,217,219,234,240,268,289,291,305-306,356-360,362,435,441,510-512,533,541,636-637,639,643-644,648-649,652,672-676,698
 packages/ge-ir/src/ir2ge/generator/layer-strategy.ts
@@ -97,9 +97,9 @@ packages/ge-ir/src/ir2ge/types.ts
 packages/ge-ir/src/preserved-data.ts
   h_46fe096e0c556c 4
 packages/ge-ir/src/update-preserved-data.ts
-  h_46fe096e0c556c 3-5,7,14,43-56,66-68,72-77,88-115,119-134,167-177,189,228,236-240,256-262,293-338,382,390-393,433,437
+  h_46fe096e0c556c 3-5,7,14,43-56,66-68,72-77,72-74,76-77,88-115,88-106,108-115,119-134,167-177,189,228,236-240,256-262,293-338,382,390-393,433,437
 packages/ge-ir/tests/animation-regressions.test.ts
-  h_46fe096e0c556c 6-9,21,60-61,67-69,99,101-102,106-107
+  h_46fe096e0c556c 6-9,9,21,60-61,67-69,99,101-102,106-107
 packages/ge-ir/tests/ge2ir/round-trip.test.ts
   h_46fe096e0c556c 20,1803,1991
 packages/ge-ir/tests/ge2ir/supported-fidelity.test.ts
@@ -109,9 +109,9 @@ packages/ge-ir/tests/particle-source-data.test.ts
 packages/ge-ir/tests/preserved-data.test.ts
   h_46fe096e0c556c 2,8,131
 packages/ge-ir/tests/spatial-3d-conformance.test.ts
-  h_46fe096e0c556c 1-1178
+  h_46fe096e0c556c 1-1178,1-9,12-678,680-720,721-1024,1025-1108,1177-1178
 packages/ge-ir/tests/update-preserved-data.test.ts
-  h_46fe096e0c556c 2-4,10,240-387
+  h_46fe096e0c556c 2-4,3-4,10,240-387
 packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
   h_46fe096e0c556c 461
 site/content/manual/ar/author-animation-ir.md
