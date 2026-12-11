@@ -2,7 +2,7 @@ import { IREndBehavior, type IRColor } from '@galacean/animation-ir';
 import { resolveIRResourceUrl, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { DataType, type DataPath, type EndBehavior, type SceneBindingData } from '@galacean/effects-specification';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
-import { get2dTo3dRatio } from '../../common/coordinate-mapping';
+import { resolveGECameraMapping } from '../../common/camera-mapping';
 import { buildSceneCollectionIndex, resolveDataPath, resolveDataPathId } from '../../common/data-path';
 import { mapEndBehaviorToIR } from '../mapping';
 import type { GEAssetRegistry, GEToIROptions, GESceneContext } from '../types';
@@ -15,7 +15,7 @@ export function buildSceneContext(
   compositionStartFrameBySourceId: ReadonlyMap<string, number> = new Map(),
   assetRegistry: GEAssetRegistry = createGEAssetRegistry(),
   diagnostics: ConversionDiagnostic[] = [],
-  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number }> = new Map(),
+  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number; ratio?: number }> = new Map(),
 ): GESceneContext {
   const compositions = scene['compositions'] as Record<string, unknown>[];
   const composition = compositions?.find(candidate => candidate['id'] === compositionId);
@@ -30,7 +30,21 @@ export function buildSceneContext(
   const duration = (composition['duration'] as number) ?? 1;
   const compositionStartTime = (composition['startTime'] as number) ?? 0;
   const frameRate = options.frameRate;
-  const ratio = get2dTo3dRatio(width, height);
+  const rawCamera = isRecord(composition['camera']) ? normalizeJSONValue(composition['camera']) : undefined;
+  const cameraMapping = resolveGECameraMapping(rawCamera, width, height);
+  const ratio = cameraMapping.ratio;
+
+  if (cameraMapping.approximationMessage != null) {
+    diagnostics.push({
+      code: 'GE_CAMERA_APPROXIMATED',
+      severity: 'warning',
+      action: 'approximated',
+      path: `$.compositions[id=${JSON.stringify(compositionId)}].camera`,
+      sourceId: compositionId,
+      feature: 'camera',
+      message: cameraMapping.approximationMessage,
+    });
+  }
 
   const inPoint = compositionStartTime * frameRate;
   // Preserve fractional frames because GE durations need not end on a frame boundary.
@@ -99,11 +113,13 @@ export function buildSceneContext(
     height,
     frameRate,
     ratio,
+    cameraOffset: cameraMapping.cameraOffset,
+    ...(cameraMapping.perspective != null && { perspective: cameraMapping.perspective }),
     duration,
     inPoint,
     outPoint,
     compositionName,
-    ...(isRecord(composition['camera']) && { camera: normalizeJSONValue(composition['camera']) }),
+    ...(rawCamera != null && { camera: rawCamera }),
     endBehavior,
     backgroundColor,
     itemById,

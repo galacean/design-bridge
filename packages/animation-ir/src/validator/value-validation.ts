@@ -35,6 +35,14 @@ export function isPositiveFiniteNumber(value: unknown): value is number {
   return isFiniteNumber(value) && value > 0;
 }
 
+export function isPositiveSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+export function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function isNormalizedColor(value: unknown): value is number[] {
   return isNumberTuple(value, 4) && value.every(isNormalizedNumber);
 }
@@ -63,6 +71,7 @@ export function validateOptionalFiniteNumber(
     ctx.error(code, path, 'must be a finite number in the supported range', layerId);
   }
 }
+
 export function validateOptionalPositiveFiniteNumber(
   ctx: ValidationContext,
   value: unknown,
@@ -84,5 +93,83 @@ export function validateColor(
 ): void {
   if (!isNormalizedColor(value)) {
     ctx.error(code, path, 'must be an RGBA tuple with every channel in the 0..1 range', layerId);
+  }
+}
+
+export function validateSourceRect(
+  ctx: ValidationContext,
+  value: unknown,
+  code: IRValidationErrorCode,
+  path: string,
+  layerId?: string,
+): void {
+  if (!isRecord(value)) {
+    ctx.error(code, path, 'must be an object', layerId);
+
+    return;
+  }
+
+  const u = value['u'];
+  const v = value['v'];
+  const width = value['width'];
+  const height = value['height'];
+  const rotated = value['rotated'];
+
+  const uValid = isFiniteNumber(u) && u >= 0 && u < 1;
+  const vValid = isFiniteNumber(v) && v >= 0 && v < 1;
+  const widthValid = isFiniteNumber(width) && width > 0 && width <= 1;
+  const heightValid = isFiniteNumber(height) && height > 0 && height <= 1;
+
+  if (!uValid) {
+    ctx.error(code, `${path}.u`, 'must be a finite number in [0, 1)', layerId);
+  }
+  if (!vValid) {
+    ctx.error(code, `${path}.v`, 'must be a finite number in [0, 1)', layerId);
+  }
+  if (!widthValid) {
+    ctx.error(code, `${path}.width`, 'must be a finite number in (0, 1]', layerId);
+  }
+  if (!heightValid) {
+    ctx.error(code, `${path}.height`, 'must be a finite number in (0, 1]', layerId);
+  }
+  if (uValid && widthValid && u + width > 1 + 1e-6) {
+    ctx.error(code, `${path}.width`, 'u + width must not exceed 1', layerId);
+  }
+  if (vValid && heightValid && v + height > 1 + 1e-6) {
+    ctx.error(code, `${path}.height`, 'v + height must not exceed 1', layerId);
+  }
+  if (rotated !== undefined && typeof rotated !== 'boolean') {
+    ctx.error(code, `${path}.rotated`, 'must be boolean when present', layerId);
+  }
+}
+
+export function validateGradientColorStops(
+  ctx: ValidationContext,
+  value: unknown,
+  code: IRValidationErrorCode,
+  path: string,
+  layerId?: string,
+): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    ctx.error(code, path, 'must be a non-empty array', layerId);
+
+    return;
+  }
+  let previousPosition = Number.NEGATIVE_INFINITY;
+
+  for (const [index, stop] of value.entries()) {
+    const stopPath = `${path}[${index}]`;
+
+    if (!isNumberTuple(stop, 5)) {
+      ctx.error(code, stopPath, 'must be [position, r, g, b, a]', layerId);
+      continue;
+    }
+    if (!stop.every(isNormalizedNumber)) {
+      ctx.error(code, stopPath, 'must contain values in the 0..1 range', layerId);
+    }
+    if (stop[0] < previousPosition) {
+      ctx.error(code, `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
+    }
+    previousPosition = stop[0];
   }
 }

@@ -234,10 +234,10 @@ requires approximation or GE-owned preserved data. Keeping a raw payload does no
 | Scene and compositions | Supported | Imports all source compositions and resolves the entry composition. |
 | Common layers | Supported | Image, solid, text, shape, null, precomp, and valid ParticleSystem layers. |
 | Hierarchy and timing | Supported | Parent references, painter order, seconds-to-frames, and activation timing. |
-| Transform animation | Partial | Maps supported channels, including base-scale multipliers; raw encodings stay in the sidecar. |
+| Transform animation | Partial | Maps isotropic 3D pixel coordinates (`z_ir = -z_ge / ratio`), 3D spatial tangents, `Rx*Ry*Rz` rotations (`rx = -gx`), and base-scale multipliers; raw encodings stay in the sidecar. |
 | GE runtime graphs | Preserved | Effect, post-processing, model/lighting, FFD, video, camera controllers, and Animator objects remain GE-owned. |
 | Component property tracks | Partial | Reconnects source component tracks and playable assets through preserved data. |
-| Camera and renderer settings | Partial | Retains source cameras, depth/render settings, and referenced geometry in preserved data. |
+| Camera and renderer settings | Partial | Normalizes static axis-aligned cameras into `IRComposition.perspective` (and exports `IRPerspective` without sidecars); retains rotated cameras, depth/render settings, and geometry in preserved data. |
 | Sprite metadata | Partial | Tint, atlas splits, sampling settings, alternate image URLs, and texture sheets use preserved data. |
 | Text and shape paints | Partial | Normalizes text metrics; gradients missing endpoints are dropped with a warning. |
 | Shape property & trim export | Partial | Maps static and keyframed custom path morphing, parametric dimensions/roundness, synchronous `strokeTrimPath` / `fillTrimPath`, stroke width, solid colors/opacity, and gradient endpoints via `ShapeComponent` property tracks (animated gradient color stops use initial stops with a warning). |

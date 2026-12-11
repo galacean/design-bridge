@@ -1,6 +1,5 @@
 import type {
-  IRColor, IREndBehavior, IRFontAsset,
-  IRImageAsset,
+  IRColor, IREndBehavior, IRFontAsset, IRImageAsset, IRPerspective,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { GESceneCollectionIndex } from '../common/data-path';
@@ -33,13 +32,15 @@ export interface GESceneContext {
   irCompositionId: string;
   compositionIdBySourceId: ReadonlyMap<string, string>;
   compositionStartFrameBySourceId: ReadonlyMap<string, number>;
-  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number }>;
+  compositionSizeBySourceId: ReadonlyMap<string, { width: number; height: number; ratio?: number }>;
   compositionStartTime: number;
   resourceBaseUrl?: string;
   width: number;
   height: number;
   frameRate: number;
   ratio: number;
+  cameraOffset: [number, number];
+  perspective?: IRPerspective;
   duration: number;
   inPoint: number;
   outPoint: number;

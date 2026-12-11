@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IREndBehavior, type IRAnimatedProperty, type IRComposition, type IRKeyframe, type IRPropertyValue,
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior,
+  type IRAnimatedProperty, type IRComposition, type IRKeyframe, type IRPropertyValue,
 } from '@galacean/animation-ir';
 import { getIRResourceSourceUrl, getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
@@ -90,7 +91,7 @@ describe('convertDSLToIR', () => {
     const document = convertDSLToIRScene(createComposition());
 
     expect(document.format).toBe('animation-ir');
-    expect(document.schemaVersion).toBe('1.0.0');
+    expect(document.schemaVersion).toBe(ANIMATION_IR_SCHEMA_VERSION);
     expect(document.entryCompositionId).toBe(document.compositions[0].id);
   });
 
