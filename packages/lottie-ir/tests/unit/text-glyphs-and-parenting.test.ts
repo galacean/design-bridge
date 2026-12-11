@@ -83,7 +83,8 @@ describe('Lottie glyph outlines and duplicate parent indices', () => {
 
     expect(component).toMatchObject({
       fills: [{ type: FillType.Solid, color: { r: 1, g: 0, b: 0, a: 1 } }],
-      shapes: Array.from({ length: 4 }, () => expect.objectContaining({ close: true })),
+      // Each glyph's inner hole contour is bridged into its enclosing outer contour for GE cutout fills.
+      shapes: Array.from({ length: 2 }, () => expect.objectContaining({ close: true })),
     });
     expect(JSON.stringify(input)).toBe(before);
   });

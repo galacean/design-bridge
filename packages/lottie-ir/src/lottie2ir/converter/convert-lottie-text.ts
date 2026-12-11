@@ -4,6 +4,7 @@ import {
 import { createIRResourceSource, resolveIRResourceUrl } from '@galacean/animation-ir/adapter';
 import type { LottieFont, LottieLayer } from '../../conversion';
 import { createId } from '../../common/id';
+import { isRecord } from '../../common/json-normalization';
 import { toFiniteNumber } from '../parser/parse-lottie-property';
 import { parseAllLottieTextDocuments, parseLottieTextDocument } from '../parser/parse-lottie-text-document';
 
@@ -114,9 +115,10 @@ export function convertLottieText(
     typeof fc[0] === 'number' && Number.isFinite(fc[0]) &&
     typeof fc[1] === 'number' && Number.isFinite(fc[1]) &&
     typeof fc[2] === 'number' && Number.isFinite(fc[2]);
-  const color: IRColor = hasFillColor
+  const baseColor: IRColor = hasFillColor
     ? [clampUnitChannel(fc[0]), clampUnitChannel(fc[1]), clampUnitChannel(fc[2]), 1]
     : [0, 0, 0, 0];
+  const color = hasFillColor ? applyStaticTextAnimatorFillColor(layer, baseColor) : baseColor;
   const justify = typeof tInfo['j'] === 'number' ? tInfo['j'] : 0;
   const sz = Array.isArray(tInfo['sz']) ? tInfo['sz'] : undefined;
   const boxPosition = Array.isArray(tInfo['ps']) ? tInfo['ps'] : undefined;
@@ -129,18 +131,24 @@ export function convertLottieText(
   // Point text uses a 1.15 em estimate for bold and CJK glyphs.
   const explicitWidth = readPositiveNumber(sz?.[0]);
   const explicitHeight = readPositiveNumber(sz?.[1]);
+  const lines = textContent.split('\n');
+  const maxLineLength = lines.reduce((max, line) => Math.max(max, line.length), 0);
   const estimatedWidth = explicitWidth != null
     ? explicitWidth
-    : fontSize * 1.15 * textContent.length + letterSpacing * Math.max(textContent.length - 1, 0);
-  const estimatedHeight = explicitHeight ?? fontSize;
-  const hasTextBox = explicitWidth != null && explicitHeight != null;
-  const boundsWidth = Math.max(estimatedWidth, 1);
-  const boundsHeight = Math.max(estimatedHeight, 1);
+    : fontSize * 1.15 * maxLineLength + letterSpacing * Math.max(maxLineLength - 1, 0);
   const rawLineHeight = tInfo['lh'];
   const lineHeight = typeof rawLineHeight === 'number' && Number.isFinite(rawLineHeight) && rawLineHeight > 0
     ? rawLineHeight
     : fontSize;
   const pointBaselineOffsetY = fontSize + (lineHeight - fontSize) / 3;
+  const lineCount = Math.max(1, lines.length);
+  // Reserve room below the last baseline so glyph descenders are not clipped in fixed-box renderers.
+  const pointDescenderPadding = fontSize * 0.35;
+  const estimatedHeight = explicitHeight ??
+    (pointBaselineOffsetY + (lineCount - 1) * lineHeight + pointDescenderPadding);
+  const hasTextBox = explicitWidth != null && explicitHeight != null;
+  const boundsWidth = Math.max(estimatedWidth, 1);
+  const boundsHeight = Math.max(estimatedHeight, 1);
   const rawBaselineShift = tInfo['ls'];
   const baselineShift = typeof rawBaselineShift === 'number' && Number.isFinite(rawBaselineShift) &&
     Math.abs(rawBaselineShift) > 1e-6
@@ -200,6 +208,175 @@ function parseLottieTextStroke(tInfo: Record<string, unknown>): IRTextStroke | u
     width: sw,
     ...(tInfo['of'] === true && { paintOrder: 'fill-first' }),
   };
+}
+
+function hasAnimatorExpression(prop: Record<string, unknown>): boolean {
+  return typeof prop['x'] === 'string' && prop['x'].trim() !== '';
+}
+
+function readStaticAnimatorScalar(prop: unknown): number | undefined {
+  if (typeof prop === 'number' && Number.isFinite(prop)) {
+    return prop;
+  }
+  if (!isRecord(prop) || prop['a'] === 1 || hasAnimatorExpression(prop)) {
+    return undefined;
+  }
+  const k = prop['k'];
+
+  if (typeof k === 'number' && Number.isFinite(k)) {
+    return k;
+  }
+  if (Array.isArray(k) && typeof k[0] === 'number' && Number.isFinite(k[0])) {
+    return k[0];
+  }
+
+  return undefined;
+}
+
+function readStaticAnimatorRgb(prop: unknown): [number, number, number] | undefined {
+  if (!isRecord(prop) || prop['a'] === 1 || hasAnimatorExpression(prop) || !Array.isArray(prop['k'])) {
+    return undefined;
+  }
+  const k = prop['k'];
+
+  if (
+    typeof k[0] === 'number' && Number.isFinite(k[0]) &&
+    typeof k[1] === 'number' && Number.isFinite(k[1]) &&
+    typeof k[2] === 'number' && Number.isFinite(k[2])
+  ) {
+    return [clampUnitChannel(k[0]), clampUnitChannel(k[1]), clampUnitChannel(k[2])];
+  }
+
+  return undefined;
+}
+
+function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const s = max === 0 ? 0 : delta / max;
+  let h = 0;
+
+  if (delta > 0) {
+    if (max === r) {
+      h = (g - b + delta * (g < b ? 6 : 0)) / (6 * delta);
+    } else if (max === g) {
+      h = (b - r + delta * 2) / (6 * delta);
+    } else {
+      h = (r - g + delta * 4) / (6 * delta);
+    }
+  }
+
+  return [h, s, max];
+}
+
+function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
+  const i = Math.floor(h * 6);
+  const f = h * 6 - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+
+  switch (((i % 6) + 6) % 6) {
+    case 0:
+      return [v, t, p];
+    case 1:
+      return [q, v, p];
+    case 2:
+      return [p, v, t];
+    case 3:
+      return [p, q, v];
+    case 4:
+      return [t, p, v];
+    default:
+      return [v, p, q];
+  }
+}
+
+function isStaticFullRangeSelector(selector: unknown): boolean {
+  if (!isRecord(selector)) {
+    return false;
+  }
+  // Reject expression selectors (`t === 1`) and non-square falloff shapes (`sh !== 1`).
+  if (selector['t'] === 1) {
+    return false;
+  }
+  const shape = selector['sh'];
+
+  if (shape != null && shape !== 1) {
+    return false;
+  }
+  const units = selector['r'];
+
+  if (units != null && units !== 1) {
+    return false;
+  }
+  if (selector['rn'] === 1) {
+    return false;
+  }
+  const start = selector['s'] == null ? 0 : readStaticAnimatorScalar(selector['s']);
+  const end = selector['e'] == null ? 100 : readStaticAnimatorScalar(selector['e']);
+  const offset = selector['o'] == null ? 0 : readStaticAnimatorScalar(selector['o']);
+  const amount = selector['a'] == null ? 100 : readStaticAnimatorScalar(selector['a']);
+
+  return (
+    start != null && Math.abs(start) <= 1e-6 &&
+    end != null && Math.abs(end - 100) <= 1e-6 &&
+    offset != null && Math.abs(offset) <= 1e-6 &&
+    amount != null && Math.abs(amount - 100) <= 1e-6
+  );
+}
+
+/**
+ * Applies static full-range Lottie text animator fill color properties (`fc`, `fh`, `fs`, `fb`)
+ * matching lottie-web's RGB/HSV evaluation order.
+ */
+function applyStaticTextAnimatorFillColor(layer: LottieLayer, baseColor: IRColor): IRColor {
+  const layerRecord = layer as unknown as Record<string, unknown>;
+  const textData = isRecord(layerRecord['t']) ? layerRecord['t'] : undefined;
+  const animators = Array.isArray(textData?.['a']) ? textData['a'] : undefined;
+
+  if (animators == null || animators.length === 0) {
+    return baseColor;
+  }
+
+  let rgb: [number, number, number] = [baseColor[0], baseColor[1], baseColor[2]];
+
+  for (const animator of animators) {
+    if (!isRecord(animator) || !isStaticFullRangeSelector(animator['s']) || !isRecord(animator['a'])) {
+      continue;
+    }
+    const props = animator['a'];
+    const fc = readStaticAnimatorRgb(props['fc']);
+
+    if (fc != null) {
+      rgb = fc;
+    }
+    const fh = readStaticAnimatorScalar(props['fh']);
+
+    if (fh != null) {
+      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      const nextH = (((h + fh / 360) % 1) + 1) % 1;
+
+      rgb = hsvToRgb(nextH, s, v);
+    }
+    const fs = readStaticAnimatorScalar(props['fs']);
+
+    if (fs != null) {
+      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+
+      rgb = hsvToRgb(h, clampUnitChannel(s + fs / 100), v);
+    }
+    const fb = readStaticAnimatorScalar(props['fb']);
+
+    if (fb != null) {
+      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+
+      rgb = hsvToRgb(h, s, clampUnitChannel(v + fb / 100));
+    }
+  }
+
+  return [rgb[0], rgb[1], rgb[2], baseColor[3]];
 }
 
 function clampUnitChannel(value: unknown): number {
