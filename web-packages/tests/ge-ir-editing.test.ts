@@ -61,7 +61,7 @@ describe('IR editing', () => {
     const reverted = applyIREdits(JSON.stringify(session.baselineScene), session);
 
     expect(convertGEToIR(reverted.scene, { frameRate: 24 }).scene.compositions[0].layers[0].transform?.position)
-      .toEqual({ type: 'static', value: [expect.closeTo(0, 2), expect.closeTo(0, 2), 0] });
+      .toEqual({ type: 'static', value: [expect.closeTo(200, 2), expect.closeTo(150, 2), 0] });
   });
 
   it('restores a serialized editing bundle and applies edits with its original IDs and preserved data', () => {

@@ -2,6 +2,7 @@ import '../../features/ge-runtime/register-plugins';
 import { useEffect, useRef, useState } from 'react';
 import { Player } from '@galacean/effects';
 import { useDebouncedFitSize } from '../../components/use-debounced-fit-size';
+import { useEffectsPlayerResize } from '../../features/ge-preview/resize-effects-player';
 
 interface EffectsPreviewProps {
   scene: Record<string, unknown> | null;
@@ -92,9 +93,7 @@ export default function EffectsPreview({ scene }: EffectsPreviewProps) {
     };
   }, [scene]);
 
-  useEffect(() => {
-    playerRef.current?.resize();
-  }, [displaySize.width, displaySize.height]);
+  useEffectsPlayerResize(playerRef, containerRef, displaySize.width, displaySize.height);
 
   const togglePlay = () => {
     const player = playerRef.current;
