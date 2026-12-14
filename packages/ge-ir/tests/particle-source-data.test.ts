@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DataType, ItemType, ShapeArcMode, ValueType } from '@galacean/effects-specification';
 import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
-import { convertGEToIR, convertIRToGE, type GEToIRPreservedData } from '../src';
-import { assertGEToIRPreservedDataMatchesScene } from '../src/preserved-data';
+import { convertGEToIR, convertIRToGE, get2dTo3dRatio, type GEToIRPreservedData } from '../src';
+import {
+  assertGEToIRPreservedDataMatchesScene, GE_PRESERVED_DATA_VERSION,
+} from '../src/preserved-data';
 
 function createParticleScene(): Record<string, unknown> {
   return {
@@ -165,7 +167,7 @@ describe('GE particle source data', () => {
       id: 'particle-item',
       type: 'particle',
       localBounds: { x: 0, y: 0, width: 640, height: 480 },
-      transform: { position: { type: 'static', value: [0, 0, 2] } },
+      transform: { position: { type: 'static', value: [0, 0, -2 / get2dTo3dRatio(640, 480)] } },
     });
     expect(imported.preservedData.particleSourceData).toEqual({
       particleEffectGroups: [{
@@ -303,7 +305,7 @@ describe('GE particle source data', () => {
       }],
     };
     const preservedData: GEToIRPreservedData = {
-      version: '1.0.0',
+      version: GE_PRESERVED_DATA_VERSION,
       compositionBindings: {
         'a/b': { sourceCompositionId: 'source-1', sourceItemOrder: [], layerDataById: { c: {} } },
         a: { sourceCompositionId: 'source-2', sourceItemOrder: [], layerDataById: { 'b/c': {} } },

@@ -1,9 +1,10 @@
 import type { IRLayer } from '@galacean/animation-ir';
 import { DataType } from '@galacean/effects-specification';
+import { normalizeZero } from '../../common/coordinate-mapping';
 import { resolveDataPathId } from '../../common/data-path';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
 import { translatePositionOverLifetime } from '../converter/normalized-animation';
-import { getStaticAnchor } from '../converter/transform';
+import { computeParentPositionAdjust } from '../converter/transform';
 import type { GeneratedItemBinding, GeneratedMiscData, GeneratedVFXItemData } from '../types';
 
 export function applyParenting(
@@ -65,15 +66,14 @@ export function applyParenting(
 
     childItem.parentId = parentItemId;
 
-    const parentAnchor = getStaticAnchor(parentLayer);
-    const adjustX = -ratio * (parentAnchor[0] - width / 2);
-    const adjustY = ratio * (parentAnchor[1] - height / 2);
+    const [adjustX, adjustY, adjustZ] = computeParentPositionAdjust(parentLayer, ratio, width, height);
 
-    childItem.transform.position.x += adjustX;
-    childItem.transform.position.y += adjustY;
+    childItem.transform.position.x = normalizeZero(childItem.transform.position.x + adjustX);
+    childItem.transform.position.y = normalizeZero(childItem.transform.position.y + adjustY);
+    childItem.transform.position.z = normalizeZero(childItem.transform.position.z + adjustZ);
 
     if (layerDataById[layer.id]?.positionOverLifetime == null) {
-      translateBoundItemPositionTrack(childItemId, [adjustX, adjustY, 0], bindingByItemId, miscById);
+      translateBoundItemPositionTrack(childItemId, [adjustX, adjustY, adjustZ], bindingByItemId, miscById);
     }
   }
 }

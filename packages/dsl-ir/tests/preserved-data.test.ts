@@ -13,8 +13,8 @@ import {
   type DSLToIRWarning, type IRToDSLPreservedData,
 } from '../src';
 import {
-  createTestIRScene, getTestImageAsset, migrateTestLayerAsset, rememberTestIRSceneAssets,
-  type TestIRLayerOverrides,
+  createTestGEPreservedData, createTestIRScene, getTestImageAsset, migrateTestLayerAsset,
+  rememberTestIRSceneAssets, type TestIRLayerOverrides,
 } from './fixtures/ir';
 
 type EffectsLayerPreservedData = GEToIRPreservedData['compositionBindings'][string]['layerDataById'][string];
@@ -135,13 +135,7 @@ function createPreservedData(
   ir: IRComposition,
   layerDataById: Record<string, EffectsLayerPreservedData>,
 ): GEToIRPreservedData {
-  return {
-    version: '1.0.0',
-    particleSourceData: { particleEffectGroups: [], layers: [] },
-    compositionBindings: {
-      [ir.id]: { sourceCompositionId: `source:${ir.id}`, sourceItemOrder: [], layerDataById },
-    },
-  };
+  return createTestGEPreservedData(ir, layerDataById);
 }
 
 function getEffectsLayerPreservedData(

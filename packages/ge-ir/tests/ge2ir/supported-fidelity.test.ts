@@ -189,20 +189,28 @@ describe('supported GE fidelity', () => {
   });
 
   it('keeps GE precomposition world coordinates when the canvases have different sizes', () => {
-    const source: Record<string, unknown> = createScene();
-    const compositions = source['compositions'] as Record<string, unknown>[];
-    const items = source['items'] as Record<string, unknown>[];
-    const components = source['components'] as Record<string, unknown>[];
+    const buildPrecompSource = (keepCustomCamera: boolean): Record<string, unknown> => {
+      const source: Record<string, unknown> = createScene();
+      const compositions = source['compositions'] as Record<string, unknown>[];
+      const items = source['items'] as Record<string, unknown>[];
+      const components = source['components'] as Record<string, unknown>[];
 
-    compositions.push({ id: 'nested', duration: 2, previewSize: [320, 240], components: [{ id: 'nested-runtime' }] });
-    components.push({ id: 'nested-runtime', dataType: DataType.CompositionComponent, item: { id: 'nested' },
-      items: [{ id: 'sprite' }], sceneBindings: [] });
-    components[0]['items'] = [{ id: 'precomp' }];
-    components[0]['sceneBindings'] = [];
-    items.push({ id: 'precomp', type: ItemType.composition, duration: 2, components: [],
-      content: { options: { refId: 'nested' } },
-      transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } });
-    const imported = convertGEToIR(source, { frameRate: 30 });
+      if (!keepCustomCamera) {
+        delete compositions[0]['camera'];
+      }
+      compositions.push({ id: 'nested', duration: 2, previewSize: [320, 240], components: [{ id: 'nested-runtime' }] });
+      components.push({ id: 'nested-runtime', dataType: DataType.CompositionComponent, item: { id: 'nested' },
+        items: [{ id: 'sprite' }], sceneBindings: [] });
+      components[0]['items'] = [{ id: 'precomp' }];
+      components[0]['sceneBindings'] = [];
+      items.push({ id: 'precomp', type: ItemType.composition, duration: 2, components: [],
+        content: { options: { refId: 'nested' } },
+        transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } });
+
+      return source;
+    };
+
+    const imported = convertGEToIR(buildPrecompSource(false), { frameRate: 30 });
     const precompLayer = imported.scene.compositions[0].layers[0];
 
     expect(precompLayer.localBounds).toEqual({ x: 0, y: 0, width: 320, height: 240 });
@@ -233,6 +241,22 @@ describe('supported GE fidelity', () => {
       expect(sizeOverLifetime?.y?.[1]).toBeCloseTo(1, 10);
       expect(sizeOverLifetime?.z?.[1]).toBeCloseTo(1, 10);
     }
+
+    const customCamImported = convertGEToIR(buildPrecompSource(true), { frameRate: 30 });
+    const customCamExported = convertIRToGE(customCamImported.scene, {
+      preservedData: customCamImported.preservedData,
+    }).scene;
+    const customPrecompItem = customCamExported.items.find(item => item.id === 'precomp' || item.name === 'precomp');
+    const customTransformAsset = customCamExported.miscs.find(
+      misc => misc.dataType === DataType.TransformPlayableAsset,
+    ) as { sizeOverLifetime?: { x?: [number, number]; y?: [number, number]; z?: [number, number] } } | undefined;
+
+    expect(customPrecompItem?.transform?.position?.x).toBeCloseTo(0, 5);
+    expect(customPrecompItem?.transform?.position?.y).toBeCloseTo(0, 5);
+    expect(customPrecompItem?.transform?.position?.z).toBeCloseTo(0, 5);
+    expect(customTransformAsset?.sizeOverLifetime?.x?.[1]).toBeCloseTo(1, 10);
+    expect(customTransformAsset?.sizeOverLifetime?.y?.[1]).toBeCloseTo(1, 10);
+    expect(customTransformAsset?.sizeOverLifetime?.z?.[1]).toBeCloseTo(1, 10);
   });
 
   it('uses Item timing when its binding track has no Activation clip', () => {

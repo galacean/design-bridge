@@ -6,6 +6,7 @@ import {
   createIRScene, createIRResourceSource, resolveIRResourceUrl,
 } from '@galacean/animation-ir/adapter';
 import { isIRId } from '@galacean/animation-ir/validator';
+import { convertGEToIR, type GEToIRPreservedData } from '@galacean/ge-ir';
 import { createId } from '../../src/common/utils';
 
 interface LegacyTestPrecompAsset { id?: string; refId?: string }
@@ -132,4 +133,36 @@ export function getTestImageAsset(
   const asset = layer.type === 'image' ? imageAssetById.get(layer.content.assetId) : undefined;
 
   return asset?.type === 'image' ? asset : undefined;
+}
+
+let cachedGEPreservedVersion: GEToIRPreservedData['version'] | undefined;
+
+export function createTestGEPreservedData(
+  ir: IRComposition,
+  layerDataById: GEToIRPreservedData['compositionBindings'][string]['layerDataById'],
+): GEToIRPreservedData {
+  cachedGEPreservedVersion ??= convertGEToIR({
+    version: '3.6',
+    type: 'ge',
+    compositionId: 'probe',
+    compositions: [{
+      id: 'probe',
+      name: 'probe',
+      duration: 1,
+      endBehavior: 2,
+      previewSize: [100, 100],
+      camera: { fov: 60, far: 40, near: 0.1, position: [0, 0, 8], clipMode: 1 },
+      items: [],
+    }],
+    items: [],
+    components: [],
+  }, { frameRate: 30 }).preservedData.version;
+
+  return {
+    version: cachedGEPreservedVersion,
+    particleSourceData: { particleEffectGroups: [], layers: [] },
+    compositionBindings: {
+      [ir.id]: { sourceCompositionId: `source:${ir.id}`, sourceItemOrder: [], layerDataById },
+    },
+  };
 }

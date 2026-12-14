@@ -1,7 +1,7 @@
 import type { IRColor, IRScene } from '@galacean/animation-ir';
 import { DataType, EndBehavior } from '@galacean/effects-specification';
 
-export const GE_PRESERVED_DATA_VERSION = '1.0.0';
+export const GE_PRESERVED_DATA_VERSION = '1.1.0';
 
 export type EffectsSpriteSplit = [sourceX: number, sourceY: number, width: number, height: number, flip: 0 | 1];
 

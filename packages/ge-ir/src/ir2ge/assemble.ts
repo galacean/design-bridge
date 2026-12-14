@@ -10,7 +10,6 @@ import type {
   TimelineAssetData,
 } from '@galacean/effects-specification';
 import { DataType, EndBehavior, JSONSceneVersion } from '@galacean/effects-specification';
-import { DEFAULT_CAMERA_FOV, DEFAULT_CAMERA_Z, DEFAULT_CLIP_MODE } from '../common/coordinate-mapping';
 import { toDataPath } from '../common/data-path';
 import { createId } from '../common/id';
 import { normalizeJSONValue } from '../common/json-normalization';
@@ -40,7 +39,7 @@ export function assembleGEScene(
   const sourceCompositionById = new Map(irScene.compositions.map(comp => [comp.id, comp] as const));
   const compositions: Array<CompositionData & Record<string, unknown>> = [];
 
-  for (const { id, ir, itemBindings, items } of generatedCompositions) {
+  for (const { id, ir, camera, itemBindings, items } of generatedCompositions) {
     const itemById = new Map(items.map(item => [item.id, item]));
     const children: DataPath[] = [];
     const sourceInPoint = sourceCompositionById.get(ir.id)?.inPoint ?? ir.inPoint;
@@ -117,15 +116,7 @@ export function assembleGEScene(
       startTime: ir.inPoint / ir.frameRate,
       endBehavior: mapCompositionEndBehavior(ir.endBehavior),
       previewSize: [ir.width, ir.height],
-      camera: {
-        fov: DEFAULT_CAMERA_FOV,
-        far: 40,
-        near: 0.1,
-        clipMode: DEFAULT_CLIP_MODE,
-        position: [0, 0, DEFAULT_CAMERA_Z],
-        rotation: [0, 0, 0],
-        ...preservedData?.compositionBindings[ir.id]?.camera,
-      },
+      camera,
       components: [toDataPath(compositionComponentId)],
       children,
     };

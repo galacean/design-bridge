@@ -1,8 +1,10 @@
 // Compile-only assertions for the public discriminated unions and assertion API.
-import type {
-  IRAnimatedProperty, IRAsset, IRComposition, IRGradientPaint, IRImageContent,
-  IRLayer, IRParticleBurst, IRScene, IRShape, IRShapeStroke,
-  IRShapeTrimPath, IRTextContent, IRTextStroke, IRTextStyle, IRTransform,
+import {
+  ANIMATION_IR_SCHEMA_VERSION,
+  type IRAnimatedProperty, type IRAsset, type IRComposition, type IRGradientPaint, type IRImageContent,
+  type IRLayer, type IRParticleBurst, type IRPerspective, type IRScene, type IRShape,
+  type IRShapeStroke, type IRShapeTrimPath, type IRTextContent, type IRTextStroke, type IRTextStyle,
+  type IRTransform,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { assertIRScene, validateIRScene } from '@galacean/animation-ir/validator';
@@ -71,7 +73,7 @@ const composition: IRComposition = {
     },
     {
       ...base, id: 'precomp', type: 'precomp', time: { ...base.time, sourceStartFrame: 12, stretch: 2 },
-      content: { compositionId: 'child', clipToBounds: false, endBehavior: 'freeze' },
+      content: { compositionId: 'child', clipToBounds: false, preserve3D: true, endBehavior: 'freeze' },
     },
     {
       ...base, type: 'null',
@@ -83,7 +85,7 @@ const composition: IRComposition = {
   ],
 };
 const scene: IRScene = {
-  format: 'animation-ir', schemaVersion: '1.0.0', entryCompositionId: 'root',
+  format: 'animation-ir', schemaVersion: ANIMATION_IR_SCHEMA_VERSION, entryCompositionId: 'root',
   compositions: [composition, { ...composition, id: 'child', layers: [] }],
   assets: [
     { id: 'image', type: 'image', source: { kind: 'url', url: 'https://example.com/image.png' } },
@@ -92,6 +94,9 @@ const scene: IRScene = {
   ],
 };
 
+const perspective: IRPerspective = { distance: 600, vanishingPoint: [50, 50], near: 2, orthographic: false };
+
+composition.perspective = perspective;
 validateIRScene(scene);
 const input: unknown = scene;
 
@@ -135,3 +140,5 @@ void ({ mode: 'individual' } satisfies IRShapeTrimPath);
 void ({ assetId: 'image', spriteSheet: { rows: 2 } } satisfies IRImageContent);
 // @ts-expect-error Conversion diagnostics describe non-fatal observations.
 void ('error' satisfies ConversionDiagnostic['severity']);
+// @ts-expect-error Perspective vanishingPoint requires two canvas coordinates.
+void ({ vanishingPoint: [50] } satisfies IRPerspective);

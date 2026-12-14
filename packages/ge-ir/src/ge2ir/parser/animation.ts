@@ -8,7 +8,7 @@ import type {
   IRVec3,
 } from '@galacean/animation-ir';
 import { ValueType } from '@galacean/effects-specification';
-import { convert3dTo2dPoint } from '../../common/coordinate-mapping';
+import { convert3dTo2dPoint, negateIRScalarProperty, normalizeZero } from '../../common/coordinate-mapping';
 import {
   parseBezierKeyframes,
   parseHermiteKeyframes,
@@ -127,6 +127,8 @@ function parsePositionAnimation(
         baseWorldPosition[2] + (typeof point[2] === 'number' ? point[2] : 0),
         ctx.width,
         ctx.height,
+        ctx.ratio,
+        ctx.cameraOffset,
       ),
     };
   }
@@ -175,6 +177,8 @@ function parsePositionAnimation(
       baseWorldPosition[2] + (pathPoint[2] ?? 0),
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      ctx.cameraOffset,
     );
 
     let outgoingSpatialTangent: IRSpatialTangent | undefined;
@@ -196,6 +200,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (startPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const endPathPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + endPathPoint[0],
@@ -203,6 +209,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (endPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const firstControlPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + firstControlPoint[0],
@@ -210,6 +218,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (firstControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const secondControlPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + secondControlPoint[0],
@@ -217,16 +227,18 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (secondControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
+        const outDx = normalizeZero(firstControlPoint2d[0] - startPathPoint2d[0]);
+        const outDy = normalizeZero(firstControlPoint2d[1] - startPathPoint2d[1]);
+        const outDz = normalizeZero(firstControlPoint2d[2] - startPathPoint2d[2]);
+        const inDx = normalizeZero(secondControlPoint2d[0] - endPathPoint2d[0]);
+        const inDy = normalizeZero(secondControlPoint2d[1] - endPathPoint2d[1]);
+        const inDz = normalizeZero(secondControlPoint2d[2] - endPathPoint2d[2]);
 
-        outgoingSpatialTangent = [
-          firstControlPoint2d[0] - startPathPoint2d[0],
-          firstControlPoint2d[1] - startPathPoint2d[1],
-        ];
-        nextIncomingSpatialTangent = [
-          secondControlPoint2d[0] - endPathPoint2d[0],
-          secondControlPoint2d[1] - endPathPoint2d[1],
-        ];
+        outgoingSpatialTangent = Math.abs(outDz) > POSITION_EPSILON ? [outDx, outDy, outDz] : [outDx, outDy];
+        nextIncomingSpatialTangent = Math.abs(inDz) > POSITION_EPSILON ? [inDx, inDy, inDz] : [inDx, inDy];
       }
     }
 
@@ -380,7 +392,7 @@ function parseRotationAnimation(
   const xData = rotationOverLifetime['x'] as unknown[] | undefined;
   const yData = rotationOverLifetime['y'] as unknown[] | undefined;
   const zData = rotationOverLifetime['z'] as unknown[] | undefined;
-  const x = separateAxes ? parseScalarChannel(xData, startFrame, endFrame) : undefined;
+  const x = separateAxes ? negateIRScalarProperty(parseScalarChannel(xData, startFrame, endFrame)) : undefined;
   const y = separateAxes ? parseScalarChannel(yData, startFrame, endFrame) : undefined;
   const z = parseScalarChannel(zData, startFrame, endFrame);
 
@@ -489,6 +501,8 @@ function parseLinearMovementPositionAnimation(
         baseWorldPosition[2] + axes[2].staticValue,
         ctx.width,
         ctx.height,
+        ctx.ratio,
+        ctx.cameraOffset,
       ),
     };
   }
@@ -515,6 +529,8 @@ function parseLinearMovementPositionAnimation(
       baseWorldPosition[2] + (alignedAxes[2]?.[index].value ?? axes[2].staticValue),
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      ctx.cameraOffset,
     ),
     ...(refKf.inTangent != null && { inTangent: refKf.inTangent }),
     ...(refKf.outTangent != null && { outTangent: refKf.outTangent }),

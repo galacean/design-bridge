@@ -259,11 +259,11 @@ export interface IRShapeLayer extends IRLayerBase {
   content: IRShapeContent;
 }
 
-/** Particle parameters with authoring bounds; emitter geometry and renderer data remain adapter-owned. */
+/** Self-contained 2D/3D particle system parameters with required authoring bounds. */
 export interface IRParticleLayer extends IRLayerBase {
   type: 'particle';
   content: IRParticleContent;
-  /** Authoring bounds used for placement; particle emission geometry remains adapter-owned. */
+  /** Authoring bounds used for placement and viewport sizing in Layer-local pixels. */
   localBounds: IRLocalBounds;
 }
 
@@ -272,12 +272,18 @@ export interface IRNullLayer extends IRLayerBase {
   type: 'null';
 }
 
-/** References a Scene Composition and controls instance clipping and source timeline end behavior. */
+/** References a Scene Composition and controls instance clipping, 3D pass-through and end behavior. */
 export interface IRPrecompContent {
   /** Resolves a Composition in the owning Scene. */
   compositionId: string;
-  /** Clips this instance to the referenced Composition canvas. */
+  /** Clips this instance to the referenced Composition canvas when preserve3D is not true. */
   clipToBounds: boolean;
+  /**
+   * Passes child 3D transforms through to the nearest ancestor Composition with preserve3D !== true.
+   * Defaults to false (flattens onto an unbounded 2D plane before applying the instance Transform).
+   * Requires clipToBounds: false and omitted instance masks, matte and non-normal blendMode.
+   */
+  preserve3D?: boolean;
   /** Overrides source timeline behavior; does not keep an inactive parent instance visible. */
   endBehavior?: IREndBehavior;
 }

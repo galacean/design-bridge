@@ -31,7 +31,7 @@ The package ships as native ESM. Running it in Node.js requires version 24 or la
 | Import path | Use it for |
 | --- | --- |
 | `@galacean/animation-ir` | Scene types and runtime constants, including `IRScene` and `IRLayerType` |
-| `@galacean/animation-ir/adapter` | Scene creation, resource URLs, and particle unit conversion |
+| `@galacean/animation-ir/adapter` | Scene creation, perspective resolution, resource URLs, and particle unit conversion |
 | `@galacean/animation-ir/validator` | Checking unknown input and either collecting issues or throwing on errors |
 
 ## Create a scene
@@ -89,7 +89,7 @@ Pass shared assets as its second argument.
 | `text` | Text, font, styles, and block layout | Required for fixed or auto-height layout; otherwise optional |
 | `shape` | `content.shapes` holds vector geometry, fills, and strokes | Optional |
 | `particle` | `content` holds capacity, lifetime, and emission parameters | Required, defines the editing area |
-| `precomp` | `content.compositionId` selects the source, `clipToBounds` controls clipping to its canvas | Optional |
+| `precomp` | `content.compositionId` selects the source, `clipToBounds` controls canvas clipping, `preserve3D` passes 3D transforms to the nearest 2D-flattening ancestor | Optional |
 | `null` | Transform parent for other layers | Optional |
 
 `layers[0]` draws at the back and the last layer draws at the front. Set `parentId` to inherit a transform from a layer
@@ -295,23 +295,30 @@ composition's end behavior with `content.endBehavior`.
 
 ### Coordinates and keyframes
 
-The origin is at the top left. X increases to the right and Y downward. The `anchor` is a point in layer-local pixels.
-Its `position` is given in the parent's coordinates.
+Scenes use a right-handed isotropic pixel 3D space: the origin is at the top left, X increases to the right, Y downward,
+and Z into the screen (away from the viewer). Local column vectors compose as
+`local = T(position) * Rx(rotation.x) * Ry(rotation.y) * Rz(rotation.z) * S(scale) * T(-anchor)`.
+Compositions optionally configure `perspective` (`distance`, `vanishingPoint`, `near`, `orthographic`); by default,
+points at `z >= -distance + near` (`near = distance / 80`) scale around the canvas center by `distance / (distance + z)`
+using a 60-degree width-anchored focal distance (`resolveIRPerspective` and `projectIRPoint` in
+`@galacean/animation-ir/adapter`), and polygons crossing the near plane clip via Sutherland-Hodgman before projection.
 
 | Transform property | Unit | Default |
 | --- | --- | --- |
-| `position`, `anchor` | Pixels | `[0, 0, 0]` |
+| `position`, `anchor` | Pixels (`[x, y, z]`) | `[0, 0, 0]` |
 | `scale` | Multiplier | `[1, 1, 1]` |
-| `rotation.x/y/z` | Degrees, with positive Z clockwise on screen | `0` on each axis |
+| `rotation.x/y/z` | Degrees (`Rx * Ry * Rz`), positive angles follow the right-hand rule (`+Z` clockwise on screen) | `0` on each axis |
 | `opacity` | `0..1` | `1` |
 
 The anchor is static. Other channels accept `static` or `keyframed` values. Keyframes must be in strictly increasing
-frame order. On a layer starting at frame 10, a keyframe at frame 15 takes effect five frames later.
+frame order, clamping before the first and after the last keyframe, with `[A.frame, B.frame)` governing each segment
+(`freeze` samples the left-hand limit before `end`).
 
 - **Linear interpolation** is the default. Set `hold: true` on a segment's starting keyframe to hold its value.
 - **Bézier easing** uses `outTangent` on the starting keyframe and `inTangent` on the ending keyframe
-  to control how fast the value changes.
-- **Position paths** use `spatialOut` and `spatialIn`, measured in pixels relative to their respective endpoints.
+  (omitted one-sided handles default to `{ x: 0, y: 0 }` or `{ x: 1, y: 1 }`).
+- **Position paths** use `spatialOut` and `spatialIn` in pixels relative to their endpoints, reparameterized by
+  normalized arc length and extrapolated linearly along unit endpoint tangents on temporal overshoot.
 
 ## Particles
 

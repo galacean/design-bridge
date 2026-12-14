@@ -27,14 +27,14 @@ describe('runtime boundary hardening', () => {
   });
 
   it('rejects unsupported wire schema versions', () => {
-    const scene = createIRScene(makeComposition()) as unknown as Record<string, unknown>;
+    for (const badVersion of ['1.0.0', '2.0.0']) {
+      const scene = createIRScene(makeComposition()) as unknown as Record<string, unknown>;
 
-    scene['schemaVersion'] = '1.1.0';
-
-    expect(validateIRScene(scene).errors).toContainEqual(expect.objectContaining({
-      code: 'IR_SCENE_SCHEMA_VERSION_INVALID',
-      path: 'schemaVersion',
-    }));
+      scene['schemaVersion'] = badVersion;
+      expect(validateIRScene(scene).errors.map(issue => `${issue.code}:${issue.path}`)).toEqual([
+        'IR_SCENE_SCHEMA_VERSION_INVALID:schemaVersion',
+      ]);
+    }
   });
 
   it('validates optional Layer end behavior with source-neutral values', () => {
