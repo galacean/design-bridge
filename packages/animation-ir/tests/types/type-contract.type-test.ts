@@ -2,7 +2,8 @@
 import {
   ANIMATION_IR_SCHEMA_VERSION,
   type IRAnimatedProperty, type IRAsset, type IRComposition, type IRGradientPaint, type IRImageContent,
-  type IRLayer, type IRParticleBurst, type IRPerspective, type IRScene, type IRShape,
+  type IRLayer, type IRParticleBurst, type IRParticleColorExpression, type IRParticleEmitterShape,
+  type IRParticleRotationExpression, type IRParticleSizeExpression, type IRPerspective, type IRScene, type IRShape,
   type IRShapeStroke, type IRShapeTrimPath, type IRTextContent, type IRTextStroke, type IRTextStyle,
   type IRTransform,
 } from '@galacean/animation-ir';
@@ -64,10 +65,41 @@ const composition: IRComposition = {
     {
       ...base, id: 'particle', type: 'particle', localBounds: bounds,
       content: {
-        maxParticles: 50, startLifetime: { type: 'randomBetweenConstants', min: 1, max: 2 },
+        maxParticles: 50, duration: 30, looping: true,
+        startDelay: { type: 'constant', value: 5 },
+        startLifetime: { type: 'randomBetweenConstants', min: 1, max: 2 },
+        startSpeed: { type: 'constant', value: 120 },
+        startSize: { x: { type: 'constant', value: 12 }, y: { type: 'constant', value: 16 } },
+        startRotation: { type: 'randomBetweenConstants', min: 0, max: 360 },
+        startColor: { type: 'randomBetweenColors', min: [1, 0, 0, 1], max: [1, 1, 0, 1] },
+        randomSeed: 42,
         emission: {
           rateOverTime: { type: 'constant', value: 10 },
-          bursts: [{ frameOffset: 0, count: 10, cycleCount: 'infinite', repeatIntervalFrames: 15 }],
+          rateOverDistance: { type: 'constant', value: 0.2 },
+          bursts: [{
+            frameOffset: 0, count: 10, cycleCount: 'infinite', repeatIntervalFrames: 15,
+            probability: 0.8, offset: [0, -8, 0],
+          }],
+        },
+        shape: {
+          type: 'cone', angle: 25, radius: 40, length: 80, emitFrom: 'volume',
+          arc: 360, arcMode: 'random', alignToDirection: true, spread: 15,
+        },
+        renderer: { assetId: 'image', renderMode: 'billboard', pivot: [0.5, 0.5], side: 'both' },
+        velocityOverLifetime: {
+          gravity: [0, 600, 0],
+          gravityModifier: { type: 'curve', keyframes: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] },
+        },
+        sizeOverLifetime: { type: 'constant', value: 1 },
+        rotationOverLifetime: { z: { type: 'constant', value: 90 } },
+        colorOverLifetime: { opacity: { type: 'constant', value: 0.8 } },
+        textureSheetAnimation: {
+          rows: 2, columns: 4, totalFrames: 8, startFrame: { type: 'constant', value: 0 }, cycles: 1,
+        },
+        trails: {
+          lifetime: { type: 'constant', value: 15 }, maxPoints: 16, minVertexDistance: 4,
+          widthOverTrail: { type: 'constant', value: 6 },
+          assetId: 'image', blendMode: 'add',
         },
       },
     },
@@ -142,3 +174,12 @@ void ({ assetId: 'image', spriteSheet: { rows: 2 } } satisfies IRImageContent);
 void ('error' satisfies ConversionDiagnostic['severity']);
 // @ts-expect-error Perspective vanishingPoint requires two canvas coordinates.
 void ({ vanishingPoint: [50] } satisfies IRPerspective);
+void ({ type: 'constant', value: 45 } satisfies IRParticleRotationExpression);
+// @ts-expect-error Cone emitter shapes require both cone angle and base radius.
+void ({ type: 'cone', radius: 20 } satisfies IRParticleEmitterShape);
+// @ts-expect-error Torus emitter shapes require both major radius and tubeRadius.
+void ({ type: 'torus', radius: 40 } satisfies IRParticleEmitterShape);
+// @ts-expect-error Palette particle colors require a color array rather than a single tuple.
+void ({ type: 'randomFromPalette', color: [1, 1, 1, 1] } satisfies IRParticleColorExpression);
+// @ts-expect-error Per-axis particle size requires both x and y expressions.
+void ({ x: { type: 'constant', value: 1 } } satisfies IRParticleSizeExpression);

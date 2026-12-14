@@ -502,6 +502,16 @@ function countImageAssetReferences(irScene: IRScene, assetId: string): number {
 
           count += paints.filter(paint => paint.type === 'texture' && paint.assetId === assetId).length;
         }
+      } else if (layer.type === 'particle') {
+        if (layer.content.renderer?.assetId === assetId) {
+          count++;
+        }
+        if (layer.content.trails?.assetId === assetId) {
+          count++;
+        }
+        if (layer.content.shape?.type === 'points' && layer.content.shape.assetId === assetId) {
+          count++;
+        }
       }
     }
   }

@@ -1,7 +1,7 @@
 import type { IRLayer, IRLocalBounds } from '@galacean/animation-ir';
 import type { IRToGETimeContext } from './bezier';
 import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
-import { convert2dTo3dPoint } from '../../common/coordinate-mapping';
+import { convert2dTo3dPoint, normalizeZero } from '../../common/coordinate-mapping';
 import type { LayerGenerationContext } from '../types';
 
 const DEFAULT_LOCAL_BOUNDS: IRLocalBounds = { x: 0, y: 0, width: 1, height: 1 };
@@ -193,6 +193,18 @@ export function computeAnchorInfo(
 } {
   const anchor = getStaticAnchor3D(layer);
   const staticScaleZ = getStaticScale3DFromIR(layer)[2];
+  const anchorOffsetZ = anchor[2] === 0 ? 0 : -staticScaleZ * anchor[2];
+
+  if (layer.type === 'particle') {
+    return {
+      anchorScaleX: 0.5,
+      anchorScaleY: 0.5,
+      anchorOffsetX: normalizeZero(-anchor[0]),
+      anchorOffsetY: normalizeZero(-anchor[1]),
+      anchorOffsetZ,
+    };
+  }
+
   const { x, y, width, height } = bounds;
   const localAnchorX = anchor[0] - x;
   const localAnchorY = anchor[1] - y;
@@ -200,7 +212,6 @@ export function computeAnchorInfo(
   let anchorScaleY = 0.5;
   let anchorOffsetX = 0;
   let anchorOffsetY = 0;
-  const anchorOffsetZ = anchor[2] === 0 ? 0 : -staticScaleZ * anchor[2];
 
   if (width > 0 && height > 0) {
     anchorScaleX = localAnchorX / width;

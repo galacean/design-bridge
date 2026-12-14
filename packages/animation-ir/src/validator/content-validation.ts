@@ -7,8 +7,8 @@ import type { IRValidationErrorCode } from './contract.js';
 import type { ValidationContext } from './context.js';
 import { validateAnimatedProperty, validateStaticProperty } from './property-validation.js';
 import {
-  isFiniteNumber, isIRId, isNumberTuple, isOneOfConst, isPositiveSafeInteger,
-  isRecord, validateColor, validateGradientColorStops, validateSourceRect,
+  isFiniteNumber, isIRId, isNumberTuple, isOneOfConst, isRecord,
+  validateColor, validateGradientColorStops, validateSourceRect, validateSpriteSheetGrid,
 } from './value-validation.js';
 
 function validateTextStroke(
@@ -642,34 +642,11 @@ function validateSpriteSheetAnimation(
     return;
   }
 
-  const rows = value['rows'];
-  const columns = value['columns'];
-  const totalFrames = value['totalFrames'];
   const animate = value['animate'];
   const loop = value['loop'];
   const cycleFrames = value['cycleFrames'];
 
-  const rowsValid = isPositiveSafeInteger(rows);
-  const columnsValid = isPositiveSafeInteger(columns);
-
-  if (!rowsValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.rows`, 'must be a positive safe integer', layerId);
-  }
-  if (!columnsValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.columns`, 'must be a positive safe integer', layerId);
-  }
-  if (totalFrames !== undefined) {
-    if (!isPositiveSafeInteger(totalFrames)) {
-      ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.totalFrames`, 'must be a positive safe integer', layerId);
-    } else if (rowsValid && columnsValid && totalFrames > rows * columns) {
-      ctx.error(
-        'IR_LAYER_IMAGE_CONTENT_INVALID',
-        `${path}.totalFrames`,
-        'must not exceed rows * columns',
-        layerId,
-      );
-    }
-  }
+  validateSpriteSheetGrid(ctx, value, 'IR_LAYER_IMAGE_CONTENT_INVALID', path, layerId);
   if (animate !== undefined && typeof animate !== 'boolean') {
     ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.animate`, 'must be boolean when present', layerId);
   }

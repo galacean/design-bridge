@@ -167,9 +167,49 @@ export function validateGradientColorStops(
     if (!stop.every(isNormalizedNumber)) {
       ctx.error(code, stopPath, 'must contain values in the 0..1 range', layerId);
     }
-    if (stop[0] < previousPosition) {
-      ctx.error(code, `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
+    if (isNormalizedNumber(stop[0])) {
+      if (stop[0] < previousPosition) {
+        ctx.error(code, `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
+      }
+      previousPosition = stop[0];
     }
-    previousPosition = stop[0];
   }
+}
+
+export function validateSpriteSheetGrid(
+  ctx: ValidationContext,
+  value: Record<string, unknown>,
+  code: IRValidationErrorCode,
+  path: string,
+  layerId?: string,
+): number | undefined {
+  const rows = value['rows'];
+  const columns = value['columns'];
+  const totalFrames = value['totalFrames'];
+  const rowsValid = isPositiveSafeInteger(rows);
+  const columnsValid = isPositiveSafeInteger(columns);
+
+  if (!rowsValid) {
+    ctx.error(code, `${path}.rows`, 'must be a positive safe integer', layerId);
+  }
+  if (!columnsValid) {
+    ctx.error(code, `${path}.columns`, 'must be a positive safe integer', layerId);
+  }
+  const maxFrames = rowsValid && columnsValid ? rows * columns : undefined;
+
+  if (totalFrames === undefined) {
+    return maxFrames;
+  }
+  if (!isPositiveSafeInteger(totalFrames)) {
+    ctx.error(code, `${path}.totalFrames`, 'must be a positive safe integer', layerId);
+
+    return undefined;
+  }
+  if (maxFrames !== undefined && totalFrames > maxFrames) {
+    ctx.error(code, `${path}.totalFrames`, 'must not exceed rows * columns', layerId);
+
+    return undefined;
+  }
+
+  return totalFrames;
 }

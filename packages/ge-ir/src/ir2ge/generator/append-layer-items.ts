@@ -433,11 +433,11 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
   const childItemId = createItemId(layer, ctx);
 
   const anchor = getStaticAnchor3D(layer);
-  const centerX = x + layerWidth / 2;
-  const centerY = y + layerHeight / 2;
+  const centerX = layer.type === 'particle' ? 0 : x + layerWidth / 2;
+  const centerY = layer.type === 'particle' ? 0 : y + layerHeight / 2;
   const childPosition: [number, number, number] = [
-    -ctx.ratio * (anchor[0] - centerX),
-    ctx.ratio * (anchor[1] - centerY),
+    normalizeZero(-ctx.ratio * (anchor[0] - centerX)),
+    normalizeZero(ctx.ratio * (anchor[1] - centerY)),
     normalizeZero(ctx.ratio * anchor[2]),
   ];
 
@@ -469,11 +469,14 @@ function appendNullVisualPair(layer: IRLayer, ctx: LayerGenerationContext): void
 
   ctx.layerToMaskTargets[layerId] = [{ itemId: childItemId, origin: [centerX, centerY], ratio: maskRatio }];
 
+  const childItemDuration = layer.type === 'particle' && layer.content.duration != null
+    ? roundNumber(layer.content.duration / ctx.frameRate, 4)
+    : layerDuration;
   const childItem: GeneratedVFXItemData = {
     id: childItemId,
     dataType: DataType.VFXItemData,
     name: layer.name ?? layer.id,
-    duration: layerDuration,
+    duration: childItemDuration,
     type: mapLayerTypeToGEVFXItemType(layer.type),
     endBehavior: itemEndBehavior,
     delay,
@@ -574,7 +577,7 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
 
   ctx.layerToMaskTargets[layerId] = [{
     itemId,
-    origin: [bounds.x + layerWidth / 2, bounds.y + layerHeight / 2],
+    origin: layer.type === 'particle' ? [0, 0] : [bounds.x + layerWidth / 2, bounds.y + layerHeight / 2],
     ratio: sizeRatio,
   }];
 
@@ -582,11 +585,14 @@ export function appendVisualLayer(layer: IRLayer, ctx: LayerGenerationContext): 
     ctx.layerToComponentId[layerId] = componentId;
   }
 
+  const itemDuration = layer.type === 'particle' && layer.content.duration != null
+    ? roundNumber(layer.content.duration / ctx.frameRate, 4)
+    : layerDuration;
   const item: GeneratedVFXItemData = {
     id: itemId,
     dataType: DataType.VFXItemData,
     name: layer.name ?? layer.id,
-    duration: layerDuration,
+    duration: itemDuration,
     type: mapLayerTypeToGEVFXItemType(layer.type),
     endBehavior: itemEndBehavior,
     delay,

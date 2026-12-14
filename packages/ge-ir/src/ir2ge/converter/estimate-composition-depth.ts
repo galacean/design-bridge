@@ -1,7 +1,149 @@
 import type {
-  IRAnimatedProperty, IRComposition, IRLayer, IRVec3,
+  IRAnimatedProperty, IRComposition, IRLayer, IRParticleContent, IRParticleScalarExpression,
+  IRVec3,
 } from '@galacean/animation-ir';
-import { hasNonZeroScalarAnimation } from '../../common/spatial-analysis';
+import { hasNonDefaultIR3DUpDirection, hasNonZeroScalarAnimation } from '../../common/spatial-analysis';
+
+const SPATIAL_EPSILON = 1e-6;
+
+function maxParticleScalarMagnitude(expression: IRParticleScalarExpression | undefined, fallback = 0): number {
+  if (expression == null) {
+    return fallback;
+  }
+  if (expression.type === 'constant') {
+    return Math.abs(expression.value);
+  }
+  if (expression.type === 'randomBetweenConstants') {
+    return Math.max(Math.abs(expression.min), Math.abs(expression.max));
+  }
+
+  let maxValue = 0;
+
+  for (const keyframe of expression.keyframes) {
+    maxValue = Math.max(
+      maxValue,
+      Math.abs(keyframe.value),
+      keyframe.inControl == null ? 0 : Math.abs(keyframe.inControl.value),
+      keyframe.outControl == null ? 0 : Math.abs(keyframe.outControl.value),
+    );
+  }
+
+  return maxValue;
+}
+
+function estimateParticleLocalDepthExtentPx(
+  content: IRParticleContent,
+  frameRate: number,
+  includePlanarSpeed: boolean,
+): number {
+  const shape = content.shape;
+  const shapeOffsetX = Math.abs(shape?.offset?.[0] ?? 0);
+  const shapeOffsetY = Math.abs(shape?.offset?.[1] ?? 0);
+  const shapeOffsetZ = Math.abs(shape?.offset?.[2] ?? 0);
+  const isShapeTilted =
+    Math.abs(shape?.rotation?.[0] ?? 0) > SPATIAL_EPSILON ||
+    Math.abs(shape?.rotation?.[1] ?? 0) > SPATIAL_EPSILON;
+  const has3DPoints = shape?.type === 'points' &&
+    shape.points.some(pt => pt.length === 3 && Math.abs(pt[2]) > SPATIAL_EPSILON);
+  const isFilledRectangle = shape?.type === 'rectangle' && (shape.thickness ?? 1) > SPATIAL_EPSILON;
+  const isPlanar2DShape =
+    shape == null ||
+    shape.type === 'point' ||
+    shape.type === 'line' ||
+    shape.type === 'circle' ||
+    (shape.type === 'rectangle' && !isFilledRectangle) ||
+    (shape.type === 'points' && !has3DPoints);
+  const velocity = content.velocityOverLifetime;
+  const hasOrbitalXY =
+    maxParticleScalarMagnitude(velocity?.orbital?.x, 0) > SPATIAL_EPSILON ||
+    maxParticleScalarMagnitude(velocity?.orbital?.y, 0) > SPATIAL_EPSILON;
+  const includePlanarMotion = includePlanarSpeed || hasOrbitalXY;
+
+  let spawnExtentZ = shapeOffsetZ;
+  let spawnExtentPlanar = Math.hypot(shapeOffsetX, shapeOffsetY);
+
+  if (shape != null) {
+    if (shape.type === 'sphere' || shape.type === 'hemisphere') {
+      spawnExtentZ += shape.radius;
+      spawnExtentPlanar += shape.radius;
+    } else if (shape.type === 'cone') {
+      const coneReach = Math.max(shape.radius, shape.emitFrom === 'volume' ? (shape.length ?? shape.radius) : 0);
+
+      spawnExtentZ += coneReach;
+      spawnExtentPlanar += coneReach;
+    } else if (shape.type === 'torus') {
+      spawnExtentZ += shape.radius + shape.tubeRadius;
+      spawnExtentPlanar += shape.radius + shape.tubeRadius;
+    } else if (shape.type === 'circle') {
+      spawnExtentPlanar += shape.radius;
+    } else if (shape.type === 'line') {
+      spawnExtentPlanar += shape.length / 2;
+    } else if (shape.type === 'rectangle') {
+      spawnExtentPlanar += Math.hypot(shape.width / 2, shape.height / 2);
+    } else if (shape.type === 'points') {
+      let maxPointPlanar = 0;
+
+      for (const point of shape.points) {
+        maxPointPlanar = Math.max(maxPointPlanar, Math.hypot(point[0], point[1]));
+        if (point.length === 3) {
+          spawnExtentZ = Math.max(spawnExtentZ, shapeOffsetZ + Math.abs(point[2]));
+        }
+      }
+      spawnExtentPlanar += maxPointPlanar;
+    }
+  }
+
+  let maxBurstOffsetZ = 0;
+  let maxBurstOffsetPlanar = 0;
+
+  for (const burst of content.emission.bursts ?? []) {
+    maxBurstOffsetZ = Math.max(maxBurstOffsetZ, Math.abs(burst.offset?.[2] ?? 0));
+    maxBurstOffsetPlanar = Math.max(
+      maxBurstOffsetPlanar,
+      Math.hypot(burst.offset?.[0] ?? 0, burst.offset?.[1] ?? 0),
+    );
+  }
+
+  const maxLifetimeSec = frameRate > 0 ? maxParticleScalarMagnitude(content.startLifetime, 0) / frameRate : 0;
+  const has3DEmissionDirection =
+    includePlanarMotion ||
+    isShapeTilted ||
+    isFilledRectangle ||
+    shape?.type === 'sphere' ||
+    shape?.type === 'hemisphere' ||
+    shape?.type === 'cone' ||
+    shape?.type === 'torus' ||
+    hasNonDefaultIR3DUpDirection(shape?.upDirection) ||
+    (!isPlanar2DShape && (shape?.spread ?? 0) > SPATIAL_EPSILON);
+  const speedReach = has3DEmissionDirection
+    ? maxParticleScalarMagnitude(content.startSpeed, 0) *
+      maxParticleScalarMagnitude(velocity?.speedModifier, 1) *
+      maxLifetimeSec
+    : 0;
+  const linearXReach = maxParticleScalarMagnitude(velocity?.linear?.x, 0) * maxLifetimeSec;
+  const linearYReach = maxParticleScalarMagnitude(velocity?.linear?.y, 0) * maxLifetimeSec;
+  const linearZReach = maxParticleScalarMagnitude(velocity?.linear?.z, 0) * maxLifetimeSec;
+  const linearReach = includePlanarMotion
+    ? Math.hypot(linearXReach, linearYReach, linearZReach)
+    : linearZReach;
+  const gravityMag = includePlanarMotion
+    ? Math.hypot(velocity?.gravity?.[0] ?? 0, velocity?.gravity?.[1] ?? 0, velocity?.gravity?.[2] ?? 0)
+    : Math.abs(velocity?.gravity?.[2] ?? 0);
+  const gravityReach = gravityMag > SPATIAL_EPSILON
+    ? 0.5 * gravityMag * maxParticleScalarMagnitude(velocity?.gravityModifier, 1) *
+      maxLifetimeSec * maxLifetimeSec
+    : 0;
+  const orbitalCenterX = velocity?.orbital?.center?.[0] ?? 0;
+  const orbitalCenterY = velocity?.orbital?.center?.[1] ?? 0;
+  const orbitalCenterZ = velocity?.orbital?.center?.[2] ?? 0;
+  const orbitalCenterReach = hasOrbitalXY
+    ? Math.hypot(orbitalCenterX, orbitalCenterY, orbitalCenterZ) * 2
+    : Math.abs(orbitalCenterZ);
+  const spawnExtent = includePlanarMotion ? Math.hypot(spawnExtentPlanar, spawnExtentZ) : spawnExtentZ;
+  const burstReach = includePlanarMotion ? Math.hypot(maxBurstOffsetPlanar, maxBurstOffsetZ) : maxBurstOffsetZ;
+
+  return spawnExtent + burstReach + speedReach + linearReach + gravityReach + orbitalCenterReach;
+}
 
 function readMaxScaleMagnitudes(scale: IRAnimatedProperty<IRVec3> | undefined): IRVec3 {
   if (scale == null) {
@@ -106,8 +248,8 @@ function readPositionEnvelope(position: IRAnimatedProperty<IRVec3> | undefined):
 
 /**
  * Compute a conservative upper bound on positive pixel depth (+Z, into the screen) across a Composition,
- * accounting for `parentId` chains, `preserve3D` child Precomps, and out-of-plane X/Y layer rotations.
- * Returns `0` for purely 2D compositions.
+ * accounting for `parentId` chains, `preserve3D` child Precomps, out-of-plane X/Y layer rotations, and
+ * 3D particle emission/velocity envelopes. Returns `0` for purely 2D compositions.
  */
 export function estimateMaxCompositionPositiveDepthPx(
   composition: Pick<IRComposition, 'width' | 'height'> & {
@@ -130,6 +272,7 @@ export function estimateMaxCompositionPositiveDepthPx(
     visitedCompositions.add(composition.id);
   }
 
+  const frameRate = composition.frameRate ?? 30;
   const layerById = new Map(layers.map(layer => [layer.id, layer] as const));
   const originEnvelopeMemo = new Map<string, { maxZ: number; scale: IRVec3; tiltedChain: boolean }>();
   const resolveLayerOrigin = (
@@ -224,6 +367,12 @@ export function estimateMaxCompositionPositiveDepthPx(
           new Set(visitedCompositions),
         );
       }
+    } else if (layer.type === 'particle') {
+      localContentDepth = estimateParticleLocalDepthExtentPx(
+        layer.content,
+        frameRate,
+        tilted,
+      );
     }
 
     let contentReachZ: number;

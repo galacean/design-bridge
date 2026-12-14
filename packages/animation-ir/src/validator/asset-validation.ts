@@ -1,6 +1,7 @@
 import type { IRAsset } from '../schema/asset.js';
 import { IRAssetSourceKind, IRAssetType } from '../schema/asset.js';
 import { IRLayerType } from '../schema/layer.js';
+import { IRParticleShapeType } from '../schema/particle.js';
 import { IRPaintType } from '../schema/shape.js';
 import { ValidationContext } from './context.js';
 import { isIRId, isRecord } from './value-validation.js';
@@ -280,6 +281,60 @@ function validateShapeTexturePaintReference(
   }
 }
 
+function validateParticleImageAssetReference(
+  ctx: ValidationContext,
+  assetId: unknown,
+  path: string,
+  assetById: ReadonlyMap<string, ValidatedAssetReference>,
+  layerId?: string,
+): void {
+  if (!isIRId(assetId)) {
+    return;
+  }
+  const target = assetById.get(assetId);
+
+  if (target == null) {
+    ctx.error('IR_PARTICLE_TEXTURE_ASSET_MISSING', path, `does not resolve to an Asset: ${assetId}`, layerId);
+  } else if (target.type !== IRAssetType.Image) {
+    ctx.error(
+      'IR_PARTICLE_TEXTURE_ASSET_TYPE_INVALID',
+      path,
+      `must resolve to an Image Asset, but ${target.path} is '${target.type}'`,
+      layerId,
+    );
+  }
+}
+
+function validateParticleAssetReferences(
+  ctx: ValidationContext,
+  content: Record<string, unknown>,
+  contentPath: string,
+  assetById: ReadonlyMap<string, ValidatedAssetReference>,
+  layerId?: string,
+): void {
+  const renderer = content['renderer'];
+
+  if (isRecord(renderer)) {
+    validateParticleImageAssetReference(
+      ctx,
+      renderer['assetId'],
+      `${contentPath}.renderer.assetId`,
+      assetById,
+      layerId,
+    );
+  }
+  const shape = content['shape'];
+
+  if (isRecord(shape) && shape['type'] === IRParticleShapeType.Points) {
+    validateParticleImageAssetReference(ctx, shape['assetId'], `${contentPath}.shape.assetId`, assetById, layerId);
+  }
+  const trails = content['trails'];
+
+  if (isRecord(trails)) {
+    validateParticleImageAssetReference(ctx, trails['assetId'], `${contentPath}.trails.assetId`, assetById, layerId);
+  }
+}
+
 export function validateAssetReferences(
   ctx: ValidationContext,
   compositions: unknown[],
@@ -299,6 +354,7 @@ export function validateAssetReferences(
       }
       const content = layer['content'];
       const contentPath = `compositions[${compositionIndex}].layers[${layerIndex}].content`;
+      const layerId = isIRId(layer['id']) ? layer['id'] : undefined;
 
       switch (layer['type']) {
         case IRLayerType.Image:
@@ -320,6 +376,10 @@ export function validateAssetReferences(
           break;
         case IRLayerType.Shape:
           validateShapeTextureAssetReferences(textureContext, content, contentPath, assetById);
+
+          break;
+        case IRLayerType.Particle:
+          validateParticleAssetReferences(textureContext, content, contentPath, assetById, layerId);
 
           break;
       }

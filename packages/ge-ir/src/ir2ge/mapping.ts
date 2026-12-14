@@ -22,6 +22,14 @@ const GE_BLENDING_BY_IR_MODE: Record<IRBlendMode, BlendingMode | undefined> = {
   [IRBlendMode.Add]: BlendingMode.ADD,
 };
 
+const MAPPED_GE_BLENDING_MODES = new Set<number>(
+  Object.values(GE_BLENDING_BY_IR_MODE).filter((mode): mode is BlendingMode => mode !== undefined),
+);
+
+export function isMappedGEBlendingMode(value: unknown): boolean {
+  return typeof value === 'number' && MAPPED_GE_BLENDING_MODES.has(value);
+}
+
 export function mapBlendModeToGE(blendMode: IRBlendMode | undefined): BlendingMode | undefined {
   return blendMode != null ? GE_BLENDING_BY_IR_MODE[blendMode] : undefined;
 }

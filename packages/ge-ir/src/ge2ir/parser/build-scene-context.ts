@@ -125,6 +125,7 @@ export function buildSceneContext(
     itemById,
     componentById,
     miscById,
+    rawImages: Array.isArray(images) ? images : [],
     imageById,
     textureById,
     imageAssetById: assetRegistry.imageAssetById,

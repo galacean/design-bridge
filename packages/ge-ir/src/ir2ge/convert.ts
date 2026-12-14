@@ -27,7 +27,8 @@ import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from 
  * Convert the entry Composition of an IR Scene to a GE JSONScene.
  *
  * `options.preservedData` restores compatible GE-owned data; reconcile it after IR edits before exporting.
- * Particle Layers require retained GE data for renderer and resource bindings. Inspect diagnostics for fidelity limits.
+ * Pure IR Particle Layers synthesize playable GE ParticleSystem components directly; inspect diagnostics for
+ * source-only or engine-specific approximations.
  * `options.duration` overrides the entry duration in seconds, otherwise derived from the IR frame bounds.
  *
  * @example
@@ -36,12 +37,11 @@ import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from 
  * ```
  *
  * @param irScene - Source-neutral Animation IR scene.
- * @param options - Duration, preservation, and optional particle source settings.
+ * @param options - Duration, optional preservation sidecar, and optional particle source settings.
  * @returns The GE scene, item-to-layer IDs, and conversion diagnostics.
  *
  * @throws IRValidationError when the input Scene fails Animation IR validation.
- * @throws TypeError when preserved data is invalid or incompatible with its Scene, or a particle layer lacks
- * trusted GE data.
+ * @throws TypeError when preserved data is invalid or incompatible with its Scene.
  */
 export function convertIRToGE(irScene: IRScene, options: IRToGEOptions = {}): IRToGEResult {
   if (options == null || typeof options !== 'object' || Array.isArray(options)) {
@@ -134,6 +134,7 @@ function convertIRToGEInternal(
 
     const ctx: LayerGenerationContext = {
       ir,
+      ...(preservedData?.sourceScene != null && { sourceScene: preservedData.sourceScene }),
       layerDataById: preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
       ratioByCompositionId,
       threeDCompositionIds,

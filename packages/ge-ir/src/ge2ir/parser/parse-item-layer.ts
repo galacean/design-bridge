@@ -42,7 +42,11 @@ export function parseItemToLayer(
 
   const time = mapLayerTimingToIR(delay, duration, ctx.frameRate, ctx.inPoint);
 
-  const componentData = parseComponent(item, ctx);
+  const componentData = parseComponent(
+    item,
+    ctx,
+    time.outFrame - time.inFrame,
+  );
   const visible = (item['visible'] as boolean | undefined) !== false && (componentData?.enabled ?? true);
   const topLevelRefId = typeof item['refId'] === 'string' ? item['refId'] : undefined;
   let type: IRLayerType | undefined;
@@ -286,7 +290,7 @@ export function parseItemToLayer(
     }
   }
 
-  if (itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
+  if (type !== 'particle' && itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
     const signs = [Math.sign(itemSize.x), Math.sign(itemSize.y), 1];
     const scale = transform?.scale ?? { type: 'static' as const, value: [1, 1, 1] as [number, number, number] };
     const reflect = (value: [number, number, number]): [number, number, number] =>
@@ -339,7 +343,7 @@ export function parseItemToLayer(
       type: 'static',
       value: [anchorX, anchorY, 0],
     };
-  } else if (type !== 'null' && localBounds != null) {
+  } else if (type !== 'null' && type !== 'particle' && localBounds != null) {
     const layerWidth = localBounds.width;
     const layerHeight = localBounds.height;
     const anchorScale = componentData?.anchorScale ?? [0.5, 0.5];
@@ -495,7 +499,7 @@ export function parseItemToLayer(
   if (componentData?.blendMode != null) {
     layer.blendMode = componentData.blendMode;
   }
-  const maskOrigin: [number, number] = type === 'shape'
+  const maskOrigin: [number, number] = type === 'shape' || type === 'particle'
     ? [0, 0]
     : localBounds != null
       ? [localBounds.x + localBounds.width / 2, localBounds.y + localBounds.height / 2]
@@ -512,7 +516,7 @@ export function parseItemToLayer(
   }
   const normalizedMaskIdSet = new Set(parsedMaskComponent.normalizedComponentIds);
   const rawMask = componentData?.rawMask;
-  const sourceRenderer = sourceComponent?.['renderer'];
+  const sourceRenderer = type !== 'particle' ? sourceComponent?.['renderer'] : undefined;
   const renderer = isRecord(sourceRenderer) ? normalizeJSONValue(sourceRenderer) : undefined;
 
   if (renderer != null) {
