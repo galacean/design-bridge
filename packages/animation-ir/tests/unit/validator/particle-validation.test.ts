@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type {
   IRParticleColorExpression, IRParticleEmitterShape, IRParticleLayer, IRParticleScalarExpression,
+  IRParticleStartDelayExpression,
 } from '@galacean/animation-ir';
-import { createIRScene } from '@galacean/animation-ir/adapter';
+import { createIRScene, mapIRParticleScalarValues } from '@galacean/animation-ir/adapter';
 import { validateIRScene } from '@galacean/animation-ir/validator';
 import { errorCodes, errorPaths, issueKeys, makeComposition } from './test-scene';
 
@@ -327,5 +328,29 @@ describe('particle layer validation', () => {
       'IR_PARTICLE_EXPRESSION_INVALID:compositions[0].layers[0].content.startSpeed.keyframes[0].progress',
       'IR_PARTICLE_EXPRESSION_INVALID:compositions[0].layers[0].content.textureSheetAnimation.startFrame.value',
     ]);
+
+    // Out-of-range gradient stop position does not poison previousPosition and trigger cascading sort errors.
+    const thirdLayer = makeParticleLayer();
+
+    thirdLayer.id = 'particle:3';
+    (thirdLayer.content as unknown as Record<string, unknown>)['colorOverLifetime'] = {
+      color: [
+        [1.5, 1, 0, 0, 1],
+        [0.5, 0, 1, 0, 1],
+        [0.9, 0, 0, 1, 1],
+      ],
+    };
+    const thirdIssues = validateIRScene(
+      createIRScene(makeComposition({ layers: [thirdLayer] })),
+    ).errors.map(issue => `${issue.code}:${issue.path}`);
+
+    expect(thirdIssues).toEqual([
+      'IR_PARTICLE_COLOR_INVALID:compositions[0].layers[0].content.colorOverLifetime.color[0]',
+    ]);
+
+    const startDelay: IRParticleStartDelayExpression = { type: 'randomBetweenConstants', min: 10, max: 20 };
+    const scaledStartDelay: IRParticleStartDelayExpression = mapIRParticleScalarValues(startDelay, value => value * 2);
+
+    expect(scaledStartDelay).toEqual({ type: 'randomBetweenConstants', min: 20, max: 40 });
   });
 });

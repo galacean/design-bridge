@@ -676,17 +676,34 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
     expect(innerWhenOpen.type === 'precomp' && innerWhenOpen.content.preserve3D).toBe(true);
     expect(outerWhenOpen.type === 'precomp' && outerWhenOpen.content.preserve3D).toBe(true);
 
-    // 3D particle emitter/motion features (torus, 3D points, upDirection[2], 3D spread, X/Y spin, linear.z) are 3D.
+    // 3D particle emitter/motion features (torus, 3D points, upDirection[2], filled rectangle + startSpeed,
+    // horizontal-billboard, X/Y spin, linear.z, and curve control-point overshoot) are 3D.
     for (const partialContent of [
       { shape: { type: 'torus' as const, radius: 50, tubeRadius: 10 } },
       { shape: { type: 'points' as const, points: [[0, 0, 12] as [number, number, number]] } },
       { shape: { type: 'point' as const, upDirection: [0, 0, 1] as [number, number, number] } },
+      { shape: { type: 'point' as const, upDirection: [1, 0, 0] as [number, number, number] } },
+      { shape: { type: 'point' as const, upDirection: [0, 1, 0] as [number, number, number] } },
       {
         startSpeed: { type: 'constant' as const, value: 120 },
-        shape: { type: 'circle' as const, radius: 40, spread: 15 },
+        shape: { type: 'rectangle' as const, width: 40, height: 40 },
       },
+      { renderer: { renderMode: 'horizontal-billboard' as const } },
       { startRotation: { x: { type: 'constant' as const, value: 20 } } },
       { velocityOverLifetime: { linear: { z: { type: 'constant' as const, value: 25 } } } },
+      {
+        velocityOverLifetime: {
+          linear: {
+            z: {
+              type: 'curve' as const,
+              keyframes: [
+                { progress: 0, value: 0, outControl: { progress: 0.3, value: 15 } },
+                { progress: 1, value: 0 },
+              ],
+            },
+          },
+        },
+      },
     ]) {
       const comp = {
         id: 'particle-comp',
@@ -731,17 +748,39 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
         content: {
           maxParticles: 10,
           startLifetime: { type: 'constant' as const, value: 15 },
+          startSpeed: { type: 'constant' as const, value: 120 },
           startRotation: { type: 'constant' as const, value: 45 },
           rotationOverLifetime: { type: 'constant' as const, value: 90 },
           emission: { rateOverTime: { type: 'constant' as const, value: 5 } },
-          shape: { type: 'rectangle' as const, width: 80, height: 60, thickness: 0 },
+          shape: { type: 'circle' as const, radius: 40, spread: 15, upDirection: [0, 0, -1] as [number, number, number] },
         },
       }],
     };
+    const default2DGEBindings = {
+      'planar-particle-comp': {
+        sourceCompositionId: 'planar-particle-comp',
+        sourceItemOrder: ['item-p2d'],
+        layerDataById: {
+          'p-2d': {
+            particleContent: {
+              options: { maxCount: 10, startLifetime: [0, 0.5] },
+              emission: { rateOverTime: [0, 5] },
+              shape: { type: ParticleEmitterShapeType.CIRCLE, radius: 1, upDirection: [0, 0, 1] },
+              renderer: {},
+            },
+          },
+        },
+      },
+    };
 
-    expect(compositionHas3DContent(planarParticleComp, new Map([[planarParticleComp.id, planarParticleComp]]))).toBe(
-      false,
-    );
+    expect(
+      compositionHas3DContent(
+        planarParticleComp,
+        new Map([[planarParticleComp.id, planarParticleComp]]),
+        default2DGEBindings,
+      ),
+    ).toBe(false);
+    expect(estimateMaxCompositionPositiveDepthPx(planarParticleComp)).toBe(0);
 
     // Preserved GE 3D ParticleSystem (e.g. SPHERE) is detected for preserve3D, and edited IR shape overrides it.
     const geParticleComp = {
@@ -1148,6 +1187,49 @@ describe('3D spatial, rotation, curve and camera conformance (GE <-> IR)', () =>
         },
       }],
     })).toBeGreaterThan(2000);
+
+    // Filled rectangle + startSpeed and orbital X/Y swing also contribute to positive Z depth.
+    expect(estimateMaxCompositionPositiveDepthPx({
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      layers: [{
+        id: 'filled-rect-particles',
+        type: 'particle',
+        visible: true,
+        time: { inFrame: 0, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 400, height: 400 },
+        content: {
+          maxParticles: 20,
+          startLifetime: { type: 'constant', value: 60 },
+          startSpeed: { type: 'constant', value: 1200 },
+          emission: { rateOverTime: { type: 'constant', value: 10 } },
+          shape: { type: 'rectangle', width: 100, height: 100 },
+        },
+      }],
+    })).toBeGreaterThanOrEqual(2400);
+    expect(estimateMaxCompositionPositiveDepthPx({
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      layers: [{
+        id: 'orbital-y-particles',
+        type: 'particle',
+        visible: true,
+        time: { inFrame: 0, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 400, height: 400 },
+        content: {
+          maxParticles: 20,
+          startLifetime: { type: 'constant', value: 60 },
+          emission: { rateOverTime: { type: 'constant', value: 10 } },
+          shape: { type: 'circle', radius: 300 },
+          velocityOverLifetime: {
+            linear: { x: { type: 'constant', value: 1000 } },
+            orbital: { y: { type: 'constant', value: 90 } },
+          },
+        },
+      }],
+    })).toBeGreaterThanOrEqual(2300);
 
     // Editing perspective.vanishingPoint invalidates preserved binding.camera instead of reusing stale GE camera data.
     const geCustomFov = structuredClone(defaultExport.scene);

@@ -8,7 +8,7 @@ import { ParticleEmitterShapeType } from '@galacean/effects-specification';
 import { normalizeZero } from './coordinate-mapping';
 import { isRecord } from './json-normalization';
 import {
-  clampIRParticleScalarRange, isConstantParticleScalar, parseGEParticleScalarExpression,
+  clampIRParticleScalarRange, isConstantParticleScalar, parseValidGEParticleScalarExpression,
   scaleIRParticleScalar,
 } from './particle-expression';
 import {
@@ -147,26 +147,55 @@ export function parseParticleBursts(
   frameRate: number,
   ratio: number,
   onDiagnostic?: ParticleFieldDiagnosticReporter,
-): IRParticleBurst[] | undefined {
+  layerDurationFrames?: number,
+): IRParticleBurst[] | null | undefined {
   if (value === undefined) {
     return undefined;
   }
   if (!Array.isArray(value)) {
-    return undefined;
+    return null;
   }
 
   const bursts: IRParticleBurst[] = [];
   let normalizedRuntimeDefaults = false;
   let clampedProbability = false;
+  let approximatedCount = false;
+  let trimmedOutOfRange = false;
   const rawOffsetsByIndex = parseRawGEBurstOffsetsByIndex(rawBurstOffsets, value.length);
   let approximatedCycleOffsets = false;
 
   for (const [burstIndex, burst] of value.entries()) {
     if (!isRecord(burst)) {
-      return undefined;
+      return null;
     }
-    const time = parseLegacyParticleNumber(burst['time']);
-    const count = parseLegacyParticleBurstCount(burst['count']);
+    const time = burst['time'] === undefined ? 0 : parseLegacyParticleNumber(burst['time']);
+    const rawCountDirect = parseLegacyParticleBurstCount(burst['count']);
+    let count: number | undefined;
+
+    if (rawCountDirect != null && rawCountDirect >= 0) {
+      if (Number.isSafeInteger(rawCountDirect)) {
+        count = rawCountDirect;
+      } else {
+        const rounded = Math.round(rawCountDirect);
+
+        if (Number.isSafeInteger(rounded) && rounded >= 0) {
+          count = rounded;
+          approximatedCount = true;
+        }
+      }
+    } else if (burst['count'] !== undefined) {
+      const dynamicCount = parseValidGEParticleScalarExpression(burst['count']);
+
+      if (dynamicCount != null) {
+        const rounded = Math.max(0, Math.round(estimateMeanPositiveScalar(dynamicCount, 0).value));
+
+        if (Number.isSafeInteger(rounded)) {
+          count = rounded;
+          approximatedCount = true;
+        }
+      }
+    }
+
     const rawCycleCount = parseLegacyParticleNumber(burst['cycles']);
     const rawRepeatInterval = parseLegacyParticleNumber(burst['interval']);
     const rawProbability = burst['probability'] === undefined
@@ -182,13 +211,37 @@ export function parseParticleBursts(
       (rawRepeatInterval !== undefined && rawRepeatInterval < 0) ||
       (burst['probability'] !== undefined && rawProbability === undefined)
     ) {
-      return undefined;
+      return null;
     }
 
-    const cycleCount = rawCycleCount == null || rawCycleCount === 0 ? 'infinite' : rawCycleCount;
+    let cycleCount: number | 'infinite' = rawCycleCount == null || rawCycleCount === 0 ? 'infinite' : rawCycleCount;
     const repeatIntervalSeconds = rawRepeatInterval == null || rawRepeatInterval === 0
       ? (cycleCount === 1 ? 0 : 1)
       : rawRepeatInterval;
+    const frameOffset = normalizeZero(time * frameRate);
+    let repeatIntervalFrames = normalizeZero(repeatIntervalSeconds * frameRate);
+
+    if (layerDurationFrames != null && layerDurationFrames > 0) {
+      if (frameOffset >= layerDurationFrames - 1e-9) {
+        trimmedOutOfRange = true;
+        continue;
+      }
+      if (
+        typeof cycleCount === 'number' &&
+        cycleCount > 1 &&
+        repeatIntervalFrames > 0 &&
+        frameOffset + (cycleCount - 1) * repeatIntervalFrames >= layerDurationFrames - 1e-9
+      ) {
+        cycleCount = Math.max(
+          1,
+          Math.floor((layerDurationFrames - frameOffset - 1e-9) / repeatIntervalFrames) + 1,
+        );
+        if (cycleCount === 1) {
+          repeatIntervalFrames = 0;
+        }
+        trimmedOutOfRange = true;
+      }
+    }
     let probability: number | undefined;
 
     if (rawProbability !== undefined) {
@@ -225,15 +278,35 @@ export function parseParticleBursts(
     }
 
     bursts.push({
-      frameOffset: normalizeZero(time * frameRate),
+      frameOffset,
       count,
       cycleCount,
-      repeatIntervalFrames: normalizeZero(repeatIntervalSeconds * frameRate),
+      repeatIntervalFrames,
       ...(probability != null && { probability }),
       ...(hasNonZeroOffset && primaryOffset != null && { offset: primaryOffset }),
     });
   }
 
+  if (approximatedCount) {
+    onDiagnostic?.({
+      code: 'GE_PARTICLE_BURST_COUNT_APPROXIMATED',
+      severity: 'warning',
+      action: 'approximated',
+      subpath: 'emission.bursts',
+      feature: 'particle-bursts',
+      message: 'GE dynamic or non-integer burst.count was approximated as a constant integer in Animation IR.',
+    });
+  }
+  if (trimmedOutOfRange) {
+    onDiagnostic?.({
+      code: 'GE_PARTICLE_BURST_OUT_OF_RANGE_TRIMMED',
+      severity: 'info',
+      action: 'normalized',
+      subpath: 'emission.bursts',
+      feature: 'particle-bursts',
+      message: 'GE burst triggers at or beyond the Layer visible range were trimmed to satisfy Animation IR bounds.',
+    });
+  }
   if (normalizedRuntimeDefaults) {
     onDiagnostic?.({
       code: 'GE_PARTICLE_BURST_RUNTIME_DEFAULTS_NORMALIZED',
@@ -267,7 +340,7 @@ export function parseParticleBursts(
     });
   }
 
-  return bursts;
+  return bursts.length === 0 && trimmedOutOfRange ? undefined : bursts;
 }
 
 export function parseParticleStartDelay(
@@ -278,7 +351,7 @@ export function parseParticleStartDelay(
   if (rawDelay == null) {
     return undefined;
   }
-  const parsed = parseGEParticleScalarExpression(rawDelay);
+  const parsed = parseValidGEParticleScalarExpression(rawDelay);
 
   if (parsed == null) {
     return undefined;
@@ -327,8 +400,8 @@ export function parseParticleStartSize(
   onDiagnostic?: ParticleFieldDiagnosticReporter,
 ): IRParticleSizeExpression | undefined {
   if (options['start3DSize'] === true) {
-    const rawX = parseGEParticleScalarExpression(options['startSizeX']) ?? { type: 'constant', value: 0 };
-    const rawY = parseGEParticleScalarExpression(options['startSizeY']) ?? { type: 'constant', value: 0 };
+    const rawX = parseValidGEParticleScalarExpression(options['startSizeX']) ?? { type: 'constant', value: 0 };
+    const rawY = parseValidGEParticleScalarExpression(options['startSizeY']) ?? { type: 'constant', value: 0 };
     const clampedX = clampIRParticleScalarRange(rawX, 0);
     const clampedY = clampIRParticleScalarRange(rawY, 0);
 
@@ -354,9 +427,18 @@ export function parseParticleStartSize(
     return { type: 'constant', value: 0 };
   }
 
-  const rawSize = parseGEParticleScalarExpression(options['startSize']);
+  const rawSize = parseValidGEParticleScalarExpression(options['startSize']);
 
   if (rawSize == null) {
+    onDiagnostic?.({
+      code: 'GE_PARTICLE_START_SIZE_UNSUPPORTED',
+      severity: 'warning',
+      action: 'unsupported',
+      subpath: 'options.startSize',
+      feature: 'particle-size',
+      message: 'GE options.startSize uses an unsupported or invalid expression and was kept in preservedData.',
+    });
+
     return undefined;
   }
   const clampedSize = clampIRParticleScalarRange(rawSize, 0);
@@ -373,7 +455,10 @@ export function parseParticleStartSize(
   }
 
   const sizeX = scaleIRParticleScalar(clampedSize.expression, 1 / ratio);
-  const rawAspect = parseGEParticleScalarExpression(options['sizeAspect']);
+  // GE initializes `createValueGetter(options.sizeAspect || 1)`, so bare numeric `0` evaluates to `1`
+  // whereas an explicit tuple `[ValueType.CONSTANT, 0]` is truthy and evaluates to `0`.
+  const rawAspectField = options['sizeAspect'] === 0 ? 1 : options['sizeAspect'];
+  const rawAspect = parseValidGEParticleScalarExpression(rawAspectField);
 
   if (rawAspect == null || isConstantParticleScalar(rawAspect, 1)) {
     return sizeX;
@@ -433,9 +518,9 @@ export function parseParticleStartRotation(
   options: Record<string, unknown>,
   onDiagnostic?: ParticleFieldDiagnosticReporter,
 ): IRParticleRotationExpression | undefined {
-  const rx = parseGEParticleScalarExpression(options['startRotationX']);
-  const ry = parseGEParticleScalarExpression(options['startRotationY']);
-  const rz = parseGEParticleScalarExpression(options['startRotationZ']);
+  const rx = parseValidGEParticleScalarExpression(options['startRotationX']);
+  const ry = parseValidGEParticleScalarExpression(options['startRotationY']);
+  const rz = parseValidGEParticleScalarExpression(options['startRotationZ']);
   const hasX = rx != null && !isConstantParticleScalar(rx, 0);
   const hasY = ry != null && !isConstantParticleScalar(ry, 0);
   const hasZ = rz != null && !isConstantParticleScalar(rz, 0);
@@ -541,9 +626,9 @@ export function parseShapeTurbulence(
   const rawX = rawShape['turbulenceX'];
   const rawY = rawShape['turbulenceY'];
   const rawZ = rawShape['turbulenceZ'];
-  const turbX = parseGEParticleScalarExpression(rawX);
-  const turbY = parseGEParticleScalarExpression(rawY);
-  const turbZ = parseGEParticleScalarExpression(rawZ);
+  const turbX = parseValidGEParticleScalarExpression(rawX);
+  const turbY = parseValidGEParticleScalarExpression(rawY);
+  const turbZ = parseValidGEParticleScalarExpression(rawZ);
   const hasRawTurb =
     (rawX != null && !isConstantParticleScalar(turbX, 0)) ||
     (rawY != null && !isConstantParticleScalar(turbY, 0)) ||
@@ -734,7 +819,9 @@ export function parseGEParticleTextureSheetAnimation(
     };
   }
 
-  const rawCycles = parseGEParticleScalarExpression(rawSheet['cycles']);
+  // GE initializes `createValueGetter(tsa.cycles || 1)`, so bare numeric `0` evaluates to `1`.
+  const rawCyclesField = rawSheet['cycles'] === 0 ? 1 : rawSheet['cycles'];
+  const rawCycles = parseValidGEParticleScalarExpression(rawCyclesField);
   let cycles: number | undefined;
   let approximated = rawSheet['cycles'] != null && rawCycles == null;
 
@@ -751,8 +838,8 @@ export function parseGEParticleTextureSheetAnimation(
   }
 
   const lifetimeInfo = estimateMeanPositiveScalar(startLifetimeSecondsExpr, 1);
-  const rawDelay = parseGEParticleScalarExpression(rawSheet['animationDelay']);
-  const rawDuration = parseGEParticleScalarExpression(rawSheet['animationDuration']);
+  const rawDelay = parseValidGEParticleScalarExpression(rawSheet['animationDelay']);
+  const rawDuration = parseValidGEParticleScalarExpression(rawSheet['animationDuration']);
   // GE defaults omitted `animationDuration` to 1 second (`createValueGetter(tsa.animationDuration || 1)`).
   const durationSecondsInfo = rawDuration == null
     ? { value: 1, isConstant: true }

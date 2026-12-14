@@ -1,6 +1,8 @@
 import type { IRAnimatedProperty, IRLayer, IRLocalBounds } from '@galacean/animation-ir';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
-import { computeAnchorInfo, getLayerLocalBounds, getStaticAnchor3D } from '../converter/transform';
+import {
+  computeAnchorInfo, getLayerLocalBounds, getStaticAnchor3D, getStaticScale3DFromIR,
+} from '../converter/transform';
 
 /**
  * Anchor encoding strategy.
@@ -77,9 +79,11 @@ function needsPivotContainer(layer: IRLayer, bounds: IRLocalBounds, anchor: [num
     const hasRotation =
       hasNonZeroStaticValue(rotation?.x) || hasNonZeroStaticValue(rotation?.y) || hasNonZeroStaticValue(rotation?.z) ||
       hasMultipleKeyframes(rotation?.x) || hasMultipleKeyframes(rotation?.y) || hasMultipleKeyframes(rotation?.z);
+    const [staticScaleX, staticScaleY] = getStaticScale3DFromIR(layer);
     const hasNonUnitOrAnimatedScale =
       hasMultipleKeyframes(scale) ||
-      (scale?.type === 'static' && (Math.abs(scale.value[0] - 1) > 1e-6 || Math.abs(scale.value[1] - 1) > 1e-6));
+      Math.abs(staticScaleX - 1) > 1e-6 ||
+      Math.abs(staticScaleY - 1) > 1e-6;
 
     return hasRotation || hasNonUnitOrAnimatedScale;
   }

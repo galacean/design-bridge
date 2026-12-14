@@ -34,7 +34,6 @@ interface ParseParticleComponentOptions {
   componentId: string;
   item?: Record<string, unknown>;
   layerDurationFrames?: number;
-  hasAnimatedPosition?: boolean;
   ctx: GESceneContext;
   resolveTextureAssetId: (textureRef: unknown) => string | undefined;
 }
@@ -80,7 +79,6 @@ function invertGELocalPoint(
 
 function resolveEmitterWorldInverse(
   item: Record<string, unknown> | undefined,
-  hasAnimatedPosition: boolean | undefined,
   ctx: GESceneContext,
 ): {
   mapWorldToEmitterLocal: (worldPoint: readonly [number, number, number]) => [number, number, number];
@@ -103,7 +101,7 @@ function resolveEmitterWorldInverse(
   chain.reverse();
 
   const steps: GELocalTransformStep[] = [];
-  let dynamic = item == null && hasAnimatedPosition === true;
+  let dynamic = false;
 
   for (const node of chain) {
     const nodeId = typeof node['id'] === 'string' ? node['id'] : undefined;
@@ -242,7 +240,7 @@ export function parseParticleComponent(
   params: ParseParticleComponentOptions,
 ): ParsedGEParticleComponent | undefined {
   const {
-    component, componentId, item, layerDurationFrames, hasAnimatedPosition, ctx, resolveTextureAssetId,
+    component, componentId, item, layerDurationFrames, ctx, resolveTextureAssetId,
   } = params;
   const options = component['options'];
   const emission = component['emission'];
@@ -253,7 +251,10 @@ export function parseParticleComponent(
 
   const maxCount = options['maxCount'];
   const startLifetime = parseGEParticleScalarExpression(options['startLifetime']);
-  const rateOverTime = parseGEParticleScalarExpression(emission['rateOverTime']);
+  const rawRateOverTimeField = emission['rateOverTime'];
+  const rateOverTime = rawRateOverTimeField === undefined
+    ? { type: 'constant' as const, value: 0 }
+    : parseGEParticleScalarExpression(rawRateOverTimeField);
 
   if (
     typeof maxCount !== 'number' ||
@@ -265,7 +266,7 @@ export function parseParticleComponent(
     return undefined;
   }
 
-  const emitterInfo = resolveEmitterWorldInverse(item, hasAnimatedPosition, ctx);
+  const emitterInfo = resolveEmitterWorldInverse(item, ctx);
   const componentPath = `$.components[id=${JSON.stringify(componentId)}]`;
   const reportDiagnostic = (diagnostic: ParticleFieldDiagnostic): void => {
     pushParticleImportDiagnostic(
@@ -291,9 +292,10 @@ export function parseParticleComponent(
     ctx.frameRate,
     ctx.ratio,
     reportDiagnostic,
+    layerDurationFrames,
   );
 
-  if (emission['bursts'] !== undefined && parsedBursts == null) {
+  if (parsedBursts === null) {
     return undefined;
   }
 

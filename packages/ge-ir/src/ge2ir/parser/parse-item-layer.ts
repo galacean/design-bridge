@@ -42,13 +42,10 @@ export function parseItemToLayer(
 
   const time = mapLayerTimingToIR(delay, duration, ctx.frameRate, ctx.inPoint);
 
-  const rawTimelinePosition = timeline?.transformAsset?.['positionOverLifetime'];
-  const hasAnimatedPosition = isRecord(rawTimelinePosition) && Object.keys(rawTimelinePosition).length > 0;
   const componentData = parseComponent(
     item,
     ctx,
     time.outFrame - time.inFrame,
-    hasAnimatedPosition,
   );
   const visible = (item['visible'] as boolean | undefined) !== false && (componentData?.enabled ?? true);
   const topLevelRefId = typeof item['refId'] === 'string' ? item['refId'] : undefined;
@@ -293,7 +290,7 @@ export function parseItemToLayer(
     }
   }
 
-  if (itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
+  if (type !== 'particle' && itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
     const signs = [Math.sign(itemSize.x), Math.sign(itemSize.y), 1];
     const scale = transform?.scale ?? { type: 'static' as const, value: [1, 1, 1] as [number, number, number] };
     const reflect = (value: [number, number, number]): [number, number, number] =>

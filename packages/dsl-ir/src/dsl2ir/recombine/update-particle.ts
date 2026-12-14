@@ -67,9 +67,17 @@ export function updateIRParticle(
   }
   if (!areParticleBurstsEqual(editedParticle.emission.bursts, baselineParticle.emission.bursts)) {
     const previousValue = irLayer.content.emission.bursts;
-    const updatedBursts = editedParticle.emission.bursts == null
+    const mappedBursts = editedParticle.emission.bursts == null
       ? undefined
       : mapDSLParticleBurstsToIR(editedParticle.emission.bursts, frameRate);
+    const updatedBursts = mappedBursts == null
+      ? undefined
+      : preserveIRBurstExtras(
+          mappedBursts,
+          editedParticle.emission.bursts ?? [],
+          baselineParticle.emission.bursts,
+          previousValue,
+        );
 
     if (updatedBursts == null) {
       delete irLayer.content.emission.bursts;
@@ -87,6 +95,63 @@ export function updateIRParticle(
   }
 }
 
+function preserveIRBurstExtras(
+  mappedBursts: NonNullable<Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts']>,
+  editedBursts: readonly ParticleBurst[],
+  baselineBursts: readonly ParticleBurst[] | undefined,
+  previousIRBursts: Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts'],
+): NonNullable<Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts']> {
+  if (previousIRBursts == null || previousIRBursts.length === 0) {
+    return mappedBursts;
+  }
+
+  const copyExtras = (
+    target: (typeof mappedBursts)[number],
+    source: (typeof previousIRBursts)[number] | undefined,
+  ): (typeof mappedBursts)[number] => {
+    if (source == null) {
+      return target;
+    }
+
+    return {
+      ...target,
+      ...(source.probability !== undefined && { probability: source.probability }),
+      ...(source.offset !== undefined && {
+        offset: [source.offset[0], source.offset[1], source.offset[2]] as [number, number, number],
+      }),
+    };
+  };
+
+  if (baselineBursts != null && editedBursts.length === baselineBursts.length) {
+    return mappedBursts.map((burst, index) => copyExtras(burst, previousIRBursts[index]));
+  }
+
+  const usedBaselineIndices = new Set<number>();
+
+  return mappedBursts.map((burst, index) => {
+    const edited = editedBursts[index];
+
+    if (baselineBursts == null || edited == null) {
+      return burst;
+    }
+    const matchedIndex = baselineBursts.findIndex((candidate, candidateIndex) =>
+      !usedBaselineIndices.has(candidateIndex) && isParticleBurstEqual(edited, candidate),
+    );
+
+    if (matchedIndex < 0) {
+      return burst;
+    }
+    usedBaselineIndices.add(matchedIndex);
+
+    return copyExtras(burst, previousIRBursts[matchedIndex]);
+  });
+}
+
+function isParticleBurstEqual(left: ParticleBurst, right: ParticleBurst): boolean {
+  return Object.is(left.time, right.time) && Object.is(left.count, right.count) &&
+    Object.is(left.cycles, right.cycles) && Object.is(left.interval, right.interval);
+}
+
 function areParticleBurstsEqual(
   left: ParticleBurst[] | undefined,
   right: ParticleBurst[] | undefined,
@@ -101,7 +166,6 @@ function areParticleBurstsEqual(
   return left.every((burst, index) => {
     const other = right[index];
 
-    return other != null && Object.is(burst.time, other.time) && Object.is(burst.count, other.count) &&
-      Object.is(burst.cycles, other.cycles) && Object.is(burst.interval, other.interval);
+    return other != null && isParticleBurstEqual(burst, other);
   });
 }

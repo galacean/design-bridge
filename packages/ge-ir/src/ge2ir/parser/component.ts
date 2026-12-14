@@ -60,7 +60,6 @@ export function parseComponent(
   item: Record<string, unknown>,
   ctx: GESceneContext,
   layerDurationFrames?: number,
-  hasAnimatedPosition?: boolean,
 ): ParsedComponentData | undefined {
   const componentRefs = item['components'] as DataPath[] | undefined;
 
@@ -98,7 +97,6 @@ export function parseComponent(
         componentId,
         item,
         layerDurationFrames,
-        hasAnimatedPosition,
         ctx,
         resolveTextureAssetId: textureRef => resolveImageAssetIdFromTexture(textureRef, ctx),
       });

@@ -105,11 +105,17 @@ export function scaleIRParticleStartColorOpacity(
   }
 }
 
+function isFiniteColorTuple(value: unknown): value is number[] {
+  return Array.isArray(value) &&
+    (value.length === 3 || value.length === 4) &&
+    value.every(entry => typeof entry === 'number' && Number.isFinite(entry));
+}
+
 export function parseGEParticleStartColor(value: unknown): IRParticleColorExpression | undefined {
   if (value == null) {
     return undefined;
   }
-  if (isFiniteNumberTuple(value, 3) && (value.length === 3 || value.length === 4)) {
+  if (isFiniteColorTuple(value)) {
     return {
       type: IRParticleColorExpressionType.Constant,
       color: normalizeStartColorTuple(value),
@@ -122,7 +128,7 @@ export function parseGEParticleStartColor(value: unknown): IRParticleColorExpres
   const kind: unknown = value[0];
   const payload: unknown = value[1];
 
-  if (kind === ValueType.RGBA_COLOR && isFiniteNumberTuple(payload, 3)) {
+  if (kind === ValueType.RGBA_COLOR && isFiniteColorTuple(payload)) {
     return {
       type: IRParticleColorExpressionType.Constant,
       color: normalizeStartColorTuple(payload),
@@ -132,7 +138,7 @@ export function parseGEParticleStartColor(value: unknown): IRParticleColorExpres
     const rawEntries: number[][] = [];
 
     for (const entry of payload) {
-      if (!isFiniteNumberTuple(entry, 3)) {
+      if (!isFiniteColorTuple(entry)) {
         return undefined;
       }
       rawEntries.push(entry);
@@ -158,14 +164,17 @@ export function parseGEParticleStartColor(value: unknown): IRParticleColorExpres
  * Parse GE `colorOverLifetime.color`, `trails.colorOverTrail`, or `trails.colorOverLifetime`
  * (`0..255` unsigned byte RGBA stops in `imageDataFromGradient`) into `0..1` `IRGradientColorStop[]`.
  */
-export function parseGEParticleGradient255(value: unknown): IRGradientColorStop[] | undefined {
+export function parseGEParticleGradient255(
+  value: unknown,
+  allowConstantRGBA = true,
+): IRGradientColorStop[] | undefined {
   if (!Array.isArray(value) || value.length !== 2) {
     return undefined;
   }
   const kind: unknown = value[0];
   const payload: unknown = value[1];
 
-  if (kind === ValueType.RGBA_COLOR && isFiniteNumberTuple(payload, 3)) {
+  if (allowConstantRGBA && kind === ValueType.RGBA_COLOR && isFiniteColorTuple(payload)) {
     const r = clampUnit(payload[0] / 255);
     const g = clampUnit(payload[1] / 255);
     const b = clampUnit(payload[2] / 255);

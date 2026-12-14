@@ -81,14 +81,15 @@ function applyShapeTurbulenceToGE(
   const hasSpread = spread > 1e-6;
   const isPlanarXY = isPlanarXYGEShapeType(geType);
 
-  // Keep raw preserved turbulence when its imported `{ rotation, spread }` still matches the IR shape.
+  // Keep raw preserved turbulence when its shape type matches and its imported `{ rotation, spread }` still matches IR.
   if (
     preservedShape != null &&
+    preservedShape['type'] === geType &&
     (preservedShape['turbulenceX'] != null ||
       preservedShape['turbulenceY'] != null ||
       preservedShape['turbulenceZ'] != null)
   ) {
-    const isPointLikeEdge = isPointLikeGEEdgeShape(preservedShape, geType);
+    const isPointLikeEdge = isPointLikeGEEdgeShape(preservedShape, preservedShape['type']);
     const parsedPreserved = parseShapeTurbulence(preservedShape, isPlanarXY, !isPointLikeEdge);
     const normalizedRot = hasRotation ? rotation : undefined;
     const normalizedSpread = hasSpread ? spread : undefined;

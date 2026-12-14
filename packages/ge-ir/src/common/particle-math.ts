@@ -5,7 +5,7 @@ import { ValueType } from '@galacean/effects-specification';
 import { normalizeZero } from './coordinate-mapping';
 import { isRecord } from './json-normalization';
 import { roundNumber } from './math';
-import { isConstantParticleScalar, parseGEParticleScalarExpression } from './particle-expression';
+import { isConstantParticleScalar, parseValidGEParticleScalarExpression } from './particle-expression';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -414,7 +414,7 @@ export function parseGECumulativeAngleToIRAngularVelocity(
   if (rawExpr == null) {
     return { expression: undefined, approximatedStepOrCurve: false, invalid: false };
   }
-  const parsed = parseGEParticleScalarExpression(rawExpr);
+  const parsed = parseValidGEParticleScalarExpression(rawExpr);
 
   if (parsed == null) {
     return { expression: undefined, approximatedStepOrCurve: false, invalid: true };

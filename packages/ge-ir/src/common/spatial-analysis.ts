@@ -33,7 +33,11 @@ function hasNonZeroParticleScalar(expression: IRParticleScalarExpression | undef
     return Math.abs(expression.min) > SPATIAL_EPSILON || Math.abs(expression.max) > SPATIAL_EPSILON;
   }
 
-  return expression.keyframes.some(keyframe => Math.abs(keyframe.value) > SPATIAL_EPSILON);
+  return expression.keyframes.some(keyframe =>
+    Math.abs(keyframe.value) > SPATIAL_EPSILON ||
+    (keyframe.inControl != null && Math.abs(keyframe.inControl.value) > SPATIAL_EPSILON) ||
+    (keyframe.outControl != null && Math.abs(keyframe.outControl.value) > SPATIAL_EPSILON),
+  );
 }
 
 function hasNonZeroOutOfPlaneRotation(rotation: IRParticleRotationExpression | undefined): boolean {
@@ -85,6 +89,33 @@ function hasNonZeroGEParticleScalar(value: unknown): boolean {
   return false;
 }
 
+function readGEVec3(value: unknown): [number, number, number] | undefined {
+  if (Array.isArray(value) && value.length >= 3) {
+    const x: unknown = value[0];
+    const y: unknown = value[1];
+    const z: unknown = value[2];
+
+    return typeof x === 'number' && Number.isFinite(x) &&
+      typeof y === 'number' && Number.isFinite(y) &&
+      typeof z === 'number' && Number.isFinite(z)
+      ? [x, y, z]
+      : undefined;
+  }
+  if (isRecord(value)) {
+    const x = value['x'];
+    const y = value['y'];
+    const z = value['z'];
+
+    return typeof x === 'number' && Number.isFinite(x) &&
+      typeof y === 'number' && Number.isFinite(y) &&
+      typeof z === 'number' && Number.isFinite(z)
+      ? [x, y, z]
+      : undefined;
+  }
+
+  return undefined;
+}
+
 function readGEVec3Z(value: unknown): number {
   if (Array.isArray(value)) {
     return typeof value[2] === 'number' && Number.isFinite(value[2]) ? value[2] : 0;
@@ -94,6 +125,33 @@ function readGEVec3Z(value: unknown): number {
   }
 
   return 0;
+}
+
+/**
+ * GE's default 2D `upDirection` is `[0, 0, 1]` (or `[0, 0, 0]` zero fallback);
+ * only non-default vectors (non-zero X/Y tilt or negative Z) introduce 3D orientation.
+ */
+function hasNonDefaultGE3DUpDirection(value: unknown): boolean {
+  const vec = readGEVec3(value);
+
+  if (vec == null) {
+    return false;
+  }
+
+  return Math.abs(vec[0]) > SPATIAL_EPSILON || Math.abs(vec[1]) > SPATIAL_EPSILON || vec[2] < -SPATIAL_EPSILON;
+}
+
+/**
+ * Mirror of `hasNonDefaultGE3DUpDirection` in IR right-handed pixel space (`+Z` into screen):
+ * IR's 2D default `upDirection` is `[0, 0, -1]` (corresponding to GE `[0, 0, 1]`),
+ * so non-zero X/Y tilt or positive Z introduces 3D orientation.
+ */
+export function hasNonDefaultIR3DUpDirection(vec: readonly [number, number, number] | undefined): boolean {
+  if (vec == null) {
+    return false;
+  }
+
+  return Math.abs(vec[0]) > SPATIAL_EPSILON || Math.abs(vec[1]) > SPATIAL_EPSILON || vec[2] > SPATIAL_EPSILON;
 }
 
 function preservedGEParticleHas3DContent(particleContent: Record<string, unknown> | undefined): boolean {
@@ -115,7 +173,7 @@ function preservedGEParticleHas3DContent(particleContent: Record<string, unknown
     return true;
   }
   if (
-    Math.abs(readGEVec3Z(shape?.['upDirection'])) > SPATIAL_EPSILON ||
+    hasNonDefaultGE3DUpDirection(shape?.['upDirection']) ||
     hasNonZeroGEParticleScalar(shape?.['turbulenceX']) ||
     hasNonZeroGEParticleScalar(shape?.['turbulenceY'])
   ) {
@@ -124,7 +182,10 @@ function preservedGEParticleHas3DContent(particleContent: Record<string, unknown
 
   const renderer = isRecord(particleContent['renderer']) ? particleContent['renderer'] : undefined;
 
-  if (renderer?.['renderMode'] === RenderMode.MESH) {
+  if (
+    renderer?.['renderMode'] === RenderMode.MESH ||
+    renderer?.['renderMode'] === RenderMode.HORIZONTAL_BILLBOARD
+  ) {
     return true;
   }
 
@@ -202,13 +263,24 @@ function layerHasDirect3DContent(layer: IRLayer): boolean {
   const content = layer.content;
   const shape = content.shape;
   const shapeType = shape?.type;
+  const has3DPoints = shape?.type === 'points' &&
+    shape.points.some(pt => pt.length === 3 && Math.abs(pt[2]) > SPATIAL_EPSILON);
+  const isFilledRectangle = shape?.type === 'rectangle' && (shape.thickness ?? 1) > SPATIAL_EPSILON;
+  const isPlanar2DShape =
+    shape == null ||
+    shapeType === 'point' ||
+    shapeType === 'line' ||
+    shapeType === 'circle' ||
+    (shapeType === 'rectangle' && !isFilledRectangle) ||
+    (shapeType === 'points' && !has3DPoints);
 
   if (
     shapeType === 'sphere' ||
     shapeType === 'hemisphere' ||
     shapeType === 'cone' ||
     shapeType === 'torus' ||
-    (shape?.type === 'points' && shape.points.some(pt => pt.length === 3 && Math.abs(pt[2]) > SPATIAL_EPSILON))
+    has3DPoints ||
+    (isFilledRectangle && hasNonZeroParticleScalar(content.startSpeed))
   ) {
     return true;
   }
@@ -216,12 +288,12 @@ function layerHasDirect3DContent(layer: IRLayer): boolean {
     Math.abs(shape?.offset?.[2] ?? 0) > SPATIAL_EPSILON ||
     Math.abs(shape?.rotation?.[0] ?? 0) > SPATIAL_EPSILON ||
     Math.abs(shape?.rotation?.[1] ?? 0) > SPATIAL_EPSILON ||
-    Math.abs(shape?.upDirection?.[2] ?? 0) > SPATIAL_EPSILON ||
-    ((shape?.spread ?? 0) > SPATIAL_EPSILON && hasNonZeroParticleScalar(content.startSpeed))
+    hasNonDefaultIR3DUpDirection(shape?.upDirection) ||
+    (!isPlanar2DShape && (shape?.spread ?? 0) > SPATIAL_EPSILON && hasNonZeroParticleScalar(content.startSpeed))
   ) {
     return true;
   }
-  if (content.renderer?.renderMode === 'quad-3d') {
+  if (content.renderer?.renderMode === 'quad-3d' || content.renderer?.renderMode === 'horizontal-billboard') {
     return true;
   }
   if (content.emission.bursts?.some(burst => Math.abs(burst.offset?.[2] ?? 0) > SPATIAL_EPSILON) === true) {

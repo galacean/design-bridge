@@ -11,7 +11,7 @@ import {
 import { parseGEParticleGradient255 } from '../../common/particle-color';
 import {
   clampIRParticleScalarRange, hasPositiveParticleScalarValues, isConstantParticleScalar,
-  parseGEParticleScalarExpression, scaleIRParticleScalar,
+  parseValidGEParticleScalarExpression, scaleIRParticleScalar,
 } from '../../common/particle-expression';
 import {
   convertGEVectorToIRPixels, isNonZeroVec3, readFiniteNumber, readGEVec3,
@@ -31,7 +31,7 @@ export function parseGEParticleVelocity(
   }
 
   const ratio = parseCtx.ratio;
-  const rawSpeed = parseGEParticleScalarExpression(rawMotion['startSpeed']);
+  const rawSpeed = parseValidGEParticleScalarExpression(rawMotion['startSpeed']);
   // GE omitted `shape` and `ShapeNone` (`type: 0`) both yield `direction = [0, 0, 0]`, making `startSpeed` a no-op.
   const hasEffectiveDirection =
     rawShapeType != null && rawShapeType !== ParticleEmitterShapeType.NONE;
@@ -42,9 +42,9 @@ export function parseGEParticleVelocity(
       ? scaleIRParticleScalar(rawSpeed, 1 / ratio)
       : undefined;
 
-  const rawLinearX = parseGEParticleScalarExpression(rawMotion['linearX']);
-  const rawLinearY = parseGEParticleScalarExpression(rawMotion['linearY']);
-  const rawLinearZ = parseGEParticleScalarExpression(rawMotion['linearZ']);
+  const rawLinearX = parseValidGEParticleScalarExpression(rawMotion['linearX']);
+  const rawLinearY = parseValidGEParticleScalarExpression(rawMotion['linearY']);
+  const rawLinearZ = parseValidGEParticleScalarExpression(rawMotion['linearZ']);
   const hasLinear =
     (rawLinearX != null && !isConstantParticleScalar(rawLinearX, 0)) ||
     (rawLinearY != null && !isConstantParticleScalar(rawLinearY, 0)) ||
@@ -78,9 +78,9 @@ export function parseGEParticleVelocity(
     }
   }
 
-  const rawOrbX = parseGEParticleScalarExpression(rawMotion['orbitalX']);
-  const rawOrbY = parseGEParticleScalarExpression(rawMotion['orbitalY']);
-  const rawOrbZ = parseGEParticleScalarExpression(rawMotion['orbitalZ']);
+  const rawOrbX = parseValidGEParticleScalarExpression(rawMotion['orbitalX']);
+  const rawOrbY = parseValidGEParticleScalarExpression(rawMotion['orbitalY']);
+  const rawOrbZ = parseValidGEParticleScalarExpression(rawMotion['orbitalZ']);
   const hasOrbX = rawOrbX != null && !isConstantParticleScalar(rawOrbX, 0);
   const hasOrbY = rawOrbY != null && !isConstantParticleScalar(rawOrbY, 0);
   const hasOrbZ = rawOrbZ != null && !isConstantParticleScalar(rawOrbZ, 0);
@@ -141,7 +141,7 @@ export function parseGEParticleVelocity(
     }
   }
 
-  const rawSpeedModifier = parseGEParticleScalarExpression(rawMotion['speedOverLifetime']);
+  const rawSpeedModifier = parseValidGEParticleScalarExpression(rawMotion['speedOverLifetime']);
   const speedModifier =
     rawSpeedModifier != null && !isConstantParticleScalar(rawSpeedModifier, 1)
       ? rawSpeedModifier
@@ -149,7 +149,7 @@ export function parseGEParticleVelocity(
 
   const rawGravity = readGEVec3(rawMotion['gravity']);
   const hasGravity = rawGravity != null && isNonZeroVec3(rawGravity);
-  const rawGravityModifier = parseGEParticleScalarExpression(rawMotion['gravityOverLifetime']);
+  const rawGravityModifier = parseValidGEParticleScalarExpression(rawMotion['gravityOverLifetime']);
   const gravity = hasGravity ? convertGEVectorToIRPixels(rawGravity, ratio) : undefined;
   let gravityModifier: IRParticleScalarExpression | undefined;
 
@@ -200,8 +200,8 @@ export function parseGEParticleSizeOverLifetime(
 
   if (rawSize['separateAxes'] === true) {
     // In `effects-core@2.11.0`, `separateAxes: true` calls `createValueGetter(x)` without `|| 1` (defaulting to `0`).
-    const rawX = parseGEParticleScalarExpression(rawSize['x']) ?? { type: 'constant', value: 0 };
-    const rawY = parseGEParticleScalarExpression(rawSize['y']) ?? { type: 'constant', value: 0 };
+    const rawX = parseValidGEParticleScalarExpression(rawSize['x']) ?? { type: 'constant', value: 0 };
+    const rawY = parseValidGEParticleScalarExpression(rawSize['y']) ?? { type: 'constant', value: 0 };
     const clampedX = clampIRParticleScalarRange(rawX, 0);
     const clampedY = clampIRParticleScalarRange(rawY, 0);
 
@@ -225,7 +225,10 @@ export function parseGEParticleSizeOverLifetime(
     };
   }
 
-  const rawUniform = parseGEParticleScalarExpression('size' in rawSize ? rawSize['size'] : rawSize['x']);
+  const rawUniformField = 'size' in rawSize
+    ? (rawSize['size'] === 0 ? 1 : rawSize['size'])
+    : rawSize['x'];
+  const rawUniform = parseValidGEParticleScalarExpression(rawUniformField);
 
   if (rawUniform == null) {
     return undefined;
@@ -269,7 +272,7 @@ export function parseGEParticleColorOverLifetime(
   }
 
   const rawOpacityField = rawColorOverLifetime['opacity'];
-  const rawOpacity = parseGEParticleScalarExpression(rawOpacityField);
+  const rawOpacity = parseValidGEParticleScalarExpression(rawOpacityField);
 
   if (rawOpacityField != null && rawOpacity == null) {
     pushParticleImportDiagnostic(parseCtx, {
@@ -321,7 +324,7 @@ export function parseGEParticleTrails(
   }
 
   const { frameRate, ratio } = parseCtx;
-  const rawLifetime = parseGEParticleScalarExpression(rawTrails['lifetime']);
+  const rawLifetime = parseValidGEParticleScalarExpression(rawTrails['lifetime']);
 
   if (rawLifetime == null || !hasPositiveParticleScalarValues(rawLifetime)) {
     pushParticleImportDiagnostic(parseCtx, {
@@ -338,7 +341,20 @@ export function parseGEParticleTrails(
 
   const lifetime = scaleIRParticleScalar(rawLifetime, frameRate);
   const sizeAffectsWidth = rawTrails['sizeAffectsWidth'] === true;
-  const rawWidth = parseGEParticleScalarExpression(rawTrails['widthOverTrail']) ?? { type: 'constant', value: 1 };
+  const rawWidthField = rawTrails['widthOverTrail'];
+  const parsedWidth = parseValidGEParticleScalarExpression(rawWidthField);
+
+  if (rawWidthField != null && parsedWidth == null) {
+    pushParticleImportDiagnostic(parseCtx, {
+      code: 'GE_PARTICLE_TRAIL_WIDTH_UNSUPPORTED',
+      severity: 'warning',
+      action: 'unsupported',
+      subpath: 'trails.widthOverTrail',
+      feature: 'particle-trails',
+      message: 'GE trails.widthOverTrail uses an unsupported or invalid expression and fell back to 1 in IR.',
+    });
+  }
+  const rawWidth = parsedWidth ?? { type: 'constant', value: 1 };
   const clampedWidth = clampIRParticleScalarRange(rawWidth, 0);
 
   if (clampedWidth.clamped) {
@@ -369,7 +385,9 @@ export function parseGEParticleTrails(
   const inheritParticleColor = rawTrails['inheritParticleColor'] === true ? true : undefined;
 
   const rawColorOverTrail = rawTrails['colorOverTrail'];
-  const colorOverTrail = rawColorOverTrail != null ? parseGEParticleGradient255(rawColorOverTrail) : undefined;
+  const colorOverTrail = rawColorOverTrail != null
+    ? parseGEParticleGradient255(rawColorOverTrail, false)
+    : undefined;
 
   if (rawColorOverTrail != null && colorOverTrail == null) {
     pushParticleImportDiagnostic(parseCtx, {
@@ -384,7 +402,7 @@ export function parseGEParticleTrails(
 
   const rawColorOverLifetime = rawTrails['colorOverLifetime'];
   const colorOverLifetime = rawColorOverLifetime != null
-    ? parseGEParticleGradient255(rawColorOverLifetime)
+    ? parseGEParticleGradient255(rawColorOverLifetime, false)
     : undefined;
 
   if (rawColorOverLifetime != null && colorOverLifetime == null) {
@@ -398,7 +416,19 @@ export function parseGEParticleTrails(
     });
   }
 
-  const rawOpacity = parseGEParticleScalarExpression(rawTrails['opacityOverLifetime']);
+  const rawOpacityField = rawTrails['opacityOverLifetime'];
+  const rawOpacity = parseValidGEParticleScalarExpression(rawOpacityField);
+
+  if (rawOpacityField != null && rawOpacity == null) {
+    pushParticleImportDiagnostic(parseCtx, {
+      code: 'GE_PARTICLE_TRAIL_OPACITY_UNSUPPORTED',
+      severity: 'warning',
+      action: 'unsupported',
+      subpath: 'trails.opacityOverLifetime',
+      feature: 'particle-trails',
+      message: 'GE trails.opacityOverLifetime uses an unsupported or invalid expression and was kept in preservedData.',
+    });
+  }
   let opacityOverLifetime: IRParticleScalarExpression | undefined;
 
   if (rawOpacity != null) {
