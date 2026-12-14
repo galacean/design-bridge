@@ -264,6 +264,7 @@ export function appendParticleComponent(
     content.trails,
     preservedContent?.['trails'],
     buildCtx,
+    opacity,
   );
 
   delete component['trackMatte'];
@@ -451,15 +452,15 @@ function resolveIREmitterWorldTransform(
     const transform = node.transform;
     const hasAnimatedPos =
       (transform?.position?.type === 'keyframed' && transform.position.keyframes.length > 1) ||
-      (nodeData?.positionOverLifetime != null && transform?.position == null);
+      (nodeData?.positionOverLifetime != null && Object.keys(nodeData.positionOverLifetime).length > 0);
     const hasAnimatedScale =
       (transform?.scale?.type === 'keyframed' && transform.scale.keyframes.length > 1) ||
-      (nodeData?.sizeOverLifetime != null && transform?.scale == null);
+      (nodeData?.sizeOverLifetime != null && Object.keys(nodeData.sizeOverLifetime).length > 0);
     const hasAnimatedRot =
       (transform?.rotation?.x?.type === 'keyframed' && transform.rotation.x.keyframes.length > 1) ||
       (transform?.rotation?.y?.type === 'keyframed' && transform.rotation.y.keyframes.length > 1) ||
       (transform?.rotation?.z?.type === 'keyframed' && transform.rotation.z.keyframes.length > 1) ||
-      (nodeData?.rotationOverLifetime != null && transform?.rotation == null);
+      (nodeData?.rotationOverLifetime != null && Object.keys(nodeData.rotationOverLifetime).length > 0);
 
     dynamic ||= hasAnimatedPos || hasAnimatedScale || hasAnimatedRot;
 

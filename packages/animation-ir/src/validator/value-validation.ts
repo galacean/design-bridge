@@ -167,10 +167,12 @@ export function validateGradientColorStops(
     if (!stop.every(isNormalizedNumber)) {
       ctx.error(code, stopPath, 'must contain values in the 0..1 range', layerId);
     }
-    if (stop[0] < previousPosition) {
-      ctx.error(code, `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
+    if (isNormalizedNumber(stop[0])) {
+      if (stop[0] < previousPosition) {
+        ctx.error(code, `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
+      }
+      previousPosition = stop[0];
     }
-    previousPosition = stop[0];
   }
 }
 

@@ -39,6 +39,7 @@ function parseBezierKeyframe(value: unknown): ParsedBezierKeyframe | undefined {
   const mark = entry[2];
 
   switch (type) {
+    case BezierKeyframeType.AUTO:
     case BezierKeyframeType.EASE:
       return isFiniteTuple(data, 6)
         ? createParsedKeyframe({
@@ -65,6 +66,7 @@ function parseBezierKeyframe(value: unknown): ParsedBezierKeyframe | undefined {
           })
         : undefined;
     case BezierKeyframeType.LINE:
+    case BezierKeyframeType.LINE_OUT:
       return isFiniteTuple(data, 2)
         ? createParsedKeyframe({ progress: data[0], value: data[1] })
         : undefined;
@@ -288,16 +290,89 @@ export function convertIRParticleScalarExpressionToGE(
   }
 }
 
+export function isValidIRParticleScalarExpression(expression: IRParticleScalarExpression): boolean {
+  if (expression.type !== 'curve') {
+    return true;
+  }
+  if (expression.keyframes.length === 0) {
+    return false;
+  }
+
+  let previousProgress = -Infinity;
+
+  for (const keyframe of expression.keyframes) {
+    if (
+      !Number.isFinite(keyframe.progress) ||
+      keyframe.progress < 0 ||
+      keyframe.progress > 1 ||
+      keyframe.progress <= previousProgress
+    ) {
+      return false;
+    }
+    previousProgress = keyframe.progress;
+  }
+
+  return true;
+}
+
+export function parseValidGEParticleScalarExpression(value: unknown): IRParticleScalarExpression | undefined {
+  const parsed = parseGEParticleScalarExpression(value);
+
+  return parsed != null && isValidIRParticleScalarExpression(parsed) ? parsed : undefined;
+}
+
+function deduplicateNonDecreasingKeyframes(source: IRParticleCurveKeyframe[]): IRParticleCurveKeyframe[] {
+  const result: IRParticleCurveKeyframe[] = [];
+
+  for (let index = 0; index < source.length; index++) {
+    const first = source[index];
+    let last = first;
+
+    while (index + 1 < source.length && source[index + 1].progress === first.progress) {
+      index++;
+      last = source[index];
+    }
+
+    if (first === last) {
+      result.push(normalizeJSONValue(first));
+    } else {
+      const previous = result[result.length - 1];
+
+      if (
+        previous != null &&
+        previous.outControl == null &&
+        first.inControl == null &&
+        Math.abs(previous.value - first.value) <= 1e-6 &&
+        Math.abs(first.value - last.value) > 1e-6
+      ) {
+        previous.hold = true;
+      }
+
+      const collapsed = normalizeJSONValue(last);
+
+      if (Math.abs(first.value - last.value) > 1e-6) {
+        delete collapsed.inControl;
+      }
+      result.push(collapsed);
+    }
+  }
+
+  return result;
+}
+
 function cropCurve(source: IRParticleCurveKeyframe[]): IRParticleCurveKeyframe[] {
   if (
     source.length === 0 ||
-    source.some((keyframe, index) => index > 0 && keyframe.progress <= source[index - 1].progress)
+    source.some((keyframe, index) => index > 0 && keyframe.progress < source[index - 1].progress)
   ) {
     return source;
   }
-  const wasCroppedLeft = source[0].progress < 0;
-  const wasCroppedRight = source[source.length - 1].progress > 1;
-  const keyframes = normalizeJSONValue(source);
+  const hasDuplicateProgress = source.some(
+    (keyframe, index) => index > 0 && keyframe.progress === source[index - 1].progress,
+  );
+  const keyframes = hasDuplicateProgress ? deduplicateNonDecreasingKeyframes(source) : normalizeJSONValue(source);
+  const wasCroppedLeft = keyframes[0].progress < 0;
+  const wasCroppedRight = keyframes[keyframes.length - 1].progress > 1;
 
   for (const boundary of [0, 1]) {
     const index = keyframes.findIndex((keyframe, i) =>

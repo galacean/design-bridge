@@ -292,7 +292,7 @@ Shape 的所有子路径共同参与判定。开放子路径仅在填充时隐�
 
 ## 粒子
 
-粒子图层与普通图层共享同一右手等比例像素三维空间：空间量（`startSize`、发射器 `shape` 尺寸与 `offset`、爆发 `offset`、`startSpeed`、`rateOverDistance`、`linear`、`orbital.center`/`radial`、`gravity`、拖尾最小间距与宽度）统一使用像素（`px`、`px/s`、`px/s²`），时长量（`duration`、`startLifetime`、`startDelay`、`trails.lifetime`）统一使用所属合成的帧数。
+粒子图层与普通图层共享同一右手等比例像素三维空间：空间量（`startSize`、发射器 `shape` 尺寸与 `offset`、爆发 `offset`、`startSpeed`、`linear`、`orbital.center`/`radial`、`gravity`、拖尾最小间距与宽度）统一使用像素（`px`、`px/s`、`px/s²`），`rateOverDistance` 使用 `particles/px`，时长量（`duration`、`startLifetime`、`startDelay`、`trails.lifetime`）统一使用所属合成的帧数。
 
 ```ts
 import type { IRParticleContent } from '@galacean/animation-ir';

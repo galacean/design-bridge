@@ -323,9 +323,9 @@ frame order, clamping before the first and after the last keyframe, with `[A.fra
 ## Particles
 
 Particle layers share the same right-handed pixel 3D space as ordinary layers. Spatial quantities (`startSize`, emitter
-`shape` dimensions and `offset`, burst `offset`, `startSpeed`, `rateOverDistance`, `linear`, `orbital.center`/`radial`,
-`gravity`, and trail distances/widths) use pixels (`px`, `px/s`, `px/s²`), while durations (`duration`,
-`startLifetime`, `startDelay`, and `trails.lifetime`) use the owning composition's frames.
+`shape` dimensions and `offset`, burst `offset`, `startSpeed`, `linear`, `orbital.center`/`radial`, `gravity`, and
+trail distances/widths) use pixels (`px`, `px/s`, `px/s²`), `rateOverDistance` uses `particles/px`, and durations
+(`duration`, `startLifetime`, `startDelay`, and `trails.lifetime`) use the owning composition's frames.
 
 ```ts
 import type { IRParticleContent } from '@galacean/animation-ir';

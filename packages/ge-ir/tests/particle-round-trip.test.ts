@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IRComposition, IRParticleLayer } from '@galacean/animation-ir';
-import { IRBlendMode } from '@galacean/animation-ir';
+import { IRBlendMode, IREndBehavior } from '@galacean/animation-ir';
 import { createIRScene, getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import {
@@ -551,24 +551,64 @@ describe('particle GE preservation', () => {
       },
       error: /IR_PARTICLE_EXPRESSION_INVALID/,
     },
-    {
-      name: 'finite burst cycles outside the Layer duration',
-      mutate: (component: Record<string, unknown>) => {
-        (component['emission'] as Record<string, unknown>)['bursts'] = [{
-          time: 0.5,
-          count: 20,
-          cycles: 4,
-          interval: 1,
-        }];
-      },
-      error: /IR_PARTICLE_BURST_INVALID/,
-    },
   ])('rejects GE particle values with $name', ({ mutate, error }) => {
     const scene = createParticleGEScene();
 
     mutate(findParticleComponent(scene));
 
     expect(() => convertGEToIR(scene, { frameRate: 30 })).toThrow(error);
+  });
+
+  it('trims GE bursts extending past the Layer duration and preserves malformed optional curves on round-trip', () => {
+    const scene = createParticleGEScene();
+    const comp = findParticleComponent(scene);
+
+    // Layer duration is 2s (60 frames at 30fps):
+    // - Burst 0 (time 0.5s, cycles 4, interval 1s) fires at 0.5s and 1.5s -> trimmed to 2 cycles.
+    // - Burst 1 (time 2.5s) starts past the 2s duration -> filtered out.
+    comp['emission'] = {
+      rateOverTime: [ValueType.CONSTANT, 5],
+      bursts: [
+        { time: 0.5, count: 20, cycles: 4, interval: 1 },
+        { time: 2.5, count: 10, cycles: 1, interval: 0 },
+      ],
+    };
+    const malformedCurve = [ValueType.LINE, [[0.8, 1], [0.2, 0]]];
+
+    comp['colorOverLifetime'] = { opacity: malformedCurve };
+    comp['trails'] = {
+      lifetime: [ValueType.CONSTANT, 0.5],
+      widthOverTrail: [ValueType.CONSTANT, 0.2],
+      opacityOverLifetime: malformedCurve,
+    };
+
+    const imported = convertGEToIR(scene, { frameRate: 30 });
+    const layer = getIRSceneEntryComposition(imported.scene).layers[0];
+
+    expect(layer?.type).toBe('particle');
+    if (layer?.type !== 'particle') {
+      return;
+    }
+    expect(layer.content.emission.bursts).toEqual([{
+      frameOffset: 15,
+      count: 20,
+      cycleCount: 2,
+      repeatIntervalFrames: 30,
+    }]);
+    expect(imported.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'GE_PARTICLE_BURST_OUT_OF_RANGE_TRIMMED' }),
+    );
+    expect(layer.content.colorOverLifetime).toBeUndefined();
+    expect(layer.content.trails?.opacityOverLifetime).toBeUndefined();
+
+    // Unedited export must preserve the unparseable decreasing curves instead of stripping them.
+    const roundTripped = convertIRToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const roundTrippedComp = findParticleComponent(roundTripped);
+
+    expect((roundTrippedComp['colorOverLifetime'] as Record<string, unknown>)['opacity']).toEqual(malformedCurve);
+    expect((roundTrippedComp['trails'] as Record<string, unknown>)['opacityOverLifetime']).toEqual(malformedCurve);
   });
 
   it('synthesizes a playable GE ParticleSystem directly from pure IR without preservedData', () => {
@@ -1066,5 +1106,191 @@ describe('particle GE preservation', () => {
       { index: 1, x: 0, y: 0, z: 0 },
       { index: 1, x: 0.8, y: 0, z: 0 },
     ]);
+  });
+
+  it('preserves turbulence when switching filled rectangle to outline, scales trail opacity, and warns on normal blend override', () => {
+    // 1. Filled RECTANGLE with turbulenceZ -> thickness: 0 (RECTANGLE_EDGE) must still export turbulenceZ.
+    const rectScene = createParticleGEScene();
+    const rectComp = findParticleComponent(rectScene);
+
+    rectComp['shape'] = {
+      type: ParticleEmitterShapeType.RECTANGLE,
+      width: 2,
+      height: 1,
+      turbulenceX: [ValueType.RANDOM, [-15, 15]],
+      turbulenceY: [ValueType.RANDOM, [-15, 15]],
+      turbulenceZ: [ValueType.RANDOM, [-15, 15]],
+    };
+    const importedRect = convertGEToIR(rectScene, { frameRate: 30 });
+    const editedRect = structuredClone(importedRect.scene);
+    const rectLayer = getIRSceneEntryComposition(editedRect).layers[0];
+
+    if (rectLayer?.type !== 'particle' || rectLayer.content.shape?.type !== 'rectangle') {
+      throw new Error('Expected rectangle particle layer.');
+    }
+    rectLayer.content.shape.thickness = 0;
+
+    // Even with unreconciled preservedData (still RECTANGLE), switching targetType to RECTANGLE_EDGE must emit turbulenceZ.
+    const exportedRect = convertIRToGE(editedRect, { preservedData: importedRect.preservedData });
+    const exportedShape = findParticleComponent(exportedRect.scene as unknown as Record<string, unknown>)['shape'] as
+      Record<string, unknown>;
+
+    expect(exportedShape['type']).toBe(ParticleEmitterShapeType.RECTANGLE_EDGE);
+    expect(exportedShape['turbulenceZ']).toEqual([ValueType.RANDOM, [-15, 15]]);
+    expect(exportedShape['turbulenceX']).toBeUndefined();
+
+    // 2. Static opacity scales trails.opacityOverLifetime when inheritParticleColor !== true,
+    //    and explicit renderer.blendMode = 'normal' overriding layer.blendMode = 'add' emits diagnostic.
+    const trailLayer: IRParticleLayer = {
+      id: 'trail-opacity',
+      type: 'particle',
+      visible: true,
+      time: { inFrame: 0, outFrame: 60 },
+      localBounds: { x: 0, y: 0, width: 400, height: 300 },
+      blendMode: IRBlendMode.Add,
+      transform: {
+        anchor: { type: 'static', value: [40, 20, 0] },
+        position: { type: 'static', value: [200, 150, 0] },
+        // Single-keyframe non-unit scale must still trigger pivot container for non-zero XY anchor.
+        scale: { type: 'keyframed', keyframes: [{ frame: 0, value: [2, 2, 1] }] },
+        opacity: { type: 'static', value: 0.4 },
+      },
+      content: {
+        maxParticles: 30,
+        startLifetime: { type: 'constant', value: 30 },
+        emission: { rateOverTime: { type: 'constant', value: 5 } },
+        renderer: { blendMode: IRBlendMode.Normal },
+        trails: {
+          lifetime: { type: 'constant', value: 15 },
+          widthOverTrail: { type: 'constant', value: 6 },
+          opacityOverLifetime: { type: 'constant', value: 0.5 },
+        },
+      },
+    };
+    const trailComp: IRComposition = {
+      id: 'trail-comp',
+      width: 400,
+      height: 300,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [trailLayer],
+    };
+    const exportedTrail = convertIRToGE(createIRScene(trailComp));
+    const exportedTrailComp = findParticleComponent(exportedTrail.scene as unknown as Record<string, unknown>);
+    const exportedTrails = exportedTrailComp['trails'] as Record<string, unknown>;
+
+    expect(exportedTrails['opacityOverLifetime']).toEqual([ValueType.CONSTANT, 0.2]);
+    expect(exportedTrail.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'GE_PARTICLE_LAYER_BLEND_MODE_APPROXIMATED' }),
+    );
+    // Single-keyframe non-unit scale + non-zero anchor splits into Null pivot + Particle child.
+    expect(exportedTrail.scene.items).toHaveLength(2);
+    expect(exportedTrail.scene.items.some(item => item.type === ItemType.null)).toBe(true);
+
+    // When inheritParticleColor === true, trails inherit startColor alpha and do NOT double-scale opacityOverLifetime.
+    trailLayer.content.trails!.inheritParticleColor = true;
+    const inheritedTrailExport = convertIRToGE(createIRScene(trailComp));
+    const inheritedTrails = findParticleComponent(
+      inheritedTrailExport.scene as unknown as Record<string, unknown>,
+    )['trails'] as Record<string, unknown>;
+
+    expect(inheritedTrails['opacityOverLifetime']).toEqual([ValueType.CONSTANT, 0.5]);
+  });
+
+  it('handles omitted rateOverTime/burst.time, dynamic burst.count, invalid alpha, bare-zero GE defaults, and non-URL/baseUrl textures', () => {
+    // 1. Omitted rateOverTime & burst.time, dynamic burst.count, NaN alpha color, bare 0 defaults, negative size, non-URL texture.
+    const scene = createParticleGEScene();
+    const item = (scene['items'] as Array<Record<string, unknown>>)[0];
+
+    item['transform'] = {
+      position: { x: 0, y: 0, z: 0 },
+      size: { x: -2, y: -2 },
+    };
+    // Template/binary image without URL:
+    scene['images'] = [{ id: 'particle-image', template: { width: 32, height: 32 } }];
+    scene['textures'] = [{ id: 'particle-texture', source: { id: 'particle-image' }, flipY: true, wrapS: 33071 }];
+
+    const comp = findParticleComponent(scene);
+
+    comp['options'] = {
+      maxCount: 40,
+      startLifetime: [ValueType.CONSTANT, 1],
+      startSize: [ValueType.CONSTANT, 1],
+      sizeAspect: 0,
+      startColor: [ValueType.RGBA_COLOR, [1, 0, 0, 'bad']],
+    };
+    comp['emission'] = {
+      bursts: [{ count: [ValueType.RANDOM, [4, 8]], cycles: 1, interval: 0 }],
+    };
+    comp['sizeOverLifetime'] = { size: 0 };
+    comp['textureSheetAnimation'] = { row: 2, col: 2, animate: true, cycles: 0 };
+    comp['trails'] = {
+      lifetime: [ValueType.CONSTANT, 0.5],
+      widthOverTrail: [ValueType.CONSTANT, 0.2],
+      colorOverTrail: [ValueType.RGBA_COLOR, [255, 0, 0, 255]],
+    };
+
+    const imported = convertGEToIR(scene, { frameRate: 30 });
+    const layer = getIRSceneEntryComposition(imported.scene).layers[0];
+
+    expect(layer?.type).toBe('particle');
+    if (layer?.type !== 'particle') {
+      return;
+    }
+    expect(layer.content.emission.rateOverTime).toEqual({ type: 'constant', value: 0 });
+    expect(layer.content.emission.bursts).toEqual([{
+      frameOffset: 0,
+      count: 6,
+      cycleCount: 1,
+      repeatIntervalFrames: 0,
+    }]);
+    expect(imported.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'GE_PARTICLE_BURST_COUNT_APPROXIMATED' }),
+    );
+    // NaN alpha rejected cleanly; trails RGBA_COLOR rejected cleanly; bare 0 defaults evaluated as 1; negative size ignored.
+    expect(layer.content.startColor).toBeUndefined();
+    expect(layer.content.trails?.colorOverTrail).toBeUndefined();
+    expect(layer.content.sizeOverLifetime).toBeUndefined();
+    expect(layer.content.textureSheetAnimation?.cycles).toBeUndefined();
+    expect(layer.content.startSize).toEqual({ type: 'constant', value: expect.any(Number) });
+    expect(layer.transform?.scale).toBeUndefined();
+
+    // Non-URL preserved texture survives round-trip without being stripped.
+    const roundTripped = convertIRToGE(imported.scene, { preservedData: imported.preservedData });
+    const roundTrippedComp = findParticleComponent(roundTripped.scene as unknown as Record<string, unknown>);
+
+    expect((roundTrippedComp['renderer'] as Record<string, unknown>)['texture']).toEqual({ id: 'particle-texture' });
+
+    // 2. Relative URL imported with resourceBaseUrl keeps preserved sampler flags on export.
+    const relScene = createParticleGEScene();
+
+    relScene['images'] = [{ id: 'particle-image', url: 'fx/spark.png' }];
+    relScene['textures'] = [{
+      id: 'particle-texture',
+      source: { id: 'particle-image' },
+      flipY: true,
+      wrapS: 33071,
+      minFilter: 9728,
+    }];
+    const importedWithBase = convertGEToIR(relScene, {
+      frameRate: 30,
+      resourceBaseUrl: 'https://cdn.example.com/assets/',
+    });
+    const exportedWithBase = convertIRToGE(importedWithBase.scene, {
+      preservedData: importedWithBase.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const exportedTextures = exportedWithBase['textures'] as Array<Record<string, unknown>>;
+    const exportedImages = exportedWithBase['images'] as Array<Record<string, unknown>>;
+
+    expect(exportedImages).toContainEqual(expect.objectContaining({
+      url: 'https://cdn.example.com/assets/fx/spark.png',
+    }));
+    expect(exportedTextures[0]).toMatchObject({
+      flipY: true,
+      wrapS: 33071,
+      minFilter: 9728,
+    });
   });
 });

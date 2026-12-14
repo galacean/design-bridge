@@ -12,7 +12,7 @@ import {
 } from '../../common/particle-color';
 import {
   convertIRParticleScalarExpressionToGE, hasPositiveParticleScalarValues, isConstantParticleScalar,
-  parseGEParticleScalarExpression, restoreGEParticleScalarExpression, scaleIRParticleScalar,
+  parseValidGEParticleScalarExpression, restoreGEParticleScalarExpression, scaleIRParticleScalar,
 } from '../../common/particle-expression';
 import {
   areIRValuesClose, convertIRParticleEulerToGE,
@@ -73,7 +73,7 @@ export function buildGEParticlePositionOverLifetime(
   if (startSpeed != null && !isConstantParticleScalar(startSpeed, 0)) {
     out['startSpeed'] = restoreGEParticleScalarExpression(startSpeed, preservedMotion?.['startSpeed'], 1 / ratio);
   } else if (preservedMotion?.['startSpeed'] != null && isConstantParticleScalar(
-    parseGEParticleScalarExpression(preservedMotion['startSpeed']),
+    parseValidGEParticleScalarExpression(preservedMotion['startSpeed']),
     0,
   )) {
     out['startSpeed'] = normalizeJSONValue(preservedMotion['startSpeed']);
@@ -611,7 +611,7 @@ export function buildGEParticleColorOverLifetime(
   if (colorOverLifetime?.opacity != null) {
     out['opacity'] = restoreGEParticleScalarExpression(colorOverLifetime.opacity, preservedColor?.['opacity']);
   } else if (preservedColor?.['opacity'] != null) {
-    const parsedOpacity = parseGEParticleScalarExpression(preservedColor['opacity']);
+    const parsedOpacity = parseValidGEParticleScalarExpression(preservedColor['opacity']);
 
     if (parsedOpacity != null && !isConstantParticleScalar(parsedOpacity, 1)) {
       delete out['opacity'];
@@ -625,15 +625,30 @@ export function buildGEParticleTrails(
   trails: IRParticleTrail | undefined,
   rawPreservedTrails: unknown,
   buildCtx: ParticleModuleBuildContext,
+  staticOpacity?: number,
 ): Record<string, unknown> | undefined {
   const preservedTrails = isRecord(rawPreservedTrails) ? rawPreservedTrails : undefined;
 
   if (trails == null) {
     if (preservedTrails != null) {
-      const preservedLifetime = parseGEParticleScalarExpression(preservedTrails['lifetime']);
+      const preservedLifetime = parseValidGEParticleScalarExpression(preservedTrails['lifetime']);
 
       if (preservedLifetime == null || !hasPositiveParticleScalarValues(preservedLifetime)) {
-        return normalizeJSONValue(preservedTrails);
+        const preservedOut = normalizeJSONValue(preservedTrails);
+
+        if (staticOpacity != null && staticOpacity !== 1 && preservedOut['inheritParticleColor'] !== true) {
+          const parsedOpacity = parseValidGEParticleScalarExpression(preservedOut['opacityOverLifetime']);
+
+          if (parsedOpacity != null) {
+            preservedOut['opacityOverLifetime'] = convertIRParticleScalarExpressionToGE(
+              scaleIRParticleScalar(parsedOpacity, staticOpacity),
+            );
+          } else if (preservedOut['opacityOverLifetime'] == null) {
+            preservedOut['opacityOverLifetime'] = [ValueType.CONSTANT, normalizeZero(roundNumber(staticOpacity, 6))];
+          }
+        }
+
+        return preservedOut;
       }
     }
 
@@ -684,7 +699,7 @@ export function buildGEParticleTrails(
     out['colorOverTrail'] = restoreGEParticleGradient255(trails.colorOverTrail, preservedTrails?.['colorOverTrail']);
   } else if (
     preservedTrails?.['colorOverTrail'] == null ||
-    parseGEParticleGradient255(preservedTrails['colorOverTrail']) != null
+    parseGEParticleGradient255(preservedTrails['colorOverTrail'], false) != null
   ) {
     delete out['colorOverTrail'];
   }
@@ -696,18 +711,29 @@ export function buildGEParticleTrails(
     );
   } else if (
     preservedTrails?.['colorOverLifetime'] == null ||
-    parseGEParticleGradient255(preservedTrails['colorOverLifetime']) != null
+    parseGEParticleGradient255(preservedTrails['colorOverLifetime'], false) != null
   ) {
     delete out['colorOverLifetime'];
   }
 
+  const shouldScaleTrailOpacity =
+    staticOpacity != null && staticOpacity !== 1 && trails.inheritParticleColor !== true;
+
   if (trails.opacityOverLifetime != null) {
-    out['opacityOverLifetime'] = restoreGEParticleScalarExpression(
-      trails.opacityOverLifetime,
-      preservedTrails?.['opacityOverLifetime'],
-    );
+    out['opacityOverLifetime'] = shouldScaleTrailOpacity
+      ? convertIRParticleScalarExpressionToGE(scaleIRParticleScalar(trails.opacityOverLifetime, staticOpacity))
+      : restoreGEParticleScalarExpression(
+          trails.opacityOverLifetime,
+          preservedTrails?.['opacityOverLifetime'],
+        );
+  } else if (shouldScaleTrailOpacity) {
+    const parsedPreservedOpacity = parseValidGEParticleScalarExpression(preservedTrails?.['opacityOverLifetime']);
+
+    if (preservedTrails?.['opacityOverLifetime'] == null || parsedPreservedOpacity != null) {
+      out['opacityOverLifetime'] = [ValueType.CONSTANT, normalizeZero(roundNumber(staticOpacity, 6))];
+    }
   } else if (preservedTrails?.['opacityOverLifetime'] != null) {
-    const parsedOpacity = parseGEParticleScalarExpression(preservedTrails['opacityOverLifetime']);
+    const parsedOpacity = parseValidGEParticleScalarExpression(preservedTrails['opacityOverLifetime']);
 
     if (parsedOpacity != null && !isConstantParticleScalar(parsedOpacity, 1)) {
       delete out['opacityOverLifetime'];

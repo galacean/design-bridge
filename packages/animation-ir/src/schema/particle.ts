@@ -374,7 +374,10 @@ export interface IRParticleVelocityOverLifetime {
   gravityModifier?: IRParticleScalarExpression;
 }
 
-/** Straight-alpha sRGB color ramp and/or `0..1` opacity multiplier evaluated over normalized particle age `0..1`. */
+/**
+ * Straight-alpha sRGB color ramp and/or `0..1` opacity multiplier evaluated over normalized particle age `0..1`.
+ * When present, at least one of `color` or `opacity` must be specified (empty `{}` is invalid).
+ */
 export interface IRParticleColorOverLifetime {
   color?: IRGradientColorStop[];
   opacity?: IRParticleScalarExpression;
@@ -389,8 +392,8 @@ export interface IRParticleTextureSheetAnimation {
   /** Active frame count in row-major order (`1 .. rows * columns`); defaults to `rows * columns`. */
   totalFrames?: number;
   /**
-   * Initial zero-based frame index (`>= 0`) sampled at birth (supports random static tile selection);
-   * defaults to `0`.
+   * Initial zero-based frame index (`0 .. activeFrames - 1`, where `activeFrames = totalFrames ?? rows * columns`)
+   * sampled at birth (supports random static tile selection); defaults to `0`.
    */
   startFrame?: IRParticleScalarExpression;
   /** Normalized `0..1` frame progression curve over particle age `0..1`; defaults to linear `0 -> 1`. */

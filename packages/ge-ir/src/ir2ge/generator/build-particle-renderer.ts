@@ -8,7 +8,7 @@ import { normalizeZero } from '../../common/coordinate-mapping';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { roundNumber } from '../../common/math';
 import {
-  isConstantParticleScalar, parseGEParticleScalarExpression, restoreGEParticleScalarExpression,
+  isConstantParticleScalar, parseValidGEParticleScalarExpression, restoreGEParticleScalarExpression,
   scaleIRParticleScalar,
 } from '../../common/particle-expression';
 import { parseGEParticleTextureSheetAnimation } from '../../common/parse-particle-fields';
@@ -78,7 +78,6 @@ export function buildGEParticleRendererAndSplits(
     renderer?.blendMode != null &&
     layerBlendMode != null &&
     renderer.blendMode !== layerBlendMode &&
-    renderer.blendMode !== 'normal' &&
     layerBlendMode !== 'normal'
   ) {
     pushParticleExportDiagnostic(buildCtx, {
@@ -214,7 +213,7 @@ export function buildGEParticleTextureSheetAnimation(
   const preservedSheet = isRecord(rawPreservedSheet) ? rawPreservedSheet : undefined;
   const startLifetimeSecondsExpr = scaleIRParticleScalar(startLifetimeFramesExpr, 1 / buildCtx.ctx.frameRate);
   const preservedLifetimeSecondsExpr = rawPreservedStartLifetime != null
-    ? parseGEParticleScalarExpression(rawPreservedStartLifetime)
+    ? parseValidGEParticleScalarExpression(rawPreservedStartLifetime)
     : undefined;
   const lifetimeUnchanged =
     preservedLifetimeSecondsExpr != null &&

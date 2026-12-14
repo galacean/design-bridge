@@ -44,12 +44,70 @@ const PRESERVED_TEXTURE_SAMPLER_KEYS = [
   'flipY', 'wrapS', 'wrapT', 'minFilter', 'magFilter', 'premultiplyAlpha',
 ] as const;
 
+function hasExplicitUrlScheme(url: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url) || url.startsWith('//');
+}
+
+function doesSourceUrlMatchResolvedUrl(rawSourceUrl: string, resolvedUrl: string): boolean {
+  if (rawSourceUrl === resolvedUrl) {
+    return true;
+  }
+  if (hasExplicitUrlScheme(rawSourceUrl)) {
+    return false;
+  }
+  const normalizedRelative = rawSourceUrl.replace(/^(?:\.\.?\/)+/, '').replace(/^\/+/, '');
+
+  return normalizedRelative.length > 0 &&
+    (resolvedUrl === normalizedRelative || resolvedUrl.endsWith(`/${normalizedRelative}`));
+}
+
+function lookupPreservedTextureAndImage(
+  preservedTexId: string | undefined,
+  sourceScene: Record<string, unknown> | undefined,
+): {
+  sourceTex?: Record<string, unknown>;
+  sourceImgId?: string;
+  sourceImg?: Record<string, unknown>;
+} {
+  if (preservedTexId == null || sourceScene == null) {
+    return {};
+  }
+  const sourceTextures = Array.isArray(sourceScene['textures'])
+    ? sourceScene['textures'].filter(isRecord)
+    : [];
+  const sourceImages = Array.isArray(sourceScene['images'])
+    ? sourceScene['images'].filter(isRecord)
+    : [];
+  const sourceTex = sourceTextures.find(tex => tex['id'] === preservedTexId);
+  const sourceRef = sourceTex?.['source'];
+  const sourceImgId = resolveDataPathId(sourceRef);
+  const sourceImg = sourceImgId != null
+    ? sourceImages.find(img => img['id'] === sourceImgId)
+    : (typeof sourceRef === 'number' && Number.isInteger(sourceRef) && sourceRef >= 0
+        ? sourceImages[sourceRef]
+        : undefined);
+
+  return { sourceTex, sourceImgId, sourceImg };
+}
+
 export function resolveParticleTextureDataPath(
   assetId: string | undefined,
   preservedTextureRef: unknown,
   ctx: LayerGenerationContext,
 ): DataPath | undefined {
+  const preservedTexId = resolveDataPathId(preservedTextureRef);
+  const { sourceTex, sourceImgId, sourceImg } = lookupPreservedTextureAndImage(preservedTexId, ctx.sourceScene);
+
   if (assetId == null) {
+    // Retain source textures whose underlying GE image has no URL (e.g. template/binary images)
+    // because `ge2ir` leaves `assetId` undefined for non-URL textures.
+    const rawSourceUrl = sourceImg?.['url'];
+    const hasNonEmptyUrl = typeof rawSourceUrl === 'string' && rawSourceUrl.trim() !== '';
+
+    if (preservedTexId != null && sourceTex != null && !hasNonEmptyUrl) {
+      return toDataPath(preservedTexId);
+    }
+
     return undefined;
   }
   const imageAsset = ctx.imageAssetById.get(assetId);
@@ -59,32 +117,18 @@ export function resolveParticleTextureDataPath(
     return undefined;
   }
 
-  const preservedTexId = resolveDataPathId(preservedTextureRef);
-  let preservedSourceTex: Record<string, unknown> | undefined;
+  let preservedSourceTex = sourceTex;
 
-  // Reuse a preserved texture when its `source` is already a GE 3.10 DataPath pointing to the same URL;
-  // when upgrading legacy numeric `texture.source` indices, copy any preserved sampler flags onto a dedicated texture.
-  if (preservedTexId != null && ctx.sourceScene != null) {
-    const sourceTextures = Array.isArray(ctx.sourceScene['textures'])
-      ? ctx.sourceScene['textures'].filter(isRecord)
-      : [];
-    const sourceImages = Array.isArray(ctx.sourceScene['images'])
-      ? ctx.sourceScene['images'].filter(isRecord)
-      : [];
+  // Reuse a preserved texture when its `source` is already a GE 3.10 DataPath pointing to the exact same URL;
+  // when upgrading legacy numeric `texture.source` indices or resolving relative URLs via `resourceBaseUrl`,
+  // copy preserved sampler flags onto a dedicated texture referencing `textureUrl`.
+  if (preservedTexId != null && preservedSourceTex != null) {
+    const rawSourceUrl = sourceImg?.['url'];
 
-    preservedSourceTex = sourceTextures.find(tex => tex['id'] === preservedTexId);
-    const sourceRef = preservedSourceTex?.['source'];
-    const sourceImgId = resolveDataPathId(sourceRef);
-    const sourceImg = sourceImgId != null
-      ? sourceImages.find(img => img['id'] === sourceImgId)
-      : (typeof sourceRef === 'number' && Number.isInteger(sourceRef) && sourceRef >= 0
-          ? sourceImages[sourceRef]
-          : undefined);
-
-    if (sourceImgId != null && sourceImg != null && sourceImg['url'] === textureUrl) {
+    if (sourceImgId != null && rawSourceUrl === textureUrl) {
       return toDataPath(preservedTexId);
     }
-    if (sourceImg == null || sourceImg['url'] !== textureUrl) {
+    if (typeof rawSourceUrl !== 'string' || !doesSourceUrlMatchResolvedUrl(rawSourceUrl, textureUrl)) {
       preservedSourceTex = undefined;
     }
   }

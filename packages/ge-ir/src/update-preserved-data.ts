@@ -4,8 +4,9 @@ import {
   perspectivesMatch, resolveGECameraMapping, resolveIRCameraExport, type IRCameraExportResult,
 } from './common/camera-mapping';
 import { visitDataPathReferences } from './common/data-path';
+import { parseRawGEBurstOffsetsByIndex } from './common/parse-particle-fields';
 import { scaleIRParticleScalar } from './common/particle-expression';
-import { areIRValuesClose } from './common/particle-math';
+import { areIRValuesClose, parseLegacyParticleNumber } from './common/particle-math';
 import { compositionHas3DContent } from './common/spatial-analysis';
 import {
   invalidateEffectsLayerPreservedData,
@@ -111,6 +112,13 @@ export function updateGEToIRPreservedData(
     ] as const),
   );
 
+  const compositionPasses: Array<{
+    baselineComposition: IRComposition;
+    updatedComposition: IRComposition;
+    layerContext: ReconcileLayerContext;
+    precompPairs: Array<{ baselineLayer: IRLayer; updatedLayer: IRLayer }>;
+  }> = [];
+
   for (const baselineComposition of baselineScene.compositions) {
     const updatedComposition = updatedCompositionById.get(baselineComposition.id);
     const binding = updatedPreservedData.compositionBindings[baselineComposition.id];
@@ -178,7 +186,10 @@ export function updateGEToIRPreservedData(
       hostProjectionChanged,
       hostRatioChanged,
     };
+    const precompPairs: Array<{ baselineLayer: IRLayer; updatedLayer: IRLayer }> = [];
 
+    // Phase 1: reconcile all non-precomp layers (including particles) and prune deleted layers across all compositions
+    // before evaluating precomp 3D propagation in Phase 2, regardless of composition array order.
     for (const baselineLayer of baselineComposition.layers) {
       const updatedLayer = updatedLayerById.get(baselineLayer.id);
 
@@ -188,6 +199,29 @@ export function updateGEToIRPreservedData(
         continue;
       }
 
+      if (baselineLayer.type === 'precomp' && updatedLayer.type === 'precomp') {
+        precompPairs.push({ baselineLayer, updatedLayer });
+        continue;
+      }
+
+      invalidateChangedLayerData(
+        layerContext,
+        baselineComposition,
+        updatedComposition,
+        baselineLayer,
+        updatedLayer,
+        updatedPreservedData,
+        options,
+      );
+    }
+
+    if (precompPairs.length > 0) {
+      compositionPasses.push({ baselineComposition, updatedComposition, layerContext, precompPairs });
+    }
+  }
+
+  for (const { baselineComposition, updatedComposition, layerContext, precompPairs } of compositionPasses) {
+    for (const { baselineLayer, updatedLayer } of precompPairs) {
       invalidateChangedLayerData(
         layerContext,
         baselineComposition,
@@ -307,6 +341,7 @@ function invalidateChangedLayerData(
         updatedLayer,
         baselineComposition.frameRate,
         updatedComposition.frameRate,
+        hostProjectionChanged,
         hostRatioChanged,
         baselineHostRatio,
         updatedHostRatio,
@@ -627,6 +662,7 @@ function reconcileParticleLayerPreservedData(
   updatedLayer: Extract<IRLayer, { type: 'particle' }>,
   baselineFrameRate: number,
   updatedFrameRate: number,
+  hostProjectionChanged: boolean,
   hostRatioChanged: boolean,
   baselineRatio: number | undefined,
   updatedRatio: number | undefined,
@@ -647,13 +683,20 @@ function reconcileParticleLayerPreservedData(
     scaleIRParticleScalar(baseContent.startLifetime, 1 / baselineFrameRate),
     scaleIRParticleScalar(nextContent.startLifetime, 1 / updatedFrameRate),
   );
+  const rawEmission = isRecord(particleContent['emission']) ? particleContent['emission'] : undefined;
 
-  if (
-    hostRatioChanged ||
-    hasParticleBurstStructureChanged(baselineLayer, updatedLayer) ||
-    !areParticleBurstOffsetsEqual(baseContent.emission.bursts, nextContent.emission.bursts)
-  ) {
+  if (hostRatioChanged || hasParticleBurstStructureChanged(baselineLayer, updatedLayer)) {
     removeParticleBurstOffsets(preservedData, compositionId, layerId, options);
+  } else {
+    const changedIndices = collectChangedParticleBurstOffsetIndices(
+      baseContent.emission.bursts,
+      nextContent.emission.bursts,
+      rawEmission?.['burstOffsets'],
+    );
+
+    if (changedIndices.size > 0) {
+      pruneParticleBurstOffsetsByIndices(preservedData, compositionId, layerId, changedIndices, options);
+    }
   }
 
   const rawOptions = isRecord(particleContent['options']) ? particleContent['options'] : undefined;
@@ -665,6 +708,21 @@ function reconcileParticleLayerPreservedData(
   ) {
     delete rawOptions['sizeAspect'];
     options.onChange?.({ compositionId, layerId, field: 'particleContent.options.sizeAspect' });
+  }
+  if (rawOptions != null && !isValueEqual(baseContent.startRotation, nextContent.startRotation)) {
+    const hadStartRotation =
+      Object.hasOwn(rawOptions, 'start3DRotation') ||
+      Object.hasOwn(rawOptions, 'startRotationX') ||
+      Object.hasOwn(rawOptions, 'startRotationY') ||
+      Object.hasOwn(rawOptions, 'startRotationZ');
+
+    delete rawOptions['start3DRotation'];
+    delete rawOptions['startRotationX'];
+    delete rawOptions['startRotationY'];
+    delete rawOptions['startRotationZ'];
+    if (hadStartRotation) {
+      options.onChange?.({ compositionId, layerId, field: 'particleContent.options.startRotation' });
+    }
   }
 
   const rawRenderer = isRecord(particleContent['renderer']) ? particleContent['renderer'] : undefined;
@@ -691,6 +749,14 @@ function reconcileParticleLayerPreservedData(
     delete rawRenderer['blending'];
     options.onChange?.({ compositionId, layerId, field: 'particleContent.renderer.blending' });
   }
+  if (
+    rawRenderer != null &&
+    Object.hasOwn(rawRenderer, 'renderMode') &&
+    baseContent.renderer?.renderMode !== nextContent.renderer?.renderMode
+  ) {
+    delete rawRenderer['renderMode'];
+    options.onChange?.({ compositionId, layerId, field: 'particleContent.renderer.renderMode' });
+  }
 
   if (
     Object.hasOwn(particleContent, 'splits') &&
@@ -708,23 +774,27 @@ function reconcileParticleLayerPreservedData(
       ? particleContent['colorOverLifetime']
       : undefined;
 
-    if (rawColorOverLifetime == null || nextContent.colorOverLifetime == null) {
+    if (rawColorOverLifetime == null) {
       delete particleContent['colorOverLifetime'];
       options.onChange?.({ compositionId, layerId, field: 'particleContent.colorOverLifetime' });
     } else {
       if (
         Object.hasOwn(rawColorOverLifetime, 'color') &&
-        !isValueEqual(baseContent.colorOverLifetime?.color, nextContent.colorOverLifetime.color)
+        !isValueEqual(baseContent.colorOverLifetime?.color, nextContent.colorOverLifetime?.color)
       ) {
         delete rawColorOverLifetime['color'];
         options.onChange?.({ compositionId, layerId, field: 'particleContent.colorOverLifetime.color' });
       }
       if (
         Object.hasOwn(rawColorOverLifetime, 'opacity') &&
-        !isValueEqual(baseContent.colorOverLifetime?.opacity, nextContent.colorOverLifetime.opacity)
+        !isValueEqual(baseContent.colorOverLifetime?.opacity, nextContent.colorOverLifetime?.opacity)
       ) {
         delete rawColorOverLifetime['opacity'];
         options.onChange?.({ compositionId, layerId, field: 'particleContent.colorOverLifetime.opacity' });
+      }
+      if (Object.keys(rawColorOverLifetime).length === 0) {
+        delete particleContent['colorOverLifetime'];
+        options.onChange?.({ compositionId, layerId, field: 'particleContent.colorOverLifetime' });
       }
     }
   }
@@ -785,8 +855,12 @@ function reconcileParticleLayerPreservedData(
 
   if (Object.hasOwn(particleContent, 'shape') && !isValueEqual(baseContent.shape, nextContent.shape)) {
     const rawShape = isRecord(particleContent['shape']) ? particleContent['shape'] : undefined;
+    const rectangleFillModeChanged =
+      baseContent.shape?.type === 'rectangle' &&
+      nextContent.shape?.type === 'rectangle' &&
+      ((baseContent.shape.thickness ?? 1) > 1e-6) !== ((nextContent.shape.thickness ?? 1) > 1e-6);
 
-    if (rawShape == null || baseContent.shape?.type !== nextContent.shape?.type) {
+    if (rawShape == null || baseContent.shape?.type !== nextContent.shape?.type || rectangleFillModeChanged) {
       delete particleContent['shape'];
       options.onChange?.({ compositionId, layerId, field: 'particleContent.shape' });
     } else {
@@ -843,6 +917,21 @@ function reconcileParticleLayerPreservedData(
     : undefined;
 
   if (rawMotion != null) {
+    if (
+      Object.hasOwn(rawMotion, 'startSpeed') &&
+      !isValueEqual(baseContent.startSpeed, nextContent.startSpeed)
+    ) {
+      delete rawMotion['startSpeed'];
+      options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.startSpeed' });
+    }
+    if (
+      Object.hasOwn(rawMotion, 'gravity') &&
+      !isValueEqual(baseContent.velocityOverLifetime?.gravity, nextContent.velocityOverLifetime?.gravity)
+    ) {
+      delete rawMotion['gravity'];
+      options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.gravity' });
+    }
+
     const baseLinear = baseContent.velocityOverLifetime?.linear;
     const nextLinear = nextContent.velocityOverLifetime?.linear;
 
@@ -895,16 +984,21 @@ function reconcileParticleLayerPreservedData(
           delete rawMotion['orbitalZ'];
           options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.orbitalZ' });
         }
-        if (Object.hasOwn(rawMotion, 'orbCenter') && !isValueEqual(baseOrbital?.center, nextOrbital?.center)) {
+        if (
+          Object.hasOwn(rawMotion, 'orbCenter') &&
+          (nextOrbital == null || !isValueEqual(baseOrbital?.center, nextOrbital.center))
+        ) {
           delete rawMotion['orbCenter'];
           options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.orbCenter' });
         }
       }
-    } else if (
+    }
+    if (
       rawMotion['asRotation'] !== true &&
       rawOptions?.['particleFollowParent'] !== true &&
       Object.hasOwn(rawMotion, 'orbCenter') &&
-      hasParticleHierarchyTransformChanged(baselineComposition, updatedComposition, baselineLayer, updatedLayer)
+      (hostProjectionChanged ||
+        hasParticleHierarchyTransformChanged(baselineComposition, updatedComposition, baselineLayer, updatedLayer))
     ) {
       delete rawMotion['orbCenter'];
       options.onChange?.({ compositionId, layerId, field: 'particleContent.positionOverLifetime.orbCenter' });
@@ -970,19 +1064,87 @@ function tryScaleParticleValue(rawExpr: unknown, factor: number): unknown {
   }
 }
 
-function areParticleBurstOffsetsEqual(
+function collectChangedParticleBurstOffsetIndices(
   baselineBursts: Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts'],
   updatedBursts: Extract<IRLayer, { type: 'particle' }>['content']['emission']['bursts'],
-): boolean {
+  rawBurstOffsets: unknown,
+): Set<number> {
   const left = baselineBursts ?? [];
   const right = updatedBursts ?? [];
+  const rawOffsetsByIndex = parseRawGEBurstOffsetsByIndex(rawBurstOffsets, Math.max(left.length, right.length));
+  const changed = new Set<number>();
 
-  return left.length === right.length && left.every((burst, index) => {
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const burst = left[index];
     const candidate = right[index];
-    const hasOffset = burst.offset != null || candidate?.offset != null;
+    const hasOffset = burst?.offset != null || candidate?.offset != null || rawOffsetsByIndex.has(index);
 
-    return isValueEqual(burst.offset, candidate?.offset) &&
-      (!hasOffset || burst.cycleCount === candidate?.cycleCount);
+    if (
+      !isValueEqual(burst?.offset, candidate?.offset) ||
+      (hasOffset && burst?.cycleCount !== candidate?.cycleCount)
+    ) {
+      changed.add(index);
+    }
+  }
+
+  return changed;
+}
+
+function readRawBurstOffsetEntryIndex(entry: unknown): number | undefined {
+  if (Array.isArray(entry) && entry.length >= 4) {
+    return parseLegacyParticleNumber(entry[0]);
+  }
+  if (isRecord(entry)) {
+    return parseLegacyParticleNumber(entry['index']);
+  }
+
+  return undefined;
+}
+
+function pruneParticleBurstOffsetsByIndices(
+  preservedData: GEToIRPreservedData,
+  compositionId: string,
+  layerId: string,
+  changedIndices: ReadonlySet<number>,
+  options: UpdateGEToIRPreservedDataOptions,
+): void {
+  const particleContent = preservedData.compositionBindings[compositionId]?.layerDataById[layerId]?.particleContent;
+  const emission = particleContent?.['emission'];
+
+  if (!isRecord(emission) || !Object.hasOwn(emission, 'burstOffsets')) {
+    return;
+  }
+  const rawOffsets = emission['burstOffsets'];
+
+  if (!Array.isArray(rawOffsets)) {
+    delete emission['burstOffsets'];
+    options.onChange?.({
+      compositionId,
+      layerId,
+      field: 'particleContent.emission.burstOffsets',
+    });
+
+    return;
+  }
+
+  const remaining = rawOffsets.filter(entry => {
+    const entryIndex = readRawBurstOffsetEntryIndex(entry);
+
+    return entryIndex == null || !changedIndices.has(entryIndex);
+  });
+
+  if (remaining.length === rawOffsets.length) {
+    return;
+  }
+  if (remaining.length === 0) {
+    delete emission['burstOffsets'];
+  } else {
+    emission['burstOffsets'] = remaining;
+  }
+  options.onChange?.({
+    compositionId,
+    layerId,
+    field: 'particleContent.emission.burstOffsets',
   });
 }
 
