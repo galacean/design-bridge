@@ -31,8 +31,8 @@ catalogs:
       specifier: 2.11.0
       version: 2.11.0
     '@types/react':
-      specifier: ^19.2.14
-      version: 19.2.14
+      specifier: ^19.3.3
+      version: 19.3.3
     '@types/react-dom':
       specifier: ^19.2.3
       version: 19.2.3
@@ -49,8 +49,8 @@ catalogs:
       specifier: ^2.1.0
       version: 2.1.0
     react:
-      specifier: ^19.1.0
-      version: 19.2.4
+      specifier: ^19.3.1
+      version: 19.3.1
     react-dom:
       specifier: ^19.1.0
       version: 19.2.4
@@ -82,7 +82,7 @@ importers:
         version: 20.5.0
       '@galacean/docs-tools':
         specifier: ^0.4.0
-        version: 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)
+        version: 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@galacean/effects':
         specifier: 'catalog:'
         version: 2.11.0
@@ -124,10 +124,10 @@ importers:
         version: 2.0.4
       '@types/react':
         specifier: 'catalog:'
-        version: 19.2.14
+        version: 19.3.3
       '@types/react-dom':
         specifier: 'catalog:'
-        version: 19.2.3(@types/react@19.2.14)
+        version: 19.2.3(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.0.1(vite@8.0.5(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@25.5.2)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.0))
@@ -297,29 +297,29 @@ importers:
     dependencies:
       '@galacean/docs-site':
         specifier: ^0.4.0
-        version: 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
+        version: 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(remark-gfm@4.0.1)
       highlight.js:
         specifier: ^11.11.1
         version: 11.12.0
       react:
         specifier: 'catalog:'
-        version: 19.2.4
+        version: 19.3.1
       react-dom:
         specifier: 'catalog:'
-        version: 19.2.4(react@19.2.4)
+        version: 19.2.4(react@19.3.1)
       react-markdown:
         specifier: ^10.1.0
-        version: 10.1.0(@types/react@19.2.14)(react@19.2.4)
+        version: 10.1.0(@types/react@19.3.3)(react@19.3.1)
       remark-gfm:
         specifier: ^4.0.1
         version: 4.0.1
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
-        version: 19.2.14
+        version: 19.3.3
       '@types/react-dom':
         specifier: 'catalog:'
-        version: 19.2.3(@types/react@19.2.14)
+        version: 19.2.3(@types/react@19.3.3)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.0.1(vite@8.0.5(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@25.5.2)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.0))
@@ -391,13 +391,13 @@ importers:
         version: 2.1.1
       react:
         specifier: 'catalog:'
-        version: 19.2.4
+        version: 19.3.1
       react-dom:
         specifier: 'catalog:'
-        version: 19.2.4(react@19.2.4)
+        version: 19.2.4(react@19.3.1)
       react-router-dom:
         specifier: 'catalog:'
-        version: 7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        version: 7.14.0(react-dom@19.2.4(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.2.2
@@ -1489,8 +1489,8 @@ packages:
     peerDependencies:
       '@types/react': ^19.2.0
 
-  '@types/react@19.2.14':
-    resolution: {integrity: sha512-ilcTH/UniCkMdtexkoCN0bI7pMcJDvmQFPvuPvmEaYA/NSfFTAgdUSLAoVjaRJm7+6PvcM+q1zYOwS4wTYMF9w==}
+  '@types/react@19.3.3':
+    resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
   '@types/resolve@1.20.2':
     resolution: {integrity: sha512-60BCwRFOZCQhDncwQdxxeOEEkbc5dIMccYLwbxsS4TUNeVECQ/pBJ0j09mrHOl/JJvpRPGwO9SvE4nR2Nb/a4Q==}
@@ -3086,8 +3086,8 @@ packages:
       react-dom:
         optional: true
 
-  react@19.2.4:
-    resolution: {integrity: sha512-9nfp2hYpCwOjAN+8TZFGhtWEwgvWHXqESH8qT89AT/lWklpLON22Lc8pEtnpsZz7VmawabSU0gCjnj8aC0euHQ==}
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
 
   readable-stream@2.3.8:
@@ -4005,21 +4005,21 @@ snapshots:
 
   '@ffmpeg/types@0.12.4': {}
 
-  '@galacean/docs-site@0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)':
+  '@galacean/docs-site@0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(remark-gfm@4.0.1)':
     dependencies:
-      '@remixicon/react': 4.9.0(react@19.2.4)
+      '@remixicon/react': 4.9.0(react@19.3.1)
       fuse.js: 7.5.0
       highlight.js: 11.12.0
       htmlparser2: 10.1.0
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
-      react-markdown: 10.1.0(@types/react@19.2.14)(react@19.2.4)
-      react-router-dom: 7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react: 19.3.1
+      react-dom: 19.2.4(react@19.3.1)
+      react-markdown: 10.1.0(@types/react@19.3.3)(react@19.3.1)
+      react-router-dom: 7.14.0(react-dom@19.2.4(react@19.3.1))(react@19.3.1)
       remark-gfm: 4.0.1
 
-  '@galacean/docs-tools@0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)':
+  '@galacean/docs-tools@0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@galacean/docs-site': 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.2.4))(react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4))(react@19.2.4)(remark-gfm@4.0.1)
+      '@galacean/docs-site': 0.4.0(highlight.js@11.12.0)(react-dom@19.2.4(react@19.3.1))(react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(remark-gfm@4.0.1)
       html-to-text: 10.0.1
       htmlparser2: 10.1.0
       jsonc-parser: 3.3.1
@@ -4209,9 +4209,9 @@ snapshots:
 
   '@progress/pako-esm@1.0.1': {}
 
-  '@remixicon/react@4.9.0(react@19.2.4)':
+  '@remixicon/react@4.9.0(react@19.3.1)':
     dependencies:
-      react: 19.2.4
+      react: 19.3.1
 
   '@rolldown/binding-android-arm64@1.0.0-rc.12':
     optional: true
@@ -4622,11 +4622,11 @@ snapshots:
 
   '@types/pako@2.0.4': {}
 
-  '@types/react-dom@19.2.3(@types/react@19.2.14)':
+  '@types/react-dom@19.2.3(@types/react@19.3.3)':
     dependencies:
-      '@types/react': 19.2.14
+      '@types/react': 19.3.3
 
-  '@types/react@19.2.14':
+  '@types/react@19.3.3':
     dependencies:
       csstype: 3.2.3
 
@@ -6447,21 +6447,21 @@ snapshots:
     dependencies:
       inherits: 2.0.4
 
-  react-dom@19.2.4(react@19.2.4):
+  react-dom@19.2.4(react@19.3.1):
     dependencies:
-      react: 19.2.4
+      react: 19.3.1
       scheduler: 0.27.0
 
-  react-markdown@10.1.0(@types/react@19.2.14)(react@19.2.4):
+  react-markdown@10.1.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       '@types/hast': 3.0.4
       '@types/mdast': 4.0.4
-      '@types/react': 19.2.14
+      '@types/react': 19.3.3
       devlop: 1.1.0
       hast-util-to-jsx-runtime: 2.3.6
       html-url-attributes: 3.0.1
       mdast-util-to-hast: 13.2.1
-      react: 19.2.4
+      react: 19.3.1
       remark-parse: 11.0.0
       remark-rehype: 11.1.2
       unified: 11.0.5
@@ -6470,21 +6470,21 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  react-router-dom@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  react-router-dom@7.14.0(react-dom@19.2.4(react@19.3.1))(react@19.3.1):
     dependencies:
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
-      react-router: 7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      react: 19.3.1
+      react-dom: 19.2.4(react@19.3.1)
+      react-router: 7.14.0(react-dom@19.2.4(react@19.3.1))(react@19.3.1)
 
-  react-router@7.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4):
+  react-router@7.14.0(react-dom@19.2.4(react@19.3.1))(react@19.3.1):
     dependencies:
       cookie: 1.1.1
-      react: 19.2.4
+      react: 19.3.1
       set-cookie-parser: 2.7.2
     optionalDependencies:
-      react-dom: 19.2.4(react@19.2.4)
+      react-dom: 19.2.4(react@19.3.1)
 
-  react@19.2.4: {}
+  react@19.3.1: {}
 
   readable-stream@2.3.8:
     dependencies:
