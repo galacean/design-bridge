@@ -297,11 +297,16 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
 }
 
 function isStaticFullRangeSelector(selector: unknown): boolean {
-  if (!isRecord(selector)) {
+  if (!isRecord(selector) || hasDynamicAnimatorBinding(selector)) {
     return false;
   }
-  // Reject expression selectors (`t === 1`) and non-square falloff shapes (`sh !== 1`).
+  // Reject expression selectors (`t === 1`), non-Add modes (`m !== 1`), and non-square falloff shapes (`sh !== 1`).
   if (selector['t'] === 1) {
+    return false;
+  }
+  const mode = selector['m'];
+
+  if (mode != null && mode !== 1) {
     return false;
   }
   const shape = selector['sh'];
@@ -330,6 +335,10 @@ function isStaticFullRangeSelector(selector: unknown): boolean {
   );
 }
 
+function hasFillColorAnimatorProps(props: Record<string, unknown>): boolean {
+  return props['fc'] != null || props['fh'] != null || props['fs'] != null || props['fb'] != null;
+}
+
 /**
  * Applies static full-range Lottie text animator fill color properties (`fc`, `fh`, `fs`, `fb`)
  * matching lottie-web's RGB/HSV evaluation order.
@@ -344,38 +353,64 @@ function applyStaticTextAnimatorFillColor(layer: LottieLayer, baseColor: IRColor
   }
 
   let rgb: [number, number, number] = [baseColor[0], baseColor[1], baseColor[2]];
+  let rgbKnown = true;
 
   for (const animator of animators) {
-    if (!isRecord(animator) || !isStaticFullRangeSelector(animator['s']) || !isRecord(animator['a'])) {
+    if (!isRecord(animator) || !isRecord(animator['a'])) {
       continue;
     }
     const props = animator['a'];
-    const fc = readStaticAnimatorRgb(props['fc']);
 
-    if (fc != null) {
-      rgb = fc;
+    if (!isStaticFullRangeSelector(animator['s'])) {
+      if (hasFillColorAnimatorProps(props)) {
+        rgbKnown = false;
+      }
+      continue;
     }
-    const fh = readStaticAnimatorScalar(props['fh']);
 
-    if (fh != null) {
-      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
-      const nextH = (((h + fh / 360) % 1) + 1) % 1;
+    if (props['fc'] != null) {
+      const fc = readStaticAnimatorRgb(props['fc']);
 
-      rgb = hsvToRgb(nextH, s, v);
+      if (fc != null) {
+        rgb = fc;
+        rgbKnown = true;
+      } else {
+        rgbKnown = false;
+      }
     }
-    const fs = readStaticAnimatorScalar(props['fs']);
+    if (props['fh'] != null) {
+      const fh = readStaticAnimatorScalar(props['fh']);
 
-    if (fs != null) {
-      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      if (fh == null) {
+        rgbKnown = false;
+      } else if (rgbKnown) {
+        const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+        const nextH = (((h + fh / 360) % 1) + 1) % 1;
 
-      rgb = hsvToRgb(h, clampUnitChannel(s + fs / 100), v);
+        rgb = hsvToRgb(nextH, s, v);
+      }
     }
-    const fb = readStaticAnimatorScalar(props['fb']);
+    if (props['fs'] != null) {
+      const fs = readStaticAnimatorScalar(props['fs']);
 
-    if (fb != null) {
-      const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+      if (fs == null) {
+        rgbKnown = false;
+      } else if (rgbKnown) {
+        const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
 
-      rgb = hsvToRgb(h, s, clampUnitChannel(v + fb / 100));
+        rgb = hsvToRgb(h, clampUnitChannel(s + fs / 100), v);
+      }
+    }
+    if (props['fb'] != null) {
+      const fb = readStaticAnimatorScalar(props['fb']);
+
+      if (fb == null) {
+        rgbKnown = false;
+      } else if (rgbKnown) {
+        const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+
+        rgb = hsvToRgb(h, s, clampUnitChannel(v + fb / 100));
+      }
     }
   }
 

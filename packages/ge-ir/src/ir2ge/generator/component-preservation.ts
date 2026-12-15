@@ -1,5 +1,5 @@
 import { IRShapePrimitiveType, type IRLayer } from '@galacean/animation-ir';
-import { DataType, type DataPath, ShapePrimitiveType } from '@galacean/effects-specification';
+import { BlendingMode, DataType, type DataPath, ShapePrimitiveType } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { createId } from '../../common/id';
@@ -7,6 +7,7 @@ import {
   hasPreservedCustomVertexTrack, hasPreservedShapeTransformTrack,
 } from '../../common/shape-timeline-paths';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
+import { isMappedGEBlendingMode } from '../mapping';
 import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } from '../types';
 
 export function resolveComponentId(layer: IRLayer, ctx: LayerGenerationContext): string {
@@ -92,7 +93,12 @@ export function restoreComponentRenderData(
   if (data?.renderer != null && isRecord(component['renderer'])) {
     const preservedRenderer = normalizeJSONValue(data.renderer);
 
-    if (component['renderer']['blending'] !== undefined) {
+    if (
+      layer.blendMode != null ||
+      component['renderer']['blending'] !== undefined ||
+      preservedRenderer['blending'] === BlendingMode.ALPHA ||
+      isMappedGEBlendingMode(preservedRenderer['blending'])
+    ) {
       delete preservedRenderer['blending'];
     }
     component['renderer'] = { ...component['renderer'], ...preservedRenderer };

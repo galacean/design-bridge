@@ -9,10 +9,27 @@ import { scaleIRParticleScalar } from '../../common/particle-expression';
 import type { GECompositionSourceBinding } from '../../preserved-data';
 import { hasAnimatedOpacity, multiplyOpacityProperties } from './opacity';
 
+export interface InlinedLayerSourceInfo {
+  compositionId: string;
+  layerId: string;
+}
+
+export interface InlinedNestedPrecompInfo {
+  compositionId: string;
+  layer: IRPrecompLayer;
+}
+
+export interface InlinedPrecompMetadata {
+  extraMattesByLayerId: ReadonlyMap<string, readonly IRLayerMatte[]>;
+  inlinedPrecompIds: ReadonlySet<string>;
+  sourceLayerByExpandedId: ReadonlyMap<string, InlinedLayerSourceInfo>;
+  syntheticHelperLayerIds: ReadonlySet<string>;
+  inlinedNestedPrecomps: readonly InlinedNestedPrecompInfo[];
+}
+
 interface ExpandedMattedPrecompComposition {
   ir: IRComposition;
-  extraMattesByLayerId: Map<string, IRLayerMatte[]>;
-  inlinedPrecompIds: Set<string>;
+  inlined: InlinedPrecompMetadata;
 }
 
 /**
@@ -23,7 +40,7 @@ interface ExpandedMattedPrecompComposition {
  * When `clipToBounds` is enabled, a hidden rectangular shape layer parented to the Null container is
  * added as an extra geometry track matte so GE's `MaskProcessor` clips descendants to both the parent
  * matte and the precomp bounds. Inlining remains restricted to pure-IR precomps without preserved GE
- * bindings, own masks, stretch, or Freeze endBehavior that a Null container cannot faithfully reproduce.
+ * bindings, own masks, stretch, or unsupported endBehavior/time-trimming that a Null container cannot reproduce.
  */
 export function expandMattedPrecompLayers(
   composition: IRComposition,
@@ -33,9 +50,13 @@ export function expandMattedPrecompLayers(
 ): ExpandedMattedPrecompComposition {
   const extraMattesByLayerId = new Map<string, IRLayerMatte[]>();
   const inlinedPrecompIds = new Set<string>();
+  const sourceLayerByExpandedId = new Map<string, InlinedLayerSourceInfo>();
+  const syntheticHelperLayerIds = new Set<string>();
+  const inlinedNestedPrecomps: InlinedNestedPrecompInfo[] = [];
   const rootVisited = new Set([composition.id]);
   const inlineableIds = new Set<string>();
   const externalParentIds = new Set<string>();
+  const owningLayerById = new Map(composition.layers.map(layer => [layer.id, layer] as const));
 
   for (const layer of composition.layers) {
     if (layer.parentId != null) {
@@ -45,6 +66,7 @@ export function expandMattedPrecompLayers(
       layer,
       composition.id,
       composition.frameRate,
+      owningLayerById,
       compositionById,
       rootVisited,
       compositionBindings,
@@ -54,9 +76,30 @@ export function expandMattedPrecompLayers(
   }
 
   if (inlineableIds.size === 0) {
-    return { ir: composition, extraMattesByLayerId, inlinedPrecompIds };
+    return {
+      ir: composition,
+      inlined: {
+        extraMattesByLayerId,
+        inlinedPrecompIds,
+        sourceLayerByExpandedId,
+        syntheticHelperLayerIds,
+        inlinedNestedPrecomps,
+      },
+    };
   }
 
+  const usedLayerIds = new Set(composition.layers.map(layer => layer.id));
+  const allocateLayerId = (preferred: string): string => {
+    let candidate = preferred;
+    let suffix = 2;
+
+    while (usedLayerIds.has(candidate)) {
+      candidate = `${preferred}#${suffix++}`;
+    }
+    usedLayerIds.add(candidate);
+
+    return candidate;
+  };
   const expandedLayers: IRLayer[] = [];
 
   for (const layer of composition.layers) {
@@ -74,6 +117,7 @@ export function expandMattedPrecompLayers(
     inlinedPrecompIds.add(layer.id);
     appendInlinedPrecompLayers({
       owningCompositionId: composition.id,
+      rawPrecompId: layer.id,
       precompLayer: layer,
       referenced,
       parentFrameRate: composition.frameRate,
@@ -85,13 +129,22 @@ export function expandMattedPrecompLayers(
       visitedCompIds: new Set([composition.id, referenced.id]),
       targetLayers: expandedLayers,
       extraMattesByLayerId,
+      allocateLayerId,
+      sourceLayerByExpandedId,
+      syntheticHelperLayerIds,
+      inlinedNestedPrecomps,
     });
   }
 
   return {
     ir: { ...composition, layers: expandedLayers },
-    extraMattesByLayerId,
-    inlinedPrecompIds,
+    inlined: {
+      extraMattesByLayerId,
+      inlinedPrecompIds,
+      sourceLayerByExpandedId,
+      syntheticHelperLayerIds,
+      inlinedNestedPrecomps,
+    },
   };
 }
 
@@ -112,10 +165,11 @@ function hasIncompatiblePrecompInliningFeatures(
 
   if (
     effectiveEndBehavior === IREndBehavior.Loop ||
-    layer.content.endBehavior === IREndBehavior.Freeze ||
+    ((effectiveEndBehavior === IREndBehavior.Freeze || effectiveEndBehavior === IREndBehavior.Continue) &&
+      extendsBeyondReferencedWindow) ||
     layer.endBehavior === IREndBehavior.Loop ||
     layer.endBehavior === IREndBehavior.Freeze ||
-    (effectiveEndBehavior === IREndBehavior.Freeze && extendsBeyondReferencedWindow) ||
+    layer.endBehavior === IREndBehavior.Continue ||
     (layer.masks?.length ?? 0) > 0 ||
     (layer.time.stretch != null && Math.abs(layer.time.stretch - 1) > 1e-6)
   ) {
@@ -135,9 +189,43 @@ function hasIncompatiblePrecompInliningFeatures(
   ) {
     return true;
   }
-  // Child Freeze semantics cannot be bounded to precompLayer.time.outFrame once flattened into parent.
-  if (referenced.layers.some(child => child.endBehavior === IREndBehavior.Freeze)) {
+  // Child Freeze/Loop/Continue semantics cannot be bounded to `precompLayer.time.outFrame` once flattened.
+  if (
+    referenced.layers.some(
+      child =>
+        child.endBehavior === IREndBehavior.Freeze ||
+        child.endBehavior === IREndBehavior.Loop ||
+        child.endBehavior === IREndBehavior.Continue,
+    )
+  ) {
     return true;
+  }
+
+  const mapFrame = (frame: number): number => layer.time.inFrame + (frame - sourceStart) * frameScale;
+  const effectivePrecompIn = Math.max(layer.time.inFrame, mapFrame(referenced.inPoint));
+  const effectivePrecompOut = Math.min(layer.time.outFrame, mapFrame(referenced.outPoint));
+
+  // Time-trimmed particles or sprite sheets lose emission/burst/tile phase alignment once flattened.
+  for (const child of referenced.layers) {
+    const unclippedIn = mapFrame(child.time.inFrame);
+    const unclippedOut = mapFrame(child.time.outFrame);
+    const mappedIn = Math.max(effectivePrecompIn, unclippedIn);
+    const mappedOut = Math.min(effectivePrecompOut, unclippedOut);
+
+    if (mappedOut <= mappedIn) {
+      continue;
+    }
+    const isTimeTrimmed = mappedIn > unclippedIn + 1e-6 || mappedOut < unclippedOut - 1e-6;
+
+    if (child.type === 'particle') {
+      const scaledDuration = child.content.duration != null ? child.content.duration * frameScale : undefined;
+
+      if (isTimeTrimmed || (scaledDuration != null && scaledDuration > (mappedOut - mappedIn) + 1e-6)) {
+        return true;
+      }
+    } else if (child.type === 'image' && child.content.spriteSheet != null && isTimeTrimmed) {
+      return true;
+    }
   }
 
   return false;
@@ -147,11 +235,17 @@ function canInlineMattedPrecomp(
   layer: IRLayer,
   owningCompId: string,
   parentFrameRate: number,
+  owningLayerById: ReadonlyMap<string, IRLayer>,
   compositionById: ReadonlyMap<string, IRComposition>,
   visitedCompIds: ReadonlySet<string>,
   compositionBindings?: Readonly<Record<string, GECompositionSourceBinding>>,
 ): layer is IRPrecompLayer {
   if (layer.type !== 'precomp' || layer.matte == null || layer.matte.mode === IRMatteMode.Luminance) {
+    return false;
+  }
+  const matteSource = owningLayerById.get(layer.matte.sourceLayerId);
+
+  if (matteSource == null || matteSource.type === 'null' || matteSource.type === 'precomp') {
     return false;
   }
   const referenced = compositionById.get(layer.content.compositionId);
@@ -191,6 +285,7 @@ function canInlineNestedPrecomp(
 
 function appendInlinedPrecompLayers(options: {
   owningCompositionId: string;
+  rawPrecompId: string;
   precompLayer: IRPrecompLayer;
   referenced: IRComposition;
   parentFrameRate: number;
@@ -202,9 +297,14 @@ function appendInlinedPrecompLayers(options: {
   visitedCompIds: ReadonlySet<string>;
   targetLayers: IRLayer[];
   extraMattesByLayerId: Map<string, IRLayerMatte[]>;
+  allocateLayerId: (preferred: string) => string;
+  sourceLayerByExpandedId: Map<string, InlinedLayerSourceInfo>;
+  syntheticHelperLayerIds: Set<string>;
+  inlinedNestedPrecomps: InlinedNestedPrecompInfo[];
 }): void {
   const {
     owningCompositionId,
+    rawPrecompId,
     precompLayer,
     referenced,
     parentFrameRate,
@@ -216,6 +316,10 @@ function appendInlinedPrecompLayers(options: {
     visitedCompIds,
     targetLayers,
     extraMattesByLayerId,
+    allocateLayerId,
+    sourceLayerByExpandedId,
+    syntheticHelperLayerIds,
+    inlinedNestedPrecomps,
   } = options;
 
   // Match `appendPrecompLayer`: an omitted anchor centers the referenced composition at `position`,
@@ -250,8 +354,9 @@ function appendInlinedPrecompLayers(options: {
   let contentParentId = containerLayer.id;
 
   if (needsSeparateInnerAnchor) {
+    const innerContainerId = allocateLayerId(`${idPrefix}__content__`);
     const innerContainerLayer: IRNullLayer = {
-      id: `${idPrefix}__content__`,
+      id: innerContainerId,
       type: 'null',
       time: { inFrame: precompLayer.time.inFrame, outFrame: precompLayer.time.outFrame },
       parentId: containerLayer.id,
@@ -263,8 +368,9 @@ function appendInlinedPrecompLayers(options: {
       },
     };
 
+    syntheticHelperLayerIds.add(innerContainerId);
     targetLayers.push(innerContainerLayer);
-    contentParentId = innerContainerLayer.id;
+    contentParentId = innerContainerId;
   }
 
   const frameScale = referenced.frameRate > 0 ? parentFrameRate / referenced.frameRate : 1;
@@ -328,11 +434,23 @@ function appendInlinedPrecompLayers(options: {
     }
   }
 
+  const remappedIdByRawId = new Map<string, string>();
+
+  for (const rawChild of referenced.layers) {
+    if (survivingIds.has(rawChild.id) || requiredAncestorIds.has(rawChild.id)) {
+      const allocated = allocateLayerId(`${idPrefix}${rawChild.id}`);
+
+      remappedIdByRawId.set(rawChild.id, allocated);
+      sourceLayerByExpandedId.set(allocated, { compositionId: referenced.id, layerId: rawChild.id });
+    }
+  }
+
   const effectiveInheritedMattes: IRLayerMatte[] = [...inheritedMattes];
 
   if (precompLayer.content.clipToBounds === true && survivingIds.size > 0) {
+    const clipBoundsId = allocateLayerId(`${idPrefix}__clip-bounds__`);
     const clipBoundsLayer = buildClipBoundsMatteLayer(
-      `${idPrefix}__clip-bounds__`,
+      clipBoundsId,
       `${precompLayer.name ?? precompLayer.id}_clip_bounds`,
       contentParentId,
       precompLayer.time.inFrame,
@@ -343,15 +461,51 @@ function appendInlinedPrecompLayers(options: {
       boundsHeight,
     );
 
+    syntheticHelperLayerIds.add(clipBoundsId);
     targetLayers.push(clipBoundsLayer);
     effectiveInheritedMattes.push({
-      sourceLayerId: clipBoundsLayer.id,
+      sourceLayerId: clipBoundsId,
       mode: IRMatteMode.Geometry,
     });
   }
 
   let emittedOpacityApproxDiag = false;
   const precompOpacityAnimated = hasAnimatedOpacity(precompLayer.transform?.opacity);
+  const applyPrecompOpacity = (target: IRLayer, mappedIn: number, mappedOut: number): void => {
+    if (precompLayer.transform?.opacity == null) {
+      return;
+    }
+    if (
+      !emittedOpacityApproxDiag &&
+      precompOpacityAnimated &&
+      target.type !== 'null' &&
+      target.type !== 'precomp' &&
+      hasAnimatedOpacity(target.transform?.opacity)
+    ) {
+      emittedOpacityApproxDiag = true;
+      diagnostics?.push({
+        code: 'GE_PRECOMP_OPACITY_APPROXIMATED',
+        severity: 'warning',
+        action: 'approximated',
+        path:
+          `$.compositions[id=${JSON.stringify(owningCompositionId)}]` +
+          `.layers[id=${JSON.stringify(rawPrecompId)}].transform.opacity`,
+        sourceId: rawPrecompId,
+        feature: 'precomp-opacity',
+        message: 'Animated Precomp and child opacity curves were multiplied at their keyframe boundaries.',
+      });
+    }
+    const mergedOpacity = multiplyOpacityProperties(
+      precompLayer.transform.opacity,
+      target.transform?.opacity,
+      mappedIn,
+      mappedOut,
+    );
+
+    if (mergedOpacity != null) {
+      target.transform = { ...target.transform, opacity: mergedOpacity };
+    }
+  };
 
   const nestedExternalParents = new Set<string>();
 
@@ -365,7 +519,15 @@ function appendInlinedPrecompLayers(options: {
     const unclippedIn = mapFrame(rawChild.time.inFrame);
     const mappedIn = Math.max(effectivePrecompIn, unclippedIn);
     const mappedOut = Math.min(effectivePrecompOut, mapFrame(rawChild.time.outFrame));
-    const remappedId = `${idPrefix}${rawChild.id}`;
+    const remappedId = remappedIdByRawId.get(rawChild.id);
+
+    if (remappedId == null) {
+      continue;
+    }
+
+    const remappedParentId = rawChild.parentId != null
+      ? (remappedIdByRawId.get(rawChild.parentId) ?? contentParentId)
+      : contentParentId;
 
     if (!survivingIds.has(rawChild.id)) {
       if (!requiredAncestorIds.has(rawChild.id)) {
@@ -376,7 +538,7 @@ function appendInlinedPrecompLayers(options: {
         ...(rawChild.name != null && { name: rawChild.name }),
         type: 'null',
         time: { inFrame: precompLayer.time.inFrame, outFrame: precompLayer.time.outFrame },
-        parentId: rawChild.parentId != null ? `${idPrefix}${rawChild.parentId}` : contentParentId,
+        parentId: remappedParentId,
         visible: false,
         ...(rawChild.transform != null && { transform: structuredClone(rawChild.transform) }),
       };
@@ -391,7 +553,7 @@ function appendInlinedPrecompLayers(options: {
     const cloned = structuredClone(rawChild);
 
     cloned.id = remappedId;
-    cloned.parentId = cloned.parentId != null ? `${idPrefix}${cloned.parentId}` : contentParentId;
+    cloned.parentId = remappedParentId;
     cloned.visible = cloned.visible && precompLayer.visible;
     cloned.time = {
       ...cloned.time,
@@ -413,8 +575,10 @@ function appendInlinedPrecompLayers(options: {
       }
     }
     if (cloned.matte != null) {
-      if (survivingIds.has(cloned.matte.sourceLayerId)) {
-        cloned.matte = { ...cloned.matte, sourceLayerId: `${idPrefix}${cloned.matte.sourceLayerId}` };
+      const remappedMatteSourceId = remappedIdByRawId.get(cloned.matte.sourceLayerId);
+
+      if (survivingIds.has(cloned.matte.sourceLayerId) && remappedMatteSourceId != null) {
+        cloned.matte = { ...cloned.matte, sourceLayerId: remappedMatteSourceId };
       } else {
         // Inverted matte against an inactive (0-alpha) source evaluates to `1 - 0 = 1` across the active window.
         delete cloned.matte;
@@ -424,38 +588,27 @@ function appendInlinedPrecompLayers(options: {
       remapLayerKeyframes(cloned, mapFrame, frameScale);
     }
 
-    if (precompLayer.transform?.opacity != null) {
-      if (
-        !emittedOpacityApproxDiag &&
-        precompOpacityAnimated &&
-        cloned.type !== 'null' &&
-        cloned.type !== 'precomp' &&
-        hasAnimatedOpacity(cloned.transform?.opacity)
-      ) {
-        emittedOpacityApproxDiag = true;
-        diagnostics?.push({
-          code: 'GE_PRECOMP_OPACITY_APPROXIMATED',
-          severity: 'warning',
-          action: 'approximated',
-          path:
-            `$.compositions[id=${JSON.stringify(owningCompositionId)}]` +
-            `.layers[id=${JSON.stringify(precompLayer.id)}].transform.opacity`,
-          sourceId: precompLayer.id,
-          feature: 'precomp-opacity',
-          message: 'Animated Precomp and child opacity curves were multiplied at their keyframe boundaries.',
-        });
-      }
-      const mergedOpacity = multiplyOpacityProperties(
-        precompLayer.transform.opacity,
-        cloned.transform?.opacity,
-        mappedIn,
-        mappedOut,
-      );
+    if (survivingMatteSourceIds.has(rawChild.id)) {
+      // Do not multiply precomp opacity into the matte-source copy: Alpha/Inverted Alpha mattes must keep
+      // the source layer's authored alpha, while visible sources split out a dedicated clipped render copy.
+      if (cloned.visible) {
+        const visibleCopy = structuredClone(cloned);
+        const visibleCopyId = allocateLayerId(`${remappedId}__visible__`);
 
-      if (mergedOpacity != null) {
-        cloned.transform = { ...cloned.transform, opacity: mergedOpacity };
+        visibleCopy.id = visibleCopyId;
+        sourceLayerByExpandedId.set(visibleCopyId, { compositionId: referenced.id, layerId: rawChild.id });
+        applyPrecompOpacity(visibleCopy, mappedIn, mappedOut);
+        cloned.visible = false;
+        delete cloned.matte;
+        targetLayers.push(cloned, visibleCopy);
+        extraMattesByLayerId.set(visibleCopyId, [...effectiveInheritedMattes]);
+      } else {
+        targetLayers.push(cloned);
       }
+      continue;
     }
+
+    applyPrecompOpacity(cloned, mappedIn, mappedOut);
 
     if (cloned.type === 'precomp') {
       const nestedReferenced = compositionById.get(cloned.content.compositionId);
@@ -470,8 +623,12 @@ function appendInlinedPrecompLayers(options: {
         const nextVisited = new Set(visitedCompIds);
 
         nextVisited.add(nestedReferenced.id);
+        if (rawChild.type === 'precomp') {
+          inlinedNestedPrecomps.push({ compositionId: referenced.id, layer: rawChild });
+        }
         appendInlinedPrecompLayers({
           owningCompositionId: referenced.id,
+          rawPrecompId: rawChild.id,
           precompLayer: cloned,
           referenced: nestedReferenced,
           parentFrameRate,
@@ -483,15 +640,17 @@ function appendInlinedPrecompLayers(options: {
           visitedCompIds: nextVisited,
           targetLayers,
           extraMattesByLayerId,
+          allocateLayerId,
+          sourceLayerByExpandedId,
+          syntheticHelperLayerIds,
+          inlinedNestedPrecomps,
         });
         continue;
       }
     }
 
     targetLayers.push(cloned);
-    if (!survivingMatteSourceIds.has(rawChild.id)) {
-      extraMattesByLayerId.set(remappedId, [...effectiveInheritedMattes]);
-    }
+    extraMattesByLayerId.set(remappedId, [...effectiveInheritedMattes]);
   }
 }
 
@@ -551,9 +710,9 @@ function remapAnimatedPropertyFrames<T extends IRPropertyValue>(
 
 function remapPaintKeyframes(paint: IRShapePaint, mapFrame: (frame: number) => number): void {
   remapAnimatedPropertyFrames(paint.opacity, mapFrame);
-  if (paint.type === 'solid') {
+  if (paint.type === IRPaintType.Solid) {
     remapAnimatedPropertyFrames(paint.color, mapFrame);
-  } else if (paint.type !== 'texture') {
+  } else if (paint.type !== IRPaintType.Texture) {
     remapAnimatedPropertyFrames(paint.gradientStops, mapFrame);
     remapAnimatedPropertyFrames(paint.gradientStart, mapFrame);
     remapAnimatedPropertyFrames(paint.gradientEnd, mapFrame);
@@ -580,27 +739,27 @@ function remapShapeKeyframes(shape: IRShape, mapFrame: (frame: number) => number
     remapPaintKeyframes(stroke.paint, mapFrame);
   }
   switch (shape.primitiveType) {
-    case 'custom':
+    case IRShapePrimitiveType.Custom:
       remapAnimatedPropertyFrames(shape.customPaths, mapFrame);
 
       break;
-    case 'rectangle':
+    case IRShapePrimitiveType.Rectangle:
       remapAnimatedPropertyFrames(shape.width, mapFrame);
       remapAnimatedPropertyFrames(shape.height, mapFrame);
       remapAnimatedPropertyFrames(shape.cornerRadius, mapFrame);
 
       break;
-    case 'ellipse':
+    case IRShapePrimitiveType.Ellipse:
       remapAnimatedPropertyFrames(shape.xRadius, mapFrame);
       remapAnimatedPropertyFrames(shape.yRadius, mapFrame);
 
       break;
-    case 'polygon':
+    case IRShapePrimitiveType.Polygon:
       remapAnimatedPropertyFrames(shape.radius, mapFrame);
       remapAnimatedPropertyFrames(shape.roundness, mapFrame);
 
       break;
-    case 'star':
+    case IRShapePrimitiveType.Star:
       remapAnimatedPropertyFrames(shape.innerRadius, mapFrame);
       remapAnimatedPropertyFrames(shape.outerRadius, mapFrame);
       remapAnimatedPropertyFrames(shape.innerRoundness, mapFrame);

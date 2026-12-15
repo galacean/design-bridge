@@ -20,20 +20,23 @@ import {
   subdivideScalarCubicPieces,
 } from '../../common/scalar-curve';
 import {
-  applyGradientTransformToPoint, computeShapeLocalPixelBounds, mapIRGradientEndpointsToGEUV,
-  mapIRPointToShapeUV, type ShapeLocalPixelBounds,
+  applyGradientTransformToPoint, areShapeBoundsNonDegenerateOnFrames, collectShapeBoundsKeyframeFrames,
+  hasAnimatedShapeBounds, isShapeBoundsConstantOnSpan, mapIRGradientEndpointsToGEUV, mapIRPointToShapeUV,
+  resolveInitialShapeGradientBounds, sampleShapeLocalPixelBoundsAtFrame, sampleShapeLocalPixelBoundsOnSpan,
+  type ShapeLocalPixelBounds,
 } from '../../common/shape-gradient';
 import { convertIRScalarKeyframesToGE, type IRToGETimeContext } from '../converter/bezier';
 import {
   buildRectangleRoundnessProperty,
   composeAlphaProductProperty,
+  createWireTimeSplitGuard,
   extractColorChannelProperty,
   hasAnimatedColorVariation,
   hasAnimatedVec2Variation,
   mapScalarProperty,
 } from '../converter/shape-property-curves';
 import type { ECSCollector, GeneratedComponentBinding, GeneratedMiscData } from '../types';
-import { pushShapeDiagnosticOnce, readInitialShapeProperty, type ShapeRenderStyle } from './append-component';
+import { pushShapeDiagnosticOnce, type ShapeRenderStyle } from './append-component';
 
 interface TrackEmissionContext {
   collector: ECSCollector;
@@ -57,6 +60,15 @@ function mapTrackPathToIRShapeSubpath(trackPath: string): string {
     return paintMatch[1] === 'fills'
       ? `fills[${paintMatch[2]}].color`
       : `strokes[${paintMatch[2]}].paint.color`;
+  }
+  const gradMatch = /^(fills|strokes)\.(\d+)\.(startPoint|endPoint)$/.exec(trackPath);
+
+  if (gradMatch != null) {
+    const field = gradMatch[3] === 'startPoint' ? 'gradientStart' : 'gradientEnd';
+
+    return gradMatch[1] === 'fills'
+      ? `fills[${gradMatch[2]}].${field}`
+      : `strokes[${gradMatch[2]}].paint.${field}`;
   }
 
   return trackPath;
@@ -376,7 +388,6 @@ function buildAnisotropicLinearGradientEndAxes(
     return { xProp: { type: 'static', value: pt.x }, yProp: { type: 'static', value: pt.y }, approximated: false };
   }
 
-  const totalFrames = Math.max(1e-6, timeContext.outFrame - timeContext.inFrame);
   let approximated = false;
   const fitAxis = (axis: 'x' | 'y'): IRAnimatedProperty<number> => {
     const evalOnSpan = (t0: number, t1: number, tau: number): number => {
@@ -409,7 +420,7 @@ function buildAnisotropicLinearGradientEndAxes(
         tauA: 0,
         tauB: 1,
         maxDepth: 6,
-        canSplit: (tauA, tauB) => ((tauB - tauA) * (t1 - t0)) / totalFrames > 2e-4,
+        canSplit: createWireTimeSplitGuard(t0, t1, timeContext),
       }),
     });
 
@@ -423,12 +434,113 @@ function buildAnisotropicLinearGradientEndAxes(
   return { xProp: fitAxis('x'), yProp: fitAxis('y'), approximated };
 }
 
+function buildAnimatedBoundsGradientEndpointAxes(
+  paint: IRGradientPaint,
+  shapeData: IRShape,
+  strokeWidth: IRAnimatedProperty<number> | undefined,
+  timeContext: IRToGETimeContext,
+): {
+  startX: IRAnimatedProperty<number>;
+  startY: IRAnimatedProperty<number>;
+  endX: IRAnimatedProperty<number>;
+  endY: IRAnimatedProperty<number>;
+  startApproximated: boolean;
+  endApproximated: boolean;
+} | undefined {
+  const sxProp = extractVec2AxisProperty(paint.gradientStart, 0);
+  const syProp = extractVec2AxisProperty(paint.gradientStart, 1);
+  const exProp = extractVec2AxisProperty(paint.gradientEnd, 0);
+  const eyProp = extractVec2AxisProperty(paint.gradientEnd, 1);
+  const mergedFrames = new Set<number>([
+    ...collectShapeBoundsKeyframeFrames(shapeData, strokeWidth),
+    ...collectUniqueKeyframeFrames([sxProp, syProp, exProp, eyProp]),
+  ]);
+  const frames = Array.from(mergedFrames).sort((a, b) => a - b);
+
+  if (frames.length < 2 || !areShapeBoundsNonDegenerateOnFrames(shapeData, strokeWidth, frames)) {
+    return undefined;
+  }
+
+  const gradientTransform = paint.gradientTransform?.value;
+  const fitChannel = (
+    endpoint: 'startPoint' | 'endPoint',
+    axis: 'x' | 'y',
+  ): { prop: IRAnimatedProperty<number>; approximated: boolean } => {
+    const evalOnSpan = (t0: number, t1: number, tau: number): number => {
+      const start: IRVec2 = [
+        sampleScalarPropertyOnSpan(sxProp, t0, t1, tau),
+        sampleScalarPropertyOnSpan(syProp, t0, t1, tau),
+      ];
+      const end: IRVec2 = [
+        sampleScalarPropertyOnSpan(exProp, t0, t1, tau),
+        sampleScalarPropertyOnSpan(eyProp, t0, t1, tau),
+      ];
+      const bounds = sampleShapeLocalPixelBoundsOnSpan(shapeData, t0, t1, tau, strokeWidth);
+
+      return mapIRGradientEndpointsToGEUV(paint.type, start, end, bounds, gradientTransform)[endpoint][axis];
+    };
+    const composed = composeScalarSpanKeyframes({
+      frames,
+      isConstantSpan: (t0, t1) =>
+        isShapeBoundsConstantOnSpan(shapeData, t0, t1, strokeWidth) &&
+        isScalarPropertyConstantOnSpan(sxProp, t0, t1) &&
+        isScalarPropertyConstantOnSpan(syProp, t0, t1) &&
+        isScalarPropertyConstantOnSpan(exProp, t0, t1) &&
+        isScalarPropertyConstantOnSpan(eyProp, t0, t1),
+      evalOnSpan,
+      evalRightAtTerminal: frame => {
+        const start: IRVec2 = [
+          sampleScalarPropertyRightLimit(sxProp, frame),
+          sampleScalarPropertyRightLimit(syProp, frame),
+        ];
+        const end: IRVec2 = [
+          sampleScalarPropertyRightLimit(exProp, frame),
+          sampleScalarPropertyRightLimit(eyProp, frame),
+        ];
+        const bounds = sampleShapeLocalPixelBoundsAtFrame(shapeData, frame, strokeWidth);
+
+        return mapIRGradientEndpointsToGEUV(paint.type, start, end, bounds, gradientTransform)[endpoint][axis];
+      },
+      fitSpanPieces: (t0, t1) => subdivideScalarCubicPieces({
+        evalFn: tau => evalOnSpan(t0, t1, tau),
+        tolerance: 1e-4,
+        tauA: 0,
+        tauB: 1,
+        maxDepth: 6,
+        canSplit: createWireTimeSplitGuard(t0, t1, timeContext),
+      }),
+    });
+
+    return {
+      prop: { type: 'keyframed', keyframes: composed.keyframes },
+      approximated: !composed.ok,
+    };
+  };
+
+  const startX = fitChannel('startPoint', 'x');
+  const startY = fitChannel('startPoint', 'y');
+  const endX = fitChannel('endPoint', 'x');
+  const endY = fitChannel('endPoint', 'y');
+
+  return {
+    startX: startX.prop,
+    startY: startY.prop,
+    endX: endX.prop,
+    endY: endY.prop,
+    startApproximated: startX.approximated || startY.approximated,
+    endApproximated: endX.approximated || endY.approximated,
+  };
+}
+
 function requiresCoupledLinearGradientEnd(
   bounds: ShapeLocalPixelBounds,
   gradientTransform?: IRAffineTransform,
 ): boolean {
-  if (bounds.width <= 1e-6 || bounds.height <= 1e-6) {
+  if (bounds.width <= 1e-6 && bounds.height <= 1e-6) {
     return false;
+  }
+  if (bounds.width <= 1e-6 || bounds.height <= 1e-6) {
+    return true;
   }
   const [a, b, c, d] = gradientTransform ?? [1, 0, 0, 1, 0, 0];
   const u1x = a / bounds.width;
@@ -447,7 +559,10 @@ function appendPaintTimelineTracks(
   context: TrackEmissionContext,
   listKind: 'fills' | 'strokes',
   paints: readonly IRShapePaint[],
+  shapeData: IRShape,
+  strokeWidth: IRAnimatedProperty<number> | undefined,
   shapeBounds: ShapeLocalPixelBounds,
+  boundsAnimated: boolean,
   pushIfDefined: (ref: DataPath | undefined) => void,
 ): void {
   for (let idx = 0; idx < paints.length; idx++) {
@@ -460,14 +575,43 @@ function appendPaintTimelineTracks(
       paint.type === IRPaintType.RadialGradient ||
       paint.type === IRPaintType.AngularGradient
     ) {
+      const startPath = `${listKind}.${idx}.startPoint`;
+      const endPath = `${listKind}.${idx}.endPoint`;
+
+      if (boundsAnimated) {
+        const dynamicAxes = buildAnimatedBoundsGradientEndpointAxes(paint, shapeData, strokeWidth, context.timeContext);
+
+        if (dynamicAxes != null) {
+          if (dynamicAxes.startApproximated) {
+            pushTrackApproximatedDiagnostic(context, startPath);
+          }
+          if (dynamicAxes.endApproximated) {
+            pushTrackApproximatedDiagnostic(context, endPath);
+          }
+          pushIfDefined(appendVector2PropertyTrackFromAxes(context, startPath, dynamicAxes.startX, dynamicAxes.startY));
+          pushIfDefined(appendVector2PropertyTrackFromAxes(context, endPath, dynamicAxes.endX, dynamicAxes.endY));
+          continue;
+        }
+        pushShapeDiagnosticOnce({
+          diagnostics: context.diagnostics,
+          compositionId: context.compositionId,
+          layerId: context.layerId,
+          shapeIndex: context.shapeIndex,
+          subpath: listKind === 'fills' ? `fills[${idx}]` : `strokes[${idx}].paint`,
+          code: 'GE_SHAPE_GRADIENT_BOUNDS_APPROXIMATED',
+          feature: `${listKind}.${idx}.gradient`,
+          message:
+            'Shape geometry animates through a zero-width or zero-height bound; gradient UV endpoints were ' +
+            'mapped against non-degenerate fallback bounds instead of compensating per-frame UV normalization.',
+        });
+      }
+
       const startAnimated = hasAnimatedVec2Variation(paint.gradientStart);
       const endAnimated = hasAnimatedVec2Variation(paint.gradientEnd);
 
       if (!startAnimated && !endAnimated) {
         continue;
       }
-      const startPath = `${listKind}.${idx}.startPoint`;
-      const endPath = `${listKind}.${idx}.endPoint`;
 
       if (startAnimated) {
         const startAxes = buildDirectUVEndpointAxes(paint.gradientStart, shapeBounds, paint.gradientTransform?.value);
@@ -619,19 +763,31 @@ export function appendShapeTimelineTracks(options: {
   }
 
   const primaryStroke = renderStyle.strokes[0];
-  const strokeWidthPx = primaryStroke == null ? 0 : readInitialShapeProperty(primaryStroke.width);
-  const shapeBounds = computeShapeLocalPixelBounds(shapeData, strokeWidthPx);
+  const shapeBounds = resolveInitialShapeGradientBounds(shapeData, primaryStroke?.width, 0.5, timeContext.inFrame);
+  const boundsAnimated = hasAnimatedShapeBounds(shapeData, primaryStroke?.width);
 
   if (primaryStroke != null) {
     pushIfDefined(appendFloatPropertyTrack(context, 'strokeWidth', primaryStroke.width, ratio));
   }
 
-  appendPaintTimelineTracks(context, 'fills', renderStyle.fills, shapeBounds, pushIfDefined);
+  appendPaintTimelineTracks(
+    context,
+    'fills',
+    renderStyle.fills,
+    shapeData,
+    primaryStroke?.width,
+    shapeBounds,
+    boundsAnimated,
+    pushIfDefined,
+  );
   appendPaintTimelineTracks(
     context,
     'strokes',
     renderStyle.strokes.map(stroke => stroke.paint),
+    shapeData,
+    primaryStroke?.width,
     shapeBounds,
+    boundsAnimated,
     pushIfDefined,
   );
 

@@ -844,7 +844,7 @@ function appendShapeLayerItems(
             renderStyle,
             layerId,
             shapeIndex,
-            isMultiEpoch ? epoch.inFrame : undefined,
+            epoch.inFrame,
           ),
           renderer: {
             renderMode: RenderMode.MESH,

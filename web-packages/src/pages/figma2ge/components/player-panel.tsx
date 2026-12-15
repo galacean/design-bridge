@@ -22,6 +22,12 @@ export default function PlayerPanel({ scene }: PlayerPanelProps) {
   const displayWidth = Math.round(width * scale);
   const displayHeight = Math.round(height * scale);
   const displaySize = useDebouncedFitSize(previewWrapRef, displayWidth, displayHeight, true);
+  const { markPlayerMounted } = useEffectsPlayerResize(
+    playerRef,
+    containerRef,
+    displaySize.width,
+    displaySize.height,
+  );
 
   useEffect(() => {
     if (!containerRef.current || !scene) {return;}
@@ -29,6 +35,7 @@ export default function PlayerPanel({ scene }: PlayerPanelProps) {
     if (playerRef.current) {
       playerRef.current.dispose();
       playerRef.current = null;
+      markPlayerMounted(null);
     }
 
     const player = new Player({
@@ -37,6 +44,7 @@ export default function PlayerPanel({ scene }: PlayerPanelProps) {
     });
 
     playerRef.current = player;
+    markPlayerMounted(player);
 
     console.log('Loading scene into player...', scene);
     void player.loadScene(scene);
@@ -44,10 +52,9 @@ export default function PlayerPanel({ scene }: PlayerPanelProps) {
     return () => {
       playerRef.current?.dispose();
       playerRef.current = null;
+      markPlayerMounted(null);
     };
-  }, [scene]);
-
-  useEffectsPlayerResize(playerRef, containerRef, displaySize.width, displaySize.height);
+  }, [scene, markPlayerMounted]);
 
   return (
     <div ref={previewWrapRef} className="ui-card-compact flex min-w-0 justify-center py-2">

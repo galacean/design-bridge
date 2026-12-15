@@ -5118,4 +5118,483 @@ describe('parent-child relationship', () => {
     expect(mergedTextLayers).toHaveLength(1);
     expect(mergedTextLayers[0].type).toBe('text');
   });
+
+  it('bridges thin curved rings, preserves NonZero overlapping crossbars, avoids concave notch deletion, and splits fill+stroke cutouts', () => {
+    const circle2 = (radius: number, ccw: boolean) => {
+      const k = (4 / 3) * radius;
+
+      return ccw
+        ? {
+            closed: true,
+            points: [{ x: 0, y: -radius }, { x: 0, y: radius }],
+            inTangents: [{ x: -k, y: 0 }, { x: k, y: 0 }],
+            outTangents: [{ x: k, y: 0 }, { x: -k, y: 0 }],
+          }
+        : {
+            closed: true,
+            points: [{ x: 0, y: -radius }, { x: 0, y: radius }],
+            inTangents: [{ x: k, y: 0 }, { x: -k, y: 0 }],
+            outTangents: [{ x: -k, y: 0 }, { x: k, y: 0 }],
+          };
+    };
+    const rectPath = (x0: number, y0: number, x1: number, y1: number, ccw: boolean) => ({
+      closed: true,
+      points: ccw
+        ? [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
+        : [{ x: x0, y: y0 }, { x: x0, y: y1 }, { x: x1, y: y1 }, { x: x1, y: y0 }],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+    });
+
+    // 1. Thin 2-vertex curved ring (`R=100` + `R=95`) must bridge into 1 contour.
+    const thinRingScene = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'thin-ring',
+        orderIndex: 0,
+        name: 'thin-ring',
+        type: 'shape',
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            fillRule: IRFillRule.EvenOdd,
+            customPaths: { type: 'static', value: [circle2(100, true), circle2(95, true)] },
+            fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]), []);
+    const thinRingComp = convertIRSceneToGE(thinRingScene).scene.components.find(
+      c => c.dataType === DataType.ShapeComponent,
+    ) as unknown as { shapes?: unknown[] };
+
+    expect(thinRingComp.shapes).toHaveLength(1);
+
+    // 2. NonZero ring + overlapping crossbar (`Θ`) must keep crossbar (`shapes.length === 2`), not drop it.
+    const thetaScene = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'theta',
+        orderIndex: 0,
+        name: 'theta',
+        type: 'shape',
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            fillRule: IRFillRule.NonZero,
+            customPaths: {
+              type: 'static',
+              value: [circle2(100, true), circle2(80, false), rectPath(-90, -10, 90, 10, true)],
+            },
+            fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [0, 1, 0, 1] } }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]), []);
+    const thetaComp = convertIRSceneToGE(thetaScene).scene.components.find(
+      c => c.dataType === DataType.ShapeComponent,
+    ) as unknown as { shapes?: unknown[] };
+
+    expect(thetaComp.shapes).toHaveLength(2);
+
+    // 3. Concave notched outer + protruding rect under NonZero must keep both contours.
+    const notchOuter = {
+      closed: true,
+      points: [
+        { x: 0, y: 0 }, { x: 15, y: 0 }, { x: 15, y: 50 }, { x: 25, y: 65 }, { x: 35, y: 50 },
+        { x: 35, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 },
+      ],
+      inTangents: Array.from({ length: 9 }, () => ({ x: 0, y: 0 })),
+      outTangents: Array.from({ length: 9 }, () => ({ x: 0, y: 0 })),
+    };
+    const notchScene = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'notched',
+        orderIndex: 0,
+        name: 'notched',
+        type: 'shape',
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            fillRule: IRFillRule.NonZero,
+            customPaths: { type: 'static', value: [notchOuter, rectPath(5, 50, 95, 95, true)] },
+            fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [0, 0, 1, 1] } }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]), []);
+    const notchComp = convertIRSceneToGE(notchScene).scene.components.find(
+      c => c.dataType === DataType.ShapeComponent,
+    ) as unknown as { shapes?: unknown[] };
+
+    expect(notchComp.shapes).toHaveLength(2);
+
+    // 4. Coincident outer squares + inner hole: NonZero keeps 1 solid outer; EvenOdd cancels coincident pair & keeps inner.
+    const makeCoincident = (fillRule: IRFillRule) => createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'coincident',
+        orderIndex: 0,
+        name: 'coincident',
+        type: 'shape',
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            fillRule,
+            customPaths: {
+              type: 'static',
+              value: [rectPath(-50, -50, 50, 50, true), rectPath(-50, -50, 50, 50, true), rectPath(-20, -20, 20, 20, false)],
+            },
+            fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 1, 0, 1] } }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]), []);
+    const nzCoincComp = convertIRSceneToGE(makeCoincident(IRFillRule.NonZero)).scene.components.find(
+      c => c.dataType === DataType.ShapeComponent,
+    ) as unknown as { points?: unknown[]; shapes?: unknown[] };
+    const eoCoincComp = convertIRSceneToGE(makeCoincident(IRFillRule.EvenOdd)).scene.components.find(
+      c => c.dataType === DataType.ShapeComponent,
+    ) as unknown as { points?: unknown[]; shapes?: unknown[] };
+
+    expect(nzCoincComp.shapes).toHaveLength(1);
+    expect(nzCoincComp.points).toHaveLength(4);
+    expect(eoCoincComp.shapes).toHaveLength(1);
+    expect(eoCoincComp.points).toHaveLength(4);
+
+    // 5. Fill + stroke compound cutout splits into fill-only bridged component + unbridged stroke component.
+    const fillStrokeScene = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'fill-and-stroke-cutout',
+        orderIndex: 0,
+        name: 'fill-and-stroke-cutout',
+        type: 'shape',
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            fillRule: IRFillRule.EvenOdd,
+            customPaths: {
+              type: 'static',
+              value: [rectPath(-50, -50, 50, 50, true), rectPath(-20, -20, 20, 20, true)],
+            },
+            fills: [{ type: IRPaintType.Solid, color: { type: 'static', value: [1, 0, 0, 1] } }],
+            strokes: [{
+              paint: { type: IRPaintType.Solid, color: { type: 'static', value: [0, 0, 0, 1] } },
+              width: { type: 'static', value: 4 },
+              cap: 'round',
+              join: 'round',
+            }],
+          }],
+        },
+      }),
+    ]), []);
+    const fillStrokeGE = convertIRSceneToGE(fillStrokeScene).scene;
+    const compByItemId = new Map(
+      (fillStrokeGE.components as unknown as Array<Record<string, unknown>>).map(c => [
+        (c['item'] as { id?: string } | undefined)?.id,
+        c as { fills?: unknown[]; strokes?: unknown[]; shapes?: unknown[] },
+      ]),
+    );
+    const orderedComps = fillStrokeGE.items.map(item => compByItemId.get(item.id)!);
+
+    // Painter order in `scene.items`: fill-only bridged component first (bottom), unbridged stroke component second (top).
+    expect(orderedComps).toHaveLength(2);
+    expect(orderedComps[0].fills).toHaveLength(1);
+    expect(orderedComps[0].strokes).toHaveLength(0);
+    expect(orderedComps[0].shapes).toHaveLength(1);
+    expect(orderedComps[1].fills).toHaveLength(0);
+    expect(orderedComps[1].strokes).toHaveLength(1);
+    expect(orderedComps[1].shapes).toHaveLength(2);
+  });
+
+  it('preserves internal matte alpha, clips visible internal matte sources, avoids ID collisions, and handles child Loop/Continue', () => {
+    // 1. Precomp opacity=0.5 with hidden Alpha matte source + visible Alpha matte source + colliding layer ID.
+    const subComp: IRComposition = {
+      id: 'sub-matte',
+      name: 'SubMatte',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Destroy,
+      layers: [
+        createMinimalLayer({
+          id: 'hidden-src',
+          orderIndex: 0,
+          name: 'hidden-src',
+          type: 'solid',
+          visible: false,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+        {
+          ...createMinimalLayer({
+            id: 'target-hidden',
+            orderIndex: 1,
+            name: 'target-hidden',
+            type: 'solid',
+            visible: true,
+            time: { inFrame: 0, outFrame: 30 },
+            localBounds: { x: 0, y: 0, width: 100, height: 100 },
+            content: { color: [1, 0, 0, 1] },
+          }),
+          matte: { sourceLayerId: 'hidden-src', mode: IRMatteMode.Alpha },
+        },
+        createMinimalLayer({
+          id: 'visible-src',
+          orderIndex: 2,
+          name: 'visible-src',
+          type: 'solid',
+          visible: true,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 80, height: 80 },
+          content: { color: [0, 1, 0, 1] },
+        }),
+        {
+          ...createMinimalLayer({
+            id: 'target-visible',
+            orderIndex: 3,
+            name: 'target-visible',
+            type: 'solid',
+            visible: true,
+            time: { inFrame: 0, outFrame: 30 },
+            localBounds: { x: 0, y: 0, width: 80, height: 80 },
+            content: { color: [0, 0, 1, 1] },
+          }),
+          matte: { sourceLayerId: 'visible-src', mode: IRMatteMode.Alpha },
+        },
+      ],
+    };
+    const entryComp: IRComposition = {
+      id: 'entry-matte',
+      name: 'EntryMatte',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Destroy,
+      layers: [
+        // Pre-existing layer whose ID collides with `matted::hidden-src`.
+        createMinimalLayer({
+          id: 'matted::hidden-src',
+          orderIndex: 0,
+          name: 'colliding-sibling',
+          type: 'solid',
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 20, height: 20 },
+          content: { color: [0.5, 0.5, 0.5, 1] },
+        }),
+        {
+          id: 'matted',
+          name: 'matted',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 30 },
+          content: { compositionId: 'sub-matte', clipToBounds: true },
+          matte: { sourceLayerId: 'outer-src', mode: IRMatteMode.Alpha },
+          transform: { opacity: { type: 'static', value: 0.5 } },
+        },
+        createMinimalLayer({
+          id: 'outer-src',
+          orderIndex: 2,
+          name: 'outer-src',
+          type: 'solid',
+          visible: false,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 300, height: 300 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+      ],
+    };
+    const scene = createIRScene(entryComp, []);
+
+    scene.compositions.push(subComp);
+    const result = convertIRSceneToGE(scene);
+    const itemById = new Map(result.scene.items.map(item => [item.id, item]));
+    const compsByName = (name: string) =>
+      (result.scene.components as unknown as Array<Record<string, unknown>>).filter(comp => {
+        const itemRef = comp['item'] as { id?: string } | undefined;
+
+        return itemRef?.id != null && itemById.get(itemRef.id)?.name === name;
+      });
+
+    // Hidden internal matte source must keep opacity 1 (NOT multiplied by precomp opacity 0.5).
+    const reimportedMatte = convertGEToIR(result.scene as unknown as Record<string, unknown>, { frameRate: 30 }).scene;
+    const reimportedLayers = reimportedMatte.compositions[0].layers;
+    const readLayerOpacity = (layer: IRLayer | undefined): number =>
+      layer?.transform?.opacity?.type === 'static' ? layer.transform.opacity.value : 1;
+
+    expect(readLayerOpacity(reimportedLayers.find(l => l.name === 'hidden-src'))).toBeCloseTo(1, 4);
+    expect(readLayerOpacity(reimportedLayers.find(l => l.name === 'target-hidden'))).toBeCloseTo(0.5, 4);
+
+    // Visible internal matte source splits into 1 hidden matte-source copy (opacity 1) + 1 visible copy (opacity 0.5 + outer/clip mattes).
+    const visibleSrcComps = compsByName('visible-src');
+
+    expect(visibleSrcComps).toHaveLength(2);
+    const matteSourceCopy = visibleSrcComps.find(c => (c['trackMatte'] as Record<string, unknown> | undefined)?.['isTrackMatte'] === true);
+    const visibleRenderCopy = visibleSrcComps.find(c => Array.isArray((c['trackMatte'] as Record<string, unknown> | undefined)?.['references']));
+
+    expect(matteSourceCopy).toBeDefined();
+    expect((matteSourceCopy?.['trackMatte'] as Record<string, unknown>)['sourceVisible']).toBeUndefined();
+    expect(visibleRenderCopy).toBeDefined();
+    expect((visibleRenderCopy?.['trackMatte'] as { references: unknown[] }).references).toHaveLength(2);
+
+    const visibleSrcLayers = reimportedLayers.filter(l => l.name === 'visible-src');
+    const reimportedHiddenCopy = visibleSrcLayers.find(l => !l.visible);
+    const reimportedVisibleCopy = visibleSrcLayers.find(l => l.visible);
+
+    expect(readLayerOpacity(reimportedHiddenCopy)).toBeCloseTo(1, 4);
+    expect(readLayerOpacity(reimportedVisibleCopy)).toBeCloseTo(0.5, 4);
+
+    // Colliding sibling survives intact, and `itemLayerIds` never exposes synthetic `::` helper IDs.
+    expect(compsByName('colliding-sibling')).toHaveLength(1);
+    expect(Object.values(result.itemLayerIds).some(id => id.includes('__clip-bounds__'))).toBe(false);
+
+    // 2. Child with `endBehavior: Loop` or `Continue` rejects inlining.
+    for (const childEndBehavior of [IREndBehavior.Loop, IREndBehavior.Continue] as const) {
+      const sub: IRComposition = {
+        id: `sub-${childEndBehavior}`,
+        name: 'SubEnd',
+        width: 100,
+        height: 100,
+        frameRate: 30,
+        inPoint: 0,
+        outPoint: 30,
+        endBehavior: IREndBehavior.Destroy,
+        layers: [createMinimalLayer({
+          id: 'child',
+          orderIndex: 0,
+          name: 'child',
+          type: 'solid',
+          endBehavior: childEndBehavior,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 50, height: 50 },
+          content: { color: [1, 0, 0, 1] },
+        })],
+      };
+      const entry: IRComposition = {
+        id: `entry-${childEndBehavior}`,
+        name: 'EntryEnd',
+        width: 200,
+        height: 200,
+        frameRate: 30,
+        inPoint: 0,
+        outPoint: 60,
+        endBehavior: IREndBehavior.Destroy,
+        layers: [
+          {
+            id: 'p',
+            name: 'p',
+            type: 'precomp',
+            visible: true,
+            time: { inFrame: 0, outFrame: 30 },
+            content: { compositionId: sub.id, clipToBounds: false },
+            matte: { sourceLayerId: 'm', mode: IRMatteMode.Alpha },
+          },
+          createMinimalLayer({
+            id: 'm',
+            orderIndex: 1,
+            name: 'm',
+            type: 'solid',
+            visible: false,
+            time: { inFrame: 0, outFrame: 60 },
+            localBounds: { x: 0, y: 0, width: 100, height: 100 },
+            content: { color: [1, 1, 1, 1] },
+          }),
+        ],
+      };
+      const s = createIRScene(entry, []);
+
+      s.compositions.push(sub);
+      expect(convertIRSceneToGE(s).scene.compositions).toHaveLength(2);
+    }
+
+    // 3. `preserve3D` wrapping a subcomp with an inlined 3D matted precomp detects 3D on the expanded comp.
+    const leaf3D: IRComposition = {
+      id: 'leaf-3d',
+      name: 'Leaf3D',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Destroy,
+      layers: [createMinimalLayer({
+        id: 'z-layer',
+        orderIndex: 0,
+        name: 'z-layer',
+        type: 'solid',
+        time: { inFrame: 0, outFrame: 30 },
+        localBounds: { x: 0, y: 0, width: 50, height: 50 },
+        transform: { position: { type: 'static', value: [100, 100, 50] } },
+        content: { color: [1, 0, 0, 1] },
+      })],
+    };
+    const midComp: IRComposition = {
+      id: 'mid-comp',
+      name: 'MidComp',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Destroy,
+      layers: [
+        {
+          id: 'inner-matted',
+          name: 'inner-matted',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 30 },
+          content: { compositionId: 'leaf-3d', clipToBounds: false },
+          matte: { sourceLayerId: 'mid-matte', mode: IRMatteMode.Alpha },
+        },
+        createMinimalLayer({
+          id: 'mid-matte',
+          orderIndex: 1,
+          name: 'mid-matte',
+          type: 'solid',
+          visible: false,
+          time: { inFrame: 0, outFrame: 30 },
+          localBounds: { x: 0, y: 0, width: 200, height: 200 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+      ],
+    };
+    const root3D: IRComposition = {
+      id: 'root-3d',
+      name: 'Root3D',
+      width: 400,
+      height: 400,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 30,
+      endBehavior: IREndBehavior.Destroy,
+      layers: [{
+        id: 'outer-3d-precomp',
+        name: 'outer-3d-precomp',
+        type: 'precomp',
+        visible: true,
+        time: { inFrame: 0, outFrame: 30 },
+        content: { compositionId: 'mid-comp', preserve3D: true, clipToBounds: false },
+      }],
+    };
+    const scene3D = createIRScene(root3D, []);
+
+    scene3D.compositions.push(midComp, leaf3D);
+    const res3D = convertIRSceneToGE(scene3D);
+    const outerItem = res3D.scene.items.find(item => item.name === 'outer-3d-precomp');
+    const expectedScale = get2dTo3dRatio(400, 400) / get2dTo3dRatio(200, 200);
+
+    expect(outerItem?.transform?.scale?.z).toBeCloseTo(expectedScale, 4);
+  });
 });

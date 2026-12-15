@@ -31,6 +31,12 @@ export default function EffectsPreview({ scene }: EffectsPreviewProps) {
   const displayWidth = Math.round(sceneWidth * scaleFactor);
   const displayHeight = Math.round(sceneHeight * scaleFactor);
   const displaySize = useDebouncedFitSize(previewWrapRef, displayWidth, displayHeight, true);
+  const { markPlayerMounted } = useEffectsPlayerResize(
+    playerRef,
+    containerRef,
+    displaySize.width,
+    displaySize.height,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +44,7 @@ export default function EffectsPreview({ scene }: EffectsPreviewProps) {
     if (playerRef.current) {
       playerRef.current.dispose();
       playerRef.current = null;
+      markPlayerMounted(null);
     }
 
     if (!containerRef.current || !scene) {
@@ -57,6 +64,7 @@ export default function EffectsPreview({ scene }: EffectsPreviewProps) {
     });
 
     playerRef.current = player;
+    markPlayerMounted(player);
 
     player.on('rendererror', (error?: Error) => {
       console.error('[shader2ge] Render error:', error);
@@ -90,10 +98,9 @@ export default function EffectsPreview({ scene }: EffectsPreviewProps) {
       cancelled = true;
       player.dispose();
       playerRef.current = null;
+      markPlayerMounted(null);
     };
-  }, [scene]);
-
-  useEffectsPlayerResize(playerRef, containerRef, displaySize.width, displaySize.height);
+  }, [scene, markPlayerMounted]);
 
   const togglePlay = () => {
     const player = playerRef.current;

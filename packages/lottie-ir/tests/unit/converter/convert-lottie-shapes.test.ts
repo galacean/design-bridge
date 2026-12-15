@@ -2045,4 +2045,30 @@ describe('convertLottieShapes', () => {
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20, 3);
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(40, 3);
   });
+
+  it('merges contiguous rotated parametric shapes in the same group into one NonZero compound Custom path', () => {
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'el', d: 1, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [80, 40] } },
+          { ty: 'el', d: 3, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [40, 20] } },
+          solidFill([1, 0, 0, 1]),
+          {
+            ty: 'tr',
+            p: { a: 0, k: [0, 0] },
+            a: { a: 0, k: [0, 0] },
+            s: { a: 0, k: [100, 100] },
+            r: { a: 0, k: 45 },
+            o: { a: 0, k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(shapes).toHaveLength(1);
+    const custom = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(expectStaticValue(custom.customPaths)).toHaveLength(2);
+  });
 });

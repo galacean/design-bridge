@@ -3,6 +3,7 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { DataType, type TrackMatteReferenceData } from '@galacean/effects-specification';
 import { resolveDataPathId, toDataPath } from '../../common/data-path';
 import { isRecord } from '../../common/json-normalization';
+import type { InlinedLayerSourceInfo } from '../converter/inline-matted-precomps';
 import type { ECSCollector, GeneratedComponentData, GeneratedItemBinding } from '../types';
 
 /** Lower Layer-reference mattes (plus inherited mattes from inlined matted Precomps) to GE trackMatte. */
@@ -13,6 +14,7 @@ export function applyLayerMattes(
   diagnostics: ConversionDiagnostic[],
   itemBindings: readonly GeneratedItemBinding[],
   extraMattesByLayerId?: ReadonlyMap<string, readonly IRLayerMatte[]>,
+  sourceLayerByExpandedId?: ReadonlyMap<string, InlinedLayerSourceInfo>,
 ): void {
   const componentById = new Map(collector.components.map(component => [component.id, component] as const));
   const componentsByLayerId = collectRenderComponentsByLayerId(collector, itemBindings, componentById);
@@ -28,14 +30,15 @@ export function applyLayerMattes(
       continue;
     }
     const targetComponents = resolveLayerComponents(layer.id, componentsByLayerId, layerToComponentId, componentById);
+    const diagLayerId = sourceLayerByExpandedId?.get(layer.id)?.layerId ?? layer.id;
 
     for (const matte of mattes) {
       // Layers inside an inlined matted precomp can include non-renderable Null layers; skip inherited mattes on them.
       if (layer.type === 'null' && targetComponents.length === 0 && matte !== layer.matte) {
         continue;
       }
-      bindMatteToTargetComponents({
-        layerId: layer.id,
+      const emitted = bindMatteToTargetComponents({
+        layerId: diagLayerId,
         matte,
         targetComponents,
         componentsByLayerId,
@@ -43,6 +46,11 @@ export function applyLayerMattes(
         componentById,
         diagnostics,
       });
+
+      // Avoid emitting duplicate missing-component diagnostics per inherited matte (e.g. outer matte + clip-bounds).
+      if (!emitted && targetComponents.length === 0) {
+        break;
+      }
     }
   }
 }
@@ -55,7 +63,7 @@ function bindMatteToTargetComponents(options: {
   layerToComponentId: Readonly<Record<string, string>>;
   componentById: ReadonlyMap<string, GeneratedComponentData>;
   diagnostics: ConversionDiagnostic[];
-}): void {
+}): boolean {
   const {
     layerId, matte, targetComponents, componentsByLayerId,
     layerToComponentId, componentById, diagnostics,
@@ -69,7 +77,7 @@ function bindMatteToTargetComponents(options: {
       'GE does not expose a luminance matte mode; the Layer matte was not generated.',
     ));
 
-    return;
+    return false;
   }
   const sourceComponents = resolveLayerComponents(
     matte.sourceLayerId,
@@ -87,7 +95,7 @@ function bindMatteToTargetComponents(options: {
       'The Layer matte source and target must both lower to one GE render component.',
     ));
 
-    return;
+    return false;
   }
   if (sourceComponents.length > 1) {
     diagnostics.push({
@@ -110,7 +118,7 @@ function bindMatteToTargetComponents(options: {
       'The target component is already a GE track matte source, so the Layer matte was skipped.',
     ));
 
-    return;
+    return false;
   }
   const alphaMaskEnabled = matte.mode === IRMatteMode.Alpha;
   const sourceMatte = sourceComponent['trackMatte'];
@@ -123,7 +131,7 @@ function bindMatteToTargetComponents(options: {
       'The matte source component already owns an incompatible GE track matte role.',
     ));
 
-    return;
+    return false;
   }
 
   const sourceVisible = isRecord(sourceMatte)
@@ -139,6 +147,8 @@ function bindMatteToTargetComponents(options: {
   for (const targetComponent of targetComponents) {
     appendTrackMatteReference(targetComponent, sourceComponent.id, matte.inverted === true);
   }
+
+  return true;
 }
 
 function appendTrackMatteReference(

@@ -341,8 +341,14 @@ export function synchronizeExportedTrackMattes(
 
     targetRecord['tt'] = preservedTarget.matte.tt;
     syncMatteSourceVisibility(layer.matte.sourceLayerId, builtSource);
+    const sourceLayer = layerById.get(layer.matte.sourceLayerId);
 
-    if (targetIndex <= 0 || orderedLayers[targetIndex - 1] !== builtSource || preservedTarget.matte.tp != null) {
+    if (
+      targetIndex <= 0 ||
+      orderedLayers[targetIndex - 1] !== builtSource ||
+      sourceLayer?.visible !== false ||
+      preservedTarget.matte.tp != null
+    ) {
       targetRecord['tp'] = sourceInd;
     }
   }

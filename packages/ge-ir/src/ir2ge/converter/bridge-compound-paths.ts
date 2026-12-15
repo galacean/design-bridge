@@ -1,16 +1,105 @@
 import { IRFillRule, type IRBezierPath } from '@galacean/animation-ir';
 
 const ZERO_TANGENT = { x: 0, y: 0 };
+const MAX_FLATTEN_DEPTH = 8;
 
-function evalCubicCoord(p0: number, p1: number, p2: number, p3: number, t: number): number {
-  const u = 1 - t;
-
-  return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+interface Point2D {
+  x: number;
+  y: number;
 }
 
-function sampleClosedContourPolygon(path: IRBezierPath): Array<{ x: number; y: number }> {
+interface PolygonBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function pointToSegmentDistance(point: Point2D, start: Point2D, end: Point2D): number {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lenSq = dx * dx + dy * dy;
+
+  if (lenSq <= 1e-12) {
+    return Math.hypot(point.x - start.x, point.y - start.y);
+  }
+  const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lenSq));
+
+  return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+}
+
+function flattenCubicSegment(
+  p0: Point2D,
+  p1: Point2D,
+  p2: Point2D,
+  p3: Point2D,
+  tolerance: number,
+  depth: number,
+  out: Point2D[],
+): void {
+  if (
+    depth >= MAX_FLATTEN_DEPTH ||
+    (pointToSegmentDistance(p1, p0, p3) <= tolerance && pointToSegmentDistance(p2, p0, p3) <= tolerance)
+  ) {
+    return;
+  }
+  const p01 = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
+  const p12 = { x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5 };
+  const p23 = { x: (p2.x + p3.x) * 0.5, y: (p2.y + p3.y) * 0.5 };
+  const p012 = { x: (p01.x + p12.x) * 0.5, y: (p01.y + p12.y) * 0.5 };
+  const p123 = { x: (p12.x + p23.x) * 0.5, y: (p12.y + p23.y) * 0.5 };
+  const mid = { x: (p012.x + p123.x) * 0.5, y: (p012.y + p123.y) * 0.5 };
+
+  flattenCubicSegment(p0, p01, p012, mid, tolerance, depth + 1, out);
+  out.push(mid);
+  flattenCubicSegment(mid, p123, p23, p3, tolerance, depth + 1, out);
+}
+
+function computePathsControlScale(paths: readonly IRBezierPath[]): number {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (const path of paths) {
+    for (let i = 0; i < path.points.length; i++) {
+      const pt = path.points[i];
+      const inT = path.inTangents[i] ?? ZERO_TANGENT;
+      const outT = path.outTangents[i] ?? ZERO_TANGENT;
+
+      for (const x of [pt.x, pt.x + inT.x, pt.x + outT.x]) {
+        if (x < minX) {
+          minX = x;
+        }
+        if (x > maxX) {
+          maxX = x;
+        }
+      }
+      for (const y of [pt.y, pt.y + inT.y, pt.y + outT.y]) {
+        if (y < minY) {
+          minY = y;
+        }
+        if (y > maxY) {
+          maxY = y;
+        }
+      }
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return 1;
+  }
+
+  return Math.max(1, maxX - minX, maxY - minY);
+}
+
+function sampleClosedContourPolygon(
+  path: IRBezierPath,
+  flatnessTolerance: number,
+): { poly: Point2D[]; hasCurves: boolean } {
   const count = path.points.length;
-  const poly: Array<{ x: number; y: number }> = [];
+  const poly: Point2D[] = [];
+  let hasCurves = false;
 
   for (let i = 0; i < count; i++) {
     const p0 = path.points[i];
@@ -24,24 +113,18 @@ function sampleClosedContourPolygon(path: IRBezierPath): Array<{ x: number; y: n
       Math.abs(outT.x) > 1e-6 || Math.abs(outT.y) > 1e-6 ||
       Math.abs(inT.x) > 1e-6 || Math.abs(inT.y) > 1e-6
     ) {
-      const p1x = p0.x + outT.x;
-      const p1y = p0.y + outT.y;
-      const p2x = p3.x + inT.x;
-      const p2y = p3.y + inT.y;
+      hasCurves = true;
+      const p1 = { x: p0.x + outT.x, y: p0.y + outT.y };
+      const p2 = { x: p3.x + inT.x, y: p3.y + inT.y };
 
-      for (const t of [0.25, 0.5, 0.75] as const) {
-        poly.push({
-          x: evalCubicCoord(p0.x, p1x, p2x, p3.x, t),
-          y: evalCubicCoord(p0.y, p1y, p2y, p3.y, t),
-        });
-      }
+      flattenCubicSegment(p0, p1, p2, p3, flatnessTolerance, 0, poly);
     }
   }
 
-  return poly;
+  return { poly, hasCurves };
 }
 
-function computeSignedPolygonArea(poly: ReadonlyArray<{ x: number; y: number }>): number {
+function computeSignedPolygonArea(poly: readonly Point2D[]): number {
   let area = 0;
 
   for (let i = 0; i < poly.length; i++) {
@@ -54,10 +137,7 @@ function computeSignedPolygonArea(poly: ReadonlyArray<{ x: number; y: number }>)
   return area / 2;
 }
 
-function isPointInsidePolygon(
-  point: { x: number; y: number },
-  poly: ReadonlyArray<{ x: number; y: number }>,
-): boolean {
+function isPointInsidePolygon(point: Point2D, poly: readonly Point2D[]): boolean {
   let inside = false;
 
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -77,31 +157,11 @@ function isPointInsidePolygon(
 
 const CONTAINMENT_EPSILON = 1e-4;
 
-function isPointOnSegment(
-  point: { x: number; y: number },
-  start: { x: number; y: number },
-  end: { x: number; y: number },
-  eps: number,
-): boolean {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const lenSq = dx * dx + dy * dy;
-
-  if (lenSq <= eps * eps) {
-    return Math.hypot(point.x - start.x, point.y - start.y) <= eps;
-  }
-  const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lenSq));
-  const projX = start.x + t * dx;
-  const projY = start.y + t * dy;
-
-  return Math.hypot(point.x - projX, point.y - projY) <= eps;
+function isPointOnSegment(point: Point2D, start: Point2D, end: Point2D, eps: number): boolean {
+  return pointToSegmentDistance(point, start, end) <= eps;
 }
 
-function isPointOnPolygonBoundary(
-  point: { x: number; y: number },
-  poly: ReadonlyArray<{ x: number; y: number }>,
-  eps: number,
-): boolean {
+function isPointOnPolygonBoundary(point: Point2D, poly: readonly Point2D[], eps: number): boolean {
   for (let i = 0; i < poly.length; i++) {
     if (isPointOnSegment(point, poly[i], poly[(i + 1) % poly.length], eps)) {
       return true;
@@ -111,13 +171,7 @@ function isPointOnPolygonBoundary(
   return false;
 }
 
-function segmentsProperlyIntersect(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  c: { x: number; y: number },
-  d: { x: number; y: number },
-  eps: number,
-): boolean {
+function segmentsProperlyIntersect(a: Point2D, b: Point2D, c: Point2D, d: Point2D, eps: number): boolean {
   const abx = b.x - a.x;
   const aby = b.y - a.y;
   const cdx = d.x - c.x;
@@ -140,12 +194,7 @@ function segmentsProperlyIntersect(
   return (o3 > tolCD && o4 < -tolCD) || (o3 < -tolCD && o4 > tolCD);
 }
 
-function computePolygonBounds(poly: ReadonlyArray<{ x: number; y: number }>): {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-} {
+function computePolygonBounds(poly: readonly Point2D[]): PolygonBounds {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -169,18 +218,46 @@ function computePolygonBounds(poly: ReadonlyArray<{ x: number; y: number }>): {
   return { minX, maxX, minY, maxY };
 }
 
-function isContourInsidePolygon(
-  innerPoly: ReadonlyArray<{ x: number; y: number }>,
-  outerPoly: ReadonlyArray<{ x: number; y: number }>,
-): boolean {
-  const innerBounds = computePolygonBounds(innerPoly);
-  const outerBounds = computePolygonBounds(outerPoly);
+function collectEdgeSplitParameters(a: Point2D, b: Point2D, poly: readonly Point2D[], eps: number): number[] {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
 
+  if (lenSq <= eps * eps) {
+    return [0, 1];
+  }
+  const params = [0, 1];
+
+  for (const vertex of poly) {
+    const t = ((vertex.x - a.x) * dx + (vertex.y - a.y) * dy) / lenSq;
+
+    if (t > 1e-6 && t < 1 - 1e-6) {
+      const projX = a.x + t * dx;
+      const projY = a.y + t * dy;
+
+      if (Math.hypot(vertex.x - projX, vertex.y - projY) <= eps) {
+        params.push(t);
+      }
+    }
+  }
+
+  params.sort((left, right) => left - right);
+
+  return params;
+}
+
+function isContourInsidePolygon(
+  innerPoly: readonly Point2D[],
+  innerBounds: PolygonBounds,
+  outerPoly: readonly Point2D[],
+  outerBounds: PolygonBounds,
+  eps: number,
+): boolean {
   if (
-    innerBounds.minX < outerBounds.minX - CONTAINMENT_EPSILON ||
-    innerBounds.maxX > outerBounds.maxX + CONTAINMENT_EPSILON ||
-    innerBounds.minY < outerBounds.minY - CONTAINMENT_EPSILON ||
-    innerBounds.maxY > outerBounds.maxY + CONTAINMENT_EPSILON
+    innerBounds.minX < outerBounds.minX - eps ||
+    innerBounds.maxX > outerBounds.maxX + eps ||
+    innerBounds.minY < outerBounds.minY - eps ||
+    innerBounds.maxY > outerBounds.maxY + eps
   ) {
     return false;
   }
@@ -192,17 +269,26 @@ function isContourInsidePolygon(
     const curr = innerPoly[i];
     const next = innerPoly[(i + 1) % n];
 
-    if (!isPointOnPolygonBoundary(curr, outerPoly, CONTAINMENT_EPSILON) && !isPointInsidePolygon(curr, outerPoly)) {
+    if (!isPointOnPolygonBoundary(curr, outerPoly, eps) && !isPointInsidePolygon(curr, outerPoly)) {
       return false;
     }
-    const mid = { x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5 };
-    const midOnBoundary = isPointOnPolygonBoundary(mid, outerPoly, CONTAINMENT_EPSILON);
+    // Split edges at any touching reflex vertex of `outerPoly` so edges crossing an exterior notch fail containment.
+    const splitParams = collectEdgeSplitParameters(curr, next, outerPoly, eps);
 
-    if (!midOnBoundary) {
-      if (!isPointInsidePolygon(mid, outerPoly)) {
-        return false;
+    for (let k = 0; k + 1 < splitParams.length; k++) {
+      if (splitParams[k + 1] - splitParams[k] <= 1e-6) {
+        continue;
       }
-      hasStrictInteriorPoint = true;
+      const midT = 0.5 * (splitParams[k] + splitParams[k + 1]);
+      const mid = { x: curr.x + (next.x - curr.x) * midT, y: curr.y + (next.y - curr.y) * midT };
+      const midOnBoundary = isPointOnPolygonBoundary(mid, outerPoly, eps);
+
+      if (!midOnBoundary) {
+        if (!isPointInsidePolygon(mid, outerPoly)) {
+          return false;
+        }
+        hasStrictInteriorPoint = true;
+      }
     }
   }
 
@@ -215,7 +301,7 @@ function isContourInsidePolygon(
     const b = innerPoly[(i + 1) % n];
 
     for (let j = 0; j < outerPoly.length; j++) {
-      if (segmentsProperlyIntersect(a, b, outerPoly[j], outerPoly[(j + 1) % outerPoly.length], CONTAINMENT_EPSILON)) {
+      if (segmentsProperlyIntersect(a, b, outerPoly[j], outerPoly[(j + 1) % outerPoly.length], eps)) {
         return false;
       }
     }
@@ -224,16 +310,95 @@ function isContourInsidePolygon(
   return true;
 }
 
+function arePolygonsCoincident(
+  polyA: readonly Point2D[],
+  boundsA: PolygonBounds,
+  polyB: readonly Point2D[],
+  boundsB: PolygonBounds,
+  eps: number,
+): boolean {
+  if (
+    Math.abs(boundsA.minX - boundsB.minX) > eps ||
+    Math.abs(boundsA.maxX - boundsB.maxX) > eps ||
+    Math.abs(boundsA.minY - boundsB.minY) > eps ||
+    Math.abs(boundsA.maxY - boundsB.maxY) > eps
+  ) {
+    return false;
+  }
+  const allOnBoundary = (source: readonly Point2D[], target: readonly Point2D[]): boolean => {
+    for (let i = 0; i < source.length; i++) {
+      const curr = source[i];
+      const next = source[(i + 1) % source.length];
+      const mid = { x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5 };
+
+      if (
+        !isPointOnPolygonBoundary(curr, target, eps) ||
+        !isPointOnPolygonBoundary(mid, target, eps)
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  return allOnBoundary(polyA, polyB) && allOnBoundary(polyB, polyA);
+}
+
+function polygonsOverlap(
+  polyA: readonly Point2D[],
+  boundsA: PolygonBounds,
+  polyB: readonly Point2D[],
+  boundsB: PolygonBounds,
+  eps: number,
+): boolean {
+  if (
+    boundsA.maxX < boundsB.minX - eps ||
+    boundsB.maxX < boundsA.minX - eps ||
+    boundsA.maxY < boundsB.minY - eps ||
+    boundsB.maxY < boundsA.minY - eps
+  ) {
+    return false;
+  }
+
+  for (let i = 0; i < polyA.length; i++) {
+    const curr = polyA[i];
+    const next = polyA[(i + 1) % polyA.length];
+    const mid = { x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5 };
+
+    if (isPointInsidePolygon(curr, polyB) || isPointInsidePolygon(mid, polyB)) {
+      return true;
+    }
+  }
+  for (let i = 0; i < polyB.length; i++) {
+    const curr = polyB[i];
+    const next = polyB[(i + 1) % polyB.length];
+    const mid = { x: (curr.x + next.x) * 0.5, y: (curr.y + next.y) * 0.5 };
+
+    if (isPointInsidePolygon(curr, polyA) || isPointInsidePolygon(mid, polyA)) {
+      return true;
+    }
+  }
+  for (let i = 0; i < polyA.length; i++) {
+    const a = polyA[i];
+    const b = polyA[(i + 1) % polyA.length];
+
+    for (let j = 0; j < polyB.length; j++) {
+      if (segmentsProperlyIntersect(a, b, polyB[j], polyB[(j + 1) % polyB.length], eps)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 function bridgeOuterWithHoles(outer: IRBezierPath, holes: readonly IRBezierPath[]): IRBezierPath {
   const ordered = [outer, ...holes];
-  const points: Array<{ x: number; y: number }> = [];
-  const inTangents: Array<{ x: number; y: number }> = [];
-  const outTangents: Array<{ x: number; y: number }> = [];
-  const pushVertex = (
-    point: { x: number; y: number },
-    inT: { x: number; y: number },
-    outT: { x: number; y: number },
-  ): void => {
+  const points: Point2D[] = [];
+  const inTangents: Point2D[] = [];
+  const outTangents: Point2D[] = [];
+  const pushVertex = (point: Point2D, inT: Point2D, outT: Point2D): void => {
     points.push({ x: point.x, y: point.y });
     inTangents.push({ x: inT.x, y: inT.y });
     outTangents.push({ x: outT.x, y: outT.y });
@@ -267,8 +432,8 @@ function bridgeOuterWithHoles(outer: IRBezierPath, holes: readonly IRBezierPath[
  * GE `ShapeComponent` triangulates each custom subpath independently (`separate` fill mode),
  * which fills interior holes solid. For static fill-only compound shapes that contain nested cutouts,
  * compute the containment winding/parity tree and bridge each cutout hole into its nearest enclosing
- * filled contour (while omitting redundant same-fill inner contours) so GE's odd/even triangulator
- * reproduces both `evenodd` and `nonzero` fill rules.
+ * filled contour (while omitting non-overlapping redundant same-fill inner contours) so GE's odd/even
+ * triangulator reproduces both `evenodd` and `nonzero` fill rules.
  */
 export function bridgeCompoundCutoutPaths(
   paths: IRBezierPath[],
@@ -278,10 +443,14 @@ export function bridgeCompoundCutoutPaths(
     return paths;
   }
 
+  const flatnessTolerance = Math.max(1e-3, computePathsControlScale(paths) * 1e-4);
+  const curvedBoundaryEps = Math.max(CONTAINMENT_EPSILON, flatnessTolerance * 2);
   const closedMeta: Array<{
     index: number;
     path: IRBezierPath;
-    poly: Array<{ x: number; y: number }>;
+    poly: Point2D[];
+    bounds: PolygonBounds;
+    hasCurves: boolean;
     area: number;
     absArea: number;
   }> = [];
@@ -292,7 +461,7 @@ export function bridgeCompoundCutoutPaths(
     if (!path.closed || path.points.length < 2) {
       continue;
     }
-    const poly = sampleClosedContourPolygon(path);
+    const { poly, hasCurves } = sampleClosedContourPolygon(path, flatnessTolerance);
 
     if (poly.length < 3) {
       continue;
@@ -301,13 +470,16 @@ export function bridgeCompoundCutoutPaths(
     const absArea = Math.abs(area);
 
     if (absArea > 1e-6) {
-      closedMeta.push({ index, path, poly, area, absArea });
+      closedMeta.push({ index, path, poly, bounds: computePolygonBounds(poly), hasCurves, area, absArea });
     }
   }
 
   if (closedMeta.length <= 1) {
     return paths;
   }
+
+  const pairBoundaryEps = (left: { hasCurves: boolean }, right: { hasCurves: boolean }): number =>
+    (left.hasCurves || right.hasCurves ? curvedBoundaryEps : CONTAINMENT_EPSILON);
 
   const metaByIndex = new Map(closedMeta.map(entry => [entry.index, entry] as const));
   const parentOuterByIndex = new Map<number, number>();
@@ -317,11 +489,25 @@ export function bridgeCompoundCutoutPaths(
     let bestOuter: (typeof closedMeta)[number] | undefined;
 
     for (const outer of closedMeta) {
-      if (outer.index === candidate.index || outer.absArea <= candidate.absArea + 1e-6) {
+      if (outer.index === candidate.index) {
         continue;
       }
-      if (isContourInsidePolygon(candidate.poly, outer.poly)) {
-        if (bestOuter == null || outer.absArea < bestOuter.absArea) {
+      const eps = pairBoundaryEps(candidate, outer);
+      const span = Math.max(candidate.bounds.maxX - candidate.bounds.minX, candidate.bounds.maxY - candidate.bounds.minY);
+      const areaEps = candidate.hasCurves || outer.hasCurves ? Math.max(1e-6, eps * span) : 1e-6;
+      const equalArea = Math.abs(outer.absArea - candidate.absArea) <= areaEps;
+      const contains = equalArea
+        ? outer.index < candidate.index &&
+          arePolygonsCoincident(candidate.poly, candidate.bounds, outer.poly, outer.bounds, eps)
+        : outer.absArea > candidate.absArea + 1e-6 &&
+          isContourInsidePolygon(candidate.poly, candidate.bounds, outer.poly, outer.bounds, eps);
+
+      if (contains) {
+        if (
+          bestOuter == null ||
+          outer.absArea < bestOuter.absArea - 1e-6 ||
+          (Math.abs(outer.absArea - bestOuter.absArea) <= 1e-6 && outer.index > bestOuter.index)
+        ) {
           bestOuter = outer;
         }
       }
@@ -368,33 +554,73 @@ export function bridgeCompoundCutoutPaths(
     return resolved;
   };
 
-  const holesByOuter = new Map<number, IRBezierPath[]>();
+  const findSolidOwner = (index: number): number | undefined => {
+    let solidOwner = parentOuterByIndex.get(index);
+
+    while (solidOwner != null) {
+      const ownerState = getState(solidOwner);
+
+      if (!ownerState.exteriorFilled && ownerState.interiorFilled) {
+        return solidOwner;
+      }
+      solidOwner = parentOuterByIndex.get(solidOwner);
+    }
+
+    return undefined;
+  };
+
+  const holesByOuter = new Map<number, Array<(typeof closedMeta)[number]>>();
   const omittedIndices = new Set<number>();
 
+  // Pass 1: assign cutout holes to their enclosing solid owners (canceling coincident opposite-parity pairs).
   for (const entry of closedMeta) {
     const state = getState(entry.index);
 
     if (state.exteriorFilled && !state.interiorFilled) {
-      let solidOwner = parentOuterByIndex.get(entry.index);
-
-      while (solidOwner != null) {
-        const ownerState = getState(solidOwner);
-
-        if (!ownerState.exteriorFilled && ownerState.interiorFilled) {
-          break;
-        }
-        solidOwner = parentOuterByIndex.get(solidOwner);
-      }
+      const solidOwner = findSolidOwner(entry.index);
 
       if (solidOwner != null) {
-        const list = holesByOuter.get(solidOwner) ?? [];
+        const ownerMeta = metaByIndex.get(solidOwner);
 
-        list.push(paths[entry.index]);
-        holesByOuter.set(solidOwner, list);
+        if (
+          ownerMeta != null &&
+          arePolygonsCoincident(
+            entry.poly,
+            entry.bounds,
+            ownerMeta.poly,
+            ownerMeta.bounds,
+            pairBoundaryEps(entry, ownerMeta),
+          )
+        ) {
+          omittedIndices.add(solidOwner);
+          omittedIndices.add(entry.index);
+        } else {
+          const list = holesByOuter.get(solidOwner) ?? [];
+
+          list.push(entry);
+          holesByOuter.set(solidOwner, list);
+          omittedIndices.add(entry.index);
+        }
+      }
+    }
+  }
+
+  // Pass 2: omit redundant NonZero same-fill children only when they do not overlap any hole under the same owner.
+  for (const entry of closedMeta) {
+    const state = getState(entry.index);
+
+    if (state.exteriorFilled === state.interiorFilled && parentOuterByIndex.has(entry.index)) {
+      const solidOwner = findSolidOwner(entry.index);
+      const siblingHoles = solidOwner != null ? holesByOuter.get(solidOwner) : undefined;
+      const overlapsSiblingHole =
+        siblingHoles != null &&
+        siblingHoles.some(hole =>
+          polygonsOverlap(entry.poly, entry.bounds, hole.poly, hole.bounds, pairBoundaryEps(entry, hole)),
+        );
+
+      if (!overlapsSiblingHole) {
         omittedIndices.add(entry.index);
       }
-    } else if (state.exteriorFilled === state.interiorFilled && parentOuterByIndex.has(entry.index)) {
-      omittedIndices.add(entry.index);
     }
   }
 
@@ -410,7 +636,7 @@ export function bridgeCompoundCutoutPaths(
     }
     const holes = holesByOuter.get(i);
 
-    result.push(holes != null ? bridgeOuterWithHoles(paths[i], holes) : paths[i]);
+    result.push(holes != null ? bridgeOuterWithHoles(paths[i], holes.map(h => h.path)) : paths[i]);
   }
 
   return result;

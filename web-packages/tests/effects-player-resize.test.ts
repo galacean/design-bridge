@@ -45,6 +45,9 @@ const hooks = vi.hoisted(() => {
 
       return refCells[index] as { current: T };
     },
+    useCallback<T extends (...args: never[]) => unknown>(callback: T): T {
+      return callback;
+    },
     useEffect(callback: () => (() => void) | void, deps?: readonly unknown[]) {
       const index = effectCursor++;
 
@@ -87,7 +90,9 @@ vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
   useState: hooks.useState,
   useRef: hooks.useRef,
+  useCallback: hooks.useCallback,
   useEffect: hooks.useEffect,
+  useLayoutEffect: hooks.useEffect,
 }));
 
 interface FakeObserverEntry {
@@ -198,6 +203,41 @@ describe('resizeEffectsPlayer & useEffectsPlayerResize', () => {
     hooks.reset();
     expect(env.observers[0]?.disconnected).toBe(true);
   });
+
+  it('avoids duplicate resize on initial non-zero mount and synchronizes returned syncPlayerSize with observer', () => {
+    const resize = vi.fn();
+    const player = { resize } as unknown as Player;
+    const env = stubEnvironment({ clientWidth: 400, clientHeight: 300 });
+    const playerRef = { current: player };
+    const containerRef = { current: env.container };
+
+    hooks.beginRender();
+    const { markPlayerMounted, syncPlayerSize } = useEffectsPlayerResize(playerRef, containerRef, 400, 300);
+
+    hooks.flushEffects();
+
+    // Constructor already sized the player for 400x300; neither mount effect nor unchanged sync should duplicate resize().
+    expect(resize).not.toHaveBeenCalled();
+    syncPlayerSize();
+    env.triggerObservers();
+    expect(resize).not.toHaveBeenCalled();
+
+    // Async size change caught by syncPlayerSize() updates lastSizeRef so observer doesn't double-fire.
+    (env.container as unknown as { clientWidth: number; clientHeight: number }).clientWidth = 320;
+    (env.container as unknown as { clientWidth: number; clientHeight: number }).clientHeight = 240;
+    syncPlayerSize();
+    env.triggerObservers();
+    expect(resize).toHaveBeenCalledTimes(1);
+
+    // Replacing the player instance and calling markPlayerMounted records initial size without duplicate resize.
+    const nextResize = vi.fn();
+    const nextPlayer = { resize: nextResize } as unknown as Player;
+
+    playerRef.current = nextPlayer;
+    markPlayerMounted(nextPlayer);
+    env.triggerObservers();
+    expect(nextResize).not.toHaveBeenCalled();
+  });
 });
 
 describe('useDebouncedFitSize', () => {
@@ -223,9 +263,25 @@ describe('useDebouncedFitSize', () => {
     hooks.beginRender();
     expect(useDebouncedFitSize(ref, 320, 160, true, 150)).toEqual({ width: 200, height: 100 });
 
-    // Source aspect-ratio change applies immediately without waiting for ResizeObserver
+    // Source aspect-ratio change flushes layout effect, cancels pending debounce timers, and updates immediately
+    (env.container as unknown as { clientWidth: number }).clientWidth = 180;
+    env.triggerObservers();
+    expect(vi.getTimerCount()).toBe(1);
+    (env.container as unknown as { clientWidth: number }).clientWidth = 220;
     hooks.beginRender();
     expect(useDebouncedFitSize(ref, 320, 320, true, 150)).toEqual({ width: 200, height: 200 });
+    hooks.flushEffects();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Disabling resets stale availableWidth so re-enabling does not flash old width
+    hooks.beginRender();
+    expect(useDebouncedFitSize(ref, 320, 160, false, 150)).toEqual({ width: 320, height: 160 });
+    hooks.flushEffects();
+    hooks.beginRender();
+    expect(useDebouncedFitSize(ref, 320, 160, true, 150)).toEqual({ width: 320, height: 160 });
+    hooks.flushEffects();
+    hooks.beginRender();
+    expect(useDebouncedFitSize(ref, 320, 160, true, 150)).toEqual({ width: 200, height: 100 });
 
     // Rapid drag events coalesce onto the final width after 150ms
     (env.container as unknown as { clientWidth: number }).clientWidth = 180;

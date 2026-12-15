@@ -1,9 +1,13 @@
-import type { IRAnimatedProperty, IRComposition, IRLayerMatte, IRPrecompLayer, IRScene } from '@galacean/animation-ir';
+import type { IRAnimatedProperty, IRComposition, IRPrecompLayer, IRScene } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { compositionHas3DContent } from '../../common/spatial-analysis';
 import { createId } from '../../common/id';
 import type { GECompositionSourceBinding } from '../../preserved-data';
-import { expandMattedPrecompLayers } from './inline-matted-precomps';
+import {
+  expandMattedPrecompLayers,
+  type InlinedLayerSourceInfo,
+  type InlinedPrecompMetadata,
+} from './inline-matted-precomps';
 import {
   hasAnimatedOpacity, isDefaultOpacity, mapOpacityToReferencedComposition, multiplyOpacityProperties,
 } from './opacity';
@@ -11,8 +15,7 @@ import {
 interface CompositionGenerationRequest {
   id: string;
   ir: IRComposition;
-  extraMattesByLayerId: ReadonlyMap<string, readonly IRLayerMatte[]>;
-  inlinedPrecompIds: ReadonlySet<string>;
+  inlined: InlinedPrecompMetadata;
   inheritedOpacity?: IRAnimatedProperty<number>;
   inheritedHidden?: boolean;
   precompOutputIdByLayerId: Map<string, string>;
@@ -31,12 +34,12 @@ export function buildCompositionGenerationPlan(
 ): CompositionGenerationPlan {
   const compositionById = new Map(irScene.compositions.map(composition => [composition.id, composition] as const));
   const entry = getIRSceneEntryComposition(irScene);
+  const expandedDiagnosedCompIds = new Set<string>([entry.id]);
   const entryExpanded = expandMattedPrecompLayers(entry, compositionById, compositionBindings, diagnostics);
   const requests: CompositionGenerationRequest[] = [{
     id: entry.id,
     ir: entryExpanded.ir,
-    extraMattesByLayerId: entryExpanded.extraMattesByLayerId,
-    inlinedPrecompIds: entryExpanded.inlinedPrecompIds,
+    inlined: entryExpanded.inlined,
     precompOutputIdByLayerId: new Map(),
   }];
   const requestById = new Map(requests.map(request => [request.id, request] as const));
@@ -78,17 +81,19 @@ export function buildCompositionGenerationPlan(
               outPoint: effectiveSourceStartFrame + (referenced.outPoint - referenced.inPoint),
             }
           : referenced;
+        const collectVariantDiagnostics = !expandedDiagnosedCompIds.has(referenced.id);
+
+        expandedDiagnosedCompIds.add(referenced.id);
         const expandedVariant = expandMattedPrecompLayers(
           variantBaseIr,
           compositionById,
           compositionBindings,
-          diagnostics,
+          collectVariantDiagnostics ? diagnostics : undefined,
         );
         const variant: CompositionGenerationRequest = {
           id: outputId,
           ir: expandedVariant.ir,
-          extraMattesByLayerId: expandedVariant.extraMattesByLayerId,
-          inlinedPrecompIds: expandedVariant.inlinedPrecompIds,
+          inlined: expandedVariant.inlined,
           inheritedOpacity: referencedOpacity,
           ...(inheritedHidden && { inheritedHidden: true }),
           precompOutputIdByLayerId: new Map(),
@@ -118,12 +123,16 @@ function collectOpacityApproximationDiagnostic(
   if (!hasAnimatedOpacity(referencedOpacity) || !hasAnimatedChildOpacity) {
     return;
   }
+  const sourceInfo = request.inlined.sourceLayerByExpandedId.get(layer.id);
+  const diagCompositionId = sourceInfo?.compositionId ?? request.ir.id;
+  const diagLayerId = sourceInfo?.layerId ?? layer.id;
+
   diagnostics.push({
     code: 'GE_PRECOMP_OPACITY_APPROXIMATED',
     severity: 'warning',
     action: 'approximated',
-    path: `$.compositions[id=${JSON.stringify(request.ir.id)}].layers[id=${JSON.stringify(layer.id)}].transform.opacity`,
-    sourceId: layer.id,
+    path: `$.compositions[id=${JSON.stringify(diagCompositionId)}].layers[id=${JSON.stringify(diagLayerId)}].transform.opacity`,
+    sourceId: diagLayerId,
     feature: 'precomp-opacity',
     message: 'Animated Precomp and child opacity curves were multiplied at their keyframe boundaries.',
   });
@@ -137,8 +146,11 @@ export function collectPrecompExportDiagnostics(
   diagnostics: ConversionDiagnostic[],
   compositionBindings?: Readonly<Record<string, GECompositionSourceBinding>>,
   inlined = false,
+  sourceOverride?: InlinedLayerSourceInfo,
 ): void {
-  const path = `$.compositions[id=${JSON.stringify(composition.id)}].layers[id=${JSON.stringify(layer.id)}]`;
+  const diagCompId = sourceOverride?.compositionId ?? composition.id;
+  const diagLayerId = sourceOverride?.layerId ?? layer.id;
+  const path = `$.compositions[id=${JSON.stringify(diagCompId)}].layers[id=${JSON.stringify(diagLayerId)}]`;
   const referenced = compositionById.get(layer.content.compositionId);
 
   if (
@@ -151,7 +163,7 @@ export function collectPrecompExportDiagnostics(
       severity: 'warning',
       action: 'unsupported',
       path: `${path}.content.preserve3D`,
-      sourceId: layer.id,
+      sourceId: diagLayerId,
       feature: 'precomp-2d-flatten',
       message:
         'GE renders nested Compositions in shared 3D space without offscreen 2D flattening; 3D content inside a non-preserve3D Precomp cannot be flattened.',
@@ -170,7 +182,7 @@ export function collectPrecompExportDiagnostics(
       severity: 'warning',
       action: 'approximated',
       path: `${path}.time.sourceStartFrame`,
-      sourceId: layer.id,
+      sourceId: diagLayerId,
       feature: 'precomp-source-start',
       message: 'GE 2.x cannot evaluate a nested Composition before its inPoint; the earliest source frame is used.',
     });
@@ -181,7 +193,7 @@ export function collectPrecompExportDiagnostics(
       severity: 'warning',
       action: 'approximated',
       path: `${path}.time.stretch`,
-      sourceId: layer.id,
+      sourceId: diagLayerId,
       feature: 'precomp-stretch',
       message: 'GE 2.x has no instance-local Precomp playback-rate field; stretch is emitted as 1.',
     });

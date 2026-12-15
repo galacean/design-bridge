@@ -254,7 +254,12 @@ function mergeNullAndVisual(
     ...(childLayer.masks != null && { masks: childLayer.masks }),
   } as IRLayer;
 
-  if (childLayer.type === 'image' || childLayer.type === 'solid' || childLayer.type === 'particle') {
+  if (
+    childLayer.type === 'image' ||
+    childLayer.type === 'solid' ||
+    childLayer.type === 'text' ||
+    childLayer.type === 'particle'
+  ) {
     // Display bounds belong to the visual child, never to its pivot Null parent.
     merged.localBounds = childLayer.localBounds;
   }
@@ -298,14 +303,16 @@ function mergeNullAndVisual(
     const sizeRatio = childLayer.type === 'text'
       ? TEXT_WORLD_UNITS_PER_PIXEL
       : ctx.ratio;
-    const bounds = childSize != null
-      ? {
-          x: 0,
-          y: 0,
-          width: Math.abs(childSize.x) / sizeRatio,
-          height: Math.abs(childSize.y) / sizeRatio,
-        }
-      : childLayer.localBounds;
+    const bounds = childLayer.type === 'text' && childLayer.localBounds != null
+      ? childLayer.localBounds
+      : childSize != null
+        ? {
+            x: 0,
+            y: 0,
+            width: Math.abs(childSize.x) / sizeRatio,
+            height: Math.abs(childSize.y) / sizeRatio,
+          }
+        : childLayer.localBounds;
     const placementBounds = childDescriptor.placementBounds ?? bounds;
 
     if (bounds != null && placementBounds != null) {

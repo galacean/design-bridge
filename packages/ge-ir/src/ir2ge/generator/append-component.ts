@@ -24,7 +24,7 @@ import type { GeneratedComponentData, LayerGenerationContext } from '../types';
 import type { EffectsSpriteSplit, EffectsTextureSheetAnimation } from '../../preserved-data';
 import { hasAnimatedScalarVariation, sampleScalarPropertyRightLimit } from '../../common/scalar-curve';
 import {
-  computeShapeLocalPixelBounds, mapIRGradientEndpointsToGEUV, type ShapeLocalPixelBounds,
+  mapIRGradientEndpointsToGEUV, resolveInitialShapeGradientBounds, type ShapeLocalPixelBounds,
 } from '../../common/shape-gradient';
 import { bridgeCompoundCutoutPaths } from '../converter/bridge-compound-paths';
 import { hasAnimatedVec2Variation } from '../converter/shape-property-curves';
@@ -301,9 +301,11 @@ export function buildShapeOptions(
         shapeData.trimPath == null &&
         shapeData.customPaths.type === 'static' &&
         initialPaths.length > 1;
-      const emittedPaths = canBridgeHoles
-        ? bridgeCompoundCutoutPaths(initialPaths, shapeData.fillRule)
-        : initialPaths;
+      const emittedPaths = renderStyle?.bridgedPaths != null
+        ? renderStyle.bridgedPaths
+        : canBridgeHoles
+          ? bridgeCompoundCutoutPaths(initialPaths, shapeData.fillRule)
+          : initialPaths;
 
       Object.assign(options, mapCustomPaths(emittedPaths, ratio));
 
@@ -378,7 +380,7 @@ export function buildShapeOptions(
 
   const strokeStyle = strokes[0];
   const strokeWidthPx = strokeStyle != null ? readInitialShapeProperty(strokeStyle.width) : 0;
-  const shapeBounds = computeShapeLocalPixelBounds(shapeData, strokeWidthPx);
+  const shapeBounds = resolveInitialShapeGradientBounds(shapeData, strokeStyle?.width, 0.5, initialFrame);
 
   options['fills'] = fills.map((fill, index) =>
     mapShapePaint(fill, shapeBounds, ctx, layerId, shapeIndex, `fills[${index}]`, initialFrame),
@@ -403,11 +405,30 @@ export function buildShapeOptions(
 export interface ShapeRenderStyle {
   fills: IRShapePaint[];
   strokes: IRShapeStroke[];
+  bridgedPaths?: IRBezierPath[];
 }
 
-/** Split only when GE's component-level stroke geometry would lose an authored style. */
+/** Split only when GE's component-level stroke geometry would lose an authored style or compound cutout fill. */
 export function buildShapeRenderStyles(shape: IRShape): ShapeRenderStyle[] {
   const styles: ShapeRenderStyle[] = [];
+  const bridgedCutoutPaths =
+    shape.primitiveType === IRShapePrimitiveType.Custom &&
+    shape.fills.length > 0 &&
+    shape.strokes.length > 0 &&
+    shape.trimPath == null &&
+    shape.customPaths.type === 'static' &&
+    shape.customPaths.value.length > 1
+      ? bridgeCompoundCutoutPaths(shape.customPaths.value, shape.fillRule)
+      : undefined;
+  const needsSeparateCutoutFill =
+    shape.primitiveType === IRShapePrimitiveType.Custom &&
+    shape.customPaths.type === 'static' &&
+    bridgedCutoutPaths != null &&
+    bridgedCutoutPaths !== shape.customPaths.value;
+
+  if (needsSeparateCutoutFill) {
+    styles.push({ fills: shape.fills, strokes: [], bridgedPaths: bridgedCutoutPaths });
+  }
 
   for (const stroke of shape.strokes) {
     const previous = styles[styles.length - 1];

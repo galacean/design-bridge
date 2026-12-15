@@ -94,11 +94,6 @@ function convertIRToGEInternal(
     preservedData?.compositionBindings,
   );
   const compositions = Array.from(compositionById.values());
-  const threeDCompositionIds = new Set(
-    compositions
-      .filter(composition => compositionHas3DContent(composition, compositionById, preservedData?.compositionBindings))
-      .map(composition => composition.id),
-  );
   const expandedCompositionById = new Map<string, IRComposition>(compositionById);
   const directExpandedIds = new Set(
     generationRequests.filter(request => request.id === request.ir.id).map(request => request.id),
@@ -109,6 +104,15 @@ function convertIRToGEInternal(
       expandedCompositionById.set(request.ir.id, request.ir);
     }
   }
+  const threeDCompositionIds = new Set(
+    compositions
+      .filter(composition => {
+        const expanded = expandedCompositionById.get(composition.id) ?? composition;
+
+        return compositionHas3DContent(expanded, expandedCompositionById, preservedData?.compositionBindings);
+      })
+      .map(composition => composition.id),
+  );
   const ratioByCompositionId = new Map(
     compositions.map(composition => [
       composition.id,
@@ -193,27 +197,42 @@ function convertIRToGEInternal(
     }
     if (collectDiagnostics) {
       const sourceIr = compositionById.get(ir.id) ?? ir;
+      const sourceLayerIds = new Set(sourceIr.layers.map(sourceLayer => sourceLayer.id));
 
       for (const layer of [...sourceIr.layers].reverse()) {
         if (layer.type === 'precomp') {
           collectPrecompExportDiagnostics(
             layer,
-            compositionById,
+            expandedCompositionById,
             sourceIr,
             diagnostics,
             preservedData?.compositionBindings,
-            request.inlinedPrecompIds.has(layer.id),
+            request.inlined.inlinedPrecompIds.has(layer.id),
           );
         }
       }
+      for (const nested of request.inlined.inlinedNestedPrecomps) {
+        const nestedOwner = compositionById.get(nested.compositionId) ?? ir;
+
+        collectPrecompExportDiagnostics(
+          nested.layer,
+          expandedCompositionById,
+          nestedOwner,
+          diagnostics,
+          preservedData?.compositionBindings,
+          true,
+        );
+      }
       for (const layer of layersInLoweringOrder) {
-        if (layer.type === 'precomp' && !sourceIr.layers.some(sourceLayer => sourceLayer.id === layer.id)) {
+        if (layer.type === 'precomp' && !sourceLayerIds.has(layer.id)) {
           collectPrecompExportDiagnostics(
             layer,
-            compositionById,
+            expandedCompositionById,
             ir,
             diagnostics,
             preservedData?.compositionBindings,
+            false,
+            request.inlined.sourceLayerByExpandedId.get(layer.id),
           );
         }
       }
@@ -242,7 +261,7 @@ function convertIRToGEInternal(
       geComponentIdToNewId,
       layerDataById: ctx.layerDataById,
       ratioByCompositionId,
-      extraMattesByLayerId: request.extraMattesByLayerId,
+      inlined: request.inlined,
       diagnostics,
       maskLookup: {
         getItemId: layerId => layerToItemId[layerId],
@@ -261,9 +280,12 @@ function convertIRToGEInternal(
       preservedData?.compositionBindings[ir.id]?.sourceItemOrder,
     );
     for (const binding of itemBindings) {
-      if (binding.layerId != null) {
-        itemLayerIds.set(binding.itemId, binding.layerId);
+      if (binding.layerId == null || request.inlined.syntheticHelperLayerIds.has(binding.layerId)) {
+        continue;
       }
+      const resolvedLayerId = request.inlined.sourceLayerByExpandedId.get(binding.layerId)?.layerId ?? binding.layerId;
+
+      itemLayerIds.set(binding.itemId, resolvedLayerId);
     }
     collector.items.push(...generatedItems);
     generatedCompositions.push({

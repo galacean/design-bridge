@@ -3327,6 +3327,71 @@ describe('ge2ir convertGEToIR', () => {
     );
 
     expect((editedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+
+    // Direct export with edited `blendMode = Normal` (without updateGEToIRPreservedData) must also not leak WEAK_LIGHT.
+    const directEditedExport = convertIRSceneToGE(editedScene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const directEditedComp = (directEditedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((directEditedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+  });
+
+  it('round-trips native GE italic text with pre-padded item size without doubling fontOffset', () => {
+    const italicFontOffset = 40 * Math.tan(12 * 0.0174532925);
+    const baseTextIR = createIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'native-italic',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 100, height: 48 },
+        content: {
+          text: 'Hello',
+          fontAssetId: 'font:italic',
+          fontSize: 40,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 48,
+          textAlign: 'right',
+        },
+        transform: {
+          position: { type: 'static', value: [360, 640, 0] },
+          anchor: { type: 'static', value: [50 + italicFontOffset / 2, 24, 0] },
+        },
+      }),
+    ]);
+    const baseScene = createTestIRScene(baseTextIR);
+    const italicFont = baseScene.assets.find(asset => asset.id === 'font:italic');
+
+    if (italicFont?.type === 'font') {
+      italicFont.style = 'italic';
+    }
+    const nativeGE = convertIRSceneToGE(baseScene).scene as unknown as Record<string, unknown>;
+    const textItem = (nativeGE['items'] as Array<Record<string, unknown>>).find(item => item['type'] === 'text');
+    const textComp = (nativeGE['components'] as Array<Record<string, unknown>>).find(
+      comp => comp['dataType'] === DataType.TextComponent,
+    );
+    const rawOptions = textComp?.['options'] as Record<string, unknown>;
+
+    // Simulate a native GE scene where `item.transform.size.x` already includes `fontOffset`.
+    rawOptions['textWidth'] = 100;
+    const itemTransform = textItem?.['transform'] as Record<string, Record<string, number>>;
+
+    itemTransform['size']['x'] = (100 + italicFontOffset) * 0.0123;
+
+    const imported = convertGEToIRScene(nativeGE, { frameRate: 30 });
+    const importedLayer = getIRSceneEntryComposition(imported.scene).layers[0];
+
+    expect(importedLayer.localBounds?.width).toBeCloseTo(100, 3);
+
+    const reExported = convertIRSceneToGE(imported.scene).scene as unknown as Record<string, unknown>;
+    const reExportedComp = (reExported['components'] as Array<Record<string, unknown>>).find(
+      comp => comp['dataType'] === DataType.TextComponent,
+    );
+
+    expect((reExportedComp?.['options'] as Record<string, unknown>)['textWidth']).toBeCloseTo(100, 3);
   });
 });
 

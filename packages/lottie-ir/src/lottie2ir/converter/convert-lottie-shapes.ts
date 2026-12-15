@@ -705,9 +705,12 @@ function canMergeLeafIntoRun(
     return true;
   }
 
-  // Without sequential trim or EvenOdd cutouts, keep independent parametric primitives editable
-  // and merge only contiguous `sh` paths sharing the same group transform.
-  return first.kind === 'sh' && candidate.kind === 'sh' && candidate.leafMatrix === first.leafMatrix;
+  // Without sequential trim or EvenOdd cutouts, keep independent axis-aligned parametric primitives
+  // editable and merge contiguous leaves that already lower to Custom paths under the same transform.
+  const firstLowersToCustom = first.kind === 'sh' || !first.leafMatrix.isAxisAligned;
+  const candidateLowersToCustom = candidate.kind === 'sh' || !candidate.leafMatrix.isAxisAligned;
+
+  return firstLowersToCustom && candidateLowersToCustom && candidate.leafMatrix === first.leafMatrix;
 }
 
 function materializeLeavesIntoShapes(

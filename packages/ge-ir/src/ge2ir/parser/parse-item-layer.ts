@@ -109,6 +109,7 @@ export function parseItemToLayer(
       : type === 'particle'
       ? { x: 0, y: 0, width: ctx.width, height: ctx.height }
       : undefined);
+  let resolvedLocalBounds = localBounds;
 
   if (type === 'particle' && itemSize == null) {
     ctx.diagnostics.push({
@@ -353,29 +354,38 @@ export function parseItemToLayer(
     let placementBounds = localBounds;
 
     if (type === 'text' && componentData?.text != null) {
-      const runtimeFromTextBounds = componentData.textBounds != null
-        ? resolveGETextRuntimeBounds(componentData.textBounds, componentData.text, textFontStyle)
+      const runtimeFromTextBounds = textBounds != null
+        ? resolveGETextRuntimeBounds(textBounds, componentData.text, textFontStyle)
         : undefined;
+      const fontOffset = runtimeFromTextBounds != null && textBounds != null
+        ? runtimeFromTextBounds.width - textBounds.width
+        : 0;
       // Native GE scenes may serialize `item.transform.size.x` already including italic `fontOffset`;
-      // avoid adding `fontOffset` a second time when `localBounds.width` already matches it.
+      // avoid adding `fontOffset` a second time and restore unpadded `textBounds.width` on `layer.localBounds`.
       const sizeAlreadyIncludesFontOffset =
         itemSize != null &&
+        textBounds != null &&
         runtimeFromTextBounds != null &&
-        Math.abs(localBounds.width - runtimeFromTextBounds.width) <= 0.5 &&
-        Math.abs(runtimeFromTextBounds.width - componentData.textBounds!.width) > 1e-3;
+        fontOffset > 1e-3 &&
+        Math.abs(localBounds.width - runtimeFromTextBounds.width) <= Math.min(0.5, fontOffset * 0.5) &&
+        Math.abs(localBounds.width - runtimeFromTextBounds.width) < Math.abs(localBounds.width - textBounds.width);
 
-      placementBounds = sizeAlreadyIncludesFontOffset
+      if (sizeAlreadyIncludesFontOffset && textBounds != null) {
+        resolvedLocalBounds = { ...localBounds, width: textBounds.width };
+      }
+
+      placementBounds = sizeAlreadyIncludesFontOffset && textBounds != null
         ? {
             x: localBounds.x,
             y: localBounds.y,
             width: localBounds.width,
-            height: Math.max(localBounds.height, componentData.textBounds!.height),
+            height: Math.max(localBounds.height, textBounds.height),
           }
         : resolveGETextRuntimeBounds(
             localBounds,
             componentData.text,
             textFontStyle,
-            componentData.textBounds?.height ?? localBounds.height,
+            textBounds?.height ?? localBounds.height,
           );
     }
     visualPlacementBounds = placementBounds;
@@ -470,7 +480,7 @@ export function parseItemToLayer(
     ...(layerEndBehavior != null && { endBehavior: layerEndBehavior }),
     visible,
     transform,
-    localBounds,
+    localBounds: resolvedLocalBounds,
   } as IRLayer;
 
   if (type === 'image' && componentData?.imageAssetId != null) {

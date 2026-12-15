@@ -4,6 +4,13 @@ import {
   type IRGradientPaint, type IRPropertyValue, type IRShape, type IRVec2,
 } from '@galacean/animation-ir';
 import { clampUnit, roundNumber } from './math';
+import {
+  collectUniqueKeyframeFrames,
+  hasAnimatedScalarVariation,
+  isScalarPropertyConstantOnSpan,
+  sampleScalarPropertyOnSpan,
+  sampleScalarPropertyRightLimit,
+} from './scalar-curve';
 
 export interface ShapeLocalPixelBounds {
   minX: number;
@@ -211,38 +218,261 @@ export function computeShapeLocalPixelBounds(
   strokeWidthPx = 0,
   strokeAlignment = 0.5,
 ): ShapeLocalPixelBounds {
+  return computeSampledShapeLocalPixelBounds(
+    shape,
+    readInitialValue,
+    readInitialValue,
+    strokeWidthPx,
+    strokeAlignment,
+  );
+}
+
+function getShapeBoundsScalarProperties(
+  shape: IRShape,
+  strokeWidth?: IRAnimatedProperty<number>,
+): Array<IRAnimatedProperty<number> | undefined> {
+  const props: Array<IRAnimatedProperty<number> | undefined> = [strokeWidth];
+
+  switch (shape.primitiveType) {
+    case IRShapePrimitiveType.Rectangle:
+      props.push(shape.width, shape.height);
+
+      break;
+    case IRShapePrimitiveType.Ellipse:
+      props.push(shape.xRadius, shape.yRadius);
+
+      break;
+    case IRShapePrimitiveType.Polygon:
+      props.push(shape.radius, shape.roundness);
+
+      break;
+    case IRShapePrimitiveType.Star:
+      props.push(shape.innerRadius, shape.outerRadius, shape.innerRoundness, shape.outerRoundness);
+
+      break;
+    case IRShapePrimitiveType.Custom:
+      break;
+  }
+
+  return props;
+}
+
+export function hasAnimatedShapeBounds(
+  shape: IRShape,
+  strokeWidth?: IRAnimatedProperty<number>,
+): boolean {
+  if (shape.primitiveType === IRShapePrimitiveType.Custom && shape.customPaths.type === 'keyframed') {
+    if (shape.customPaths.keyframes.length >= 2) {
+      return true;
+    }
+  }
+
+  return getShapeBoundsScalarProperties(shape, strokeWidth).some(prop => hasAnimatedScalarVariation(prop));
+}
+
+export function collectShapeBoundsKeyframeFrames(
+  shape: IRShape,
+  strokeWidth?: IRAnimatedProperty<number>,
+): number[] {
+  const frames = collectUniqueKeyframeFrames(
+    getShapeBoundsScalarProperties(shape, strokeWidth).filter(
+      (prop): prop is IRAnimatedProperty<number> => prop != null,
+    ),
+  );
+
+  if (shape.primitiveType === IRShapePrimitiveType.Custom && shape.customPaths.type === 'keyframed') {
+    const merged = new Set(frames);
+
+    for (const kf of shape.customPaths.keyframes) {
+      merged.add(kf.frame);
+    }
+
+    return Array.from(merged).sort((a, b) => a - b);
+  }
+
+  return frames;
+}
+
+function isCustomPathsConstantOnSpan(
+  customPaths: IRAnimatedProperty<IRBezierPath[]>,
+  t0: number,
+  t1: number,
+): boolean {
+  if (customPaths.type === 'static' || customPaths.keyframes.length < 2) {
+    return true;
+  }
+  const mid = 0.5 * (t0 + t1);
+  const kfs = customPaths.keyframes;
+
+  if (mid <= kfs[0].frame || mid >= kfs[kfs.length - 1].frame) {
+    return true;
+  }
+  let idx = 0;
+
+  while (idx + 1 < kfs.length - 1 && kfs[idx + 1].frame <= mid) {
+    idx++;
+  }
+
+  return kfs[idx].hold === true;
+}
+
+export function isShapeBoundsConstantOnSpan(
+  shape: IRShape,
+  t0: number,
+  t1: number,
+  strokeWidth?: IRAnimatedProperty<number>,
+): boolean {
+  if (
+    shape.primitiveType === IRShapePrimitiveType.Custom &&
+    !isCustomPathsConstantOnSpan(shape.customPaths, t0, t1)
+  ) {
+    return false;
+  }
+
+  return getShapeBoundsScalarProperties(shape, strokeWidth).every(
+    prop => prop == null || isScalarPropertyConstantOnSpan(prop, t0, t1),
+  );
+}
+
+function sampleCustomPathsAtFrame(
+  customPaths: IRAnimatedProperty<IRBezierPath[]>,
+  frame: number,
+): readonly IRBezierPath[] {
+  if (customPaths.type === 'static' || customPaths.keyframes.length === 0) {
+    return customPaths.type === 'static' ? customPaths.value : [];
+  }
+  const kfs = customPaths.keyframes;
+
+  if (frame <= kfs[0].frame || kfs.length === 1) {
+    return kfs[0].value;
+  }
+  const last = kfs[kfs.length - 1];
+
+  if (frame >= last.frame) {
+    return last.value;
+  }
+  let idx = 0;
+
+  while (idx + 1 < kfs.length - 1 && kfs[idx + 1].frame <= frame) {
+    idx++;
+  }
+  if (Math.abs(frame - kfs[idx].frame) <= 1e-6) {
+    return kfs[idx].value;
+  }
+  if (Math.abs(frame - kfs[idx + 1].frame) <= 1e-6) {
+    return kfs[idx + 1].value;
+  }
+
+  return sampleCustomPathsOnSpan(customPaths, kfs[idx].frame, kfs[idx + 1].frame,
+    (frame - kfs[idx].frame) / Math.max(1e-6, kfs[idx + 1].frame - kfs[idx].frame));
+}
+
+function sampleCustomPathsOnSpan(
+  customPaths: IRAnimatedProperty<IRBezierPath[]>,
+  t0: number,
+  t1: number,
+  tau: number,
+): readonly IRBezierPath[] {
+  if (customPaths.type === 'static' || customPaths.keyframes.length === 0) {
+    return customPaths.type === 'static' ? customPaths.value : [];
+  }
+  const kfs = customPaths.keyframes;
+
+  if (kfs.length === 1 || t1 <= kfs[0].frame + 1e-6) {
+    return kfs[0].value;
+  }
+  const last = kfs[kfs.length - 1];
+
+  if (t0 >= last.frame - 1e-6) {
+    return last.value;
+  }
+  const mid = 0.5 * (t0 + t1);
+  let idx = 0;
+
+  while (idx + 1 < kfs.length - 1 && kfs[idx + 1].frame <= mid) {
+    idx++;
+  }
+  const cur = kfs[idx];
+  const next = kfs[idx + 1];
+
+  if (cur.hold === true) {
+    return cur.value;
+  }
+  const progressProp: IRAnimatedProperty<number> = {
+    type: 'keyframed',
+    keyframes: [
+      { frame: cur.frame, value: 0, ...(cur.outTangent != null && { outTangent: cur.outTangent }) },
+      { frame: next.frame, value: 1, ...(next.inTangent != null && { inTangent: next.inTangent }) },
+    ],
+  };
+  const p = sampleScalarPropertyOnSpan(progressProp, t0, t1, tau);
+  const targetPaths = cur.endValue ?? next.value;
+
+  if (cur.value.length !== targetPaths.length) {
+    return p < 0.5 ? cur.value : targetPaths;
+  }
+
+  return cur.value.map((srcPath, pathIndex) => {
+    const dstPath = targetPaths[pathIndex];
+
+    if (dstPath == null || srcPath.points.length !== dstPath.points.length) {
+      return srcPath;
+    }
+    const lerpVec = (a: { x: number; y: number } | undefined, b: { x: number; y: number } | undefined) => {
+      const ax = a?.x ?? 0;
+      const ay = a?.y ?? 0;
+      const bx = b?.x ?? 0;
+      const by = b?.y ?? 0;
+
+      return { x: ax + (bx - ax) * p, y: ay + (by - ay) * p };
+    };
+
+    return {
+      closed: srcPath.closed,
+      points: srcPath.points.map((pt, i) => lerpVec(pt, dstPath.points[i])),
+      inTangents: srcPath.points.map((_, i) => lerpVec(srcPath.inTangents[i], dstPath.inTangents[i])),
+      outTangents: srcPath.points.map((_, i) => lerpVec(srcPath.outTangents[i], dstPath.outTangents[i])),
+    };
+  });
+}
+
+function computeSampledShapeLocalPixelBounds(
+  shape: IRShape,
+  sampleScalar: (prop: IRAnimatedProperty<number>) => number,
+  samplePaths: (prop: IRAnimatedProperty<IRBezierPath[]>) => readonly IRBezierPath[],
+  strokeWidthPx: number,
+  strokeAlignment: number,
+): ShapeLocalPixelBounds {
   const hasStroke = strokeWidthPx > 0 && Number.isFinite(strokeWidthPx);
-  // GE strokeAlignment: 0 = outside (expands by full width), 0.5 = center, 1 = inside (0 expansion).
-  // Open contours always expand symmetrically by 0.5 * width in effects-core.
   const closedExpansion = hasStroke ? strokeWidthPx * (1 - clampUnit(strokeAlignment)) : 0;
   const openExpansion = hasStroke ? strokeWidthPx * 0.5 : 0;
 
   if (shape.primitiveType === IRShapePrimitiveType.Custom) {
-    return computePathsLocalPixelBounds(readInitialValue(shape.customPaths), closedExpansion, openExpansion);
+    return computePathsLocalPixelBounds(samplePaths(shape.customPaths), closedExpansion, openExpansion);
   }
 
   let base: ShapeLocalPixelBounds;
 
   switch (shape.primitiveType) {
     case IRShapePrimitiveType.Rectangle: {
-      const halfW = Math.abs(readInitialValue(shape.width)) / 2;
-      const halfH = Math.abs(readInitialValue(shape.height)) / 2;
+      const halfW = Math.abs(sampleScalar(shape.width)) / 2;
+      const halfH = Math.abs(sampleScalar(shape.height)) / 2;
 
       base = { minX: -halfW, maxX: halfW, minY: -halfH, maxY: halfH, width: halfW * 2, height: halfH * 2 };
 
       break;
     }
     case IRShapePrimitiveType.Ellipse: {
-      const rx = Math.abs(readInitialValue(shape.xRadius));
-      const ry = Math.abs(readInitialValue(shape.yRadius));
+      const rx = Math.abs(sampleScalar(shape.xRadius));
+      const ry = Math.abs(sampleScalar(shape.yRadius));
 
       base = { minX: -rx, maxX: rx, minY: -ry, maxY: ry, width: rx * 2, height: ry * 2 };
 
       break;
     }
     case IRShapePrimitiveType.Polygon: {
-      const radius = Math.abs(readInitialValue(shape.radius));
-      const roundness = shape.roundness == null ? 0 : readInitialValue(shape.roundness);
+      const radius = Math.abs(sampleScalar(shape.radius));
+      const roundness = shape.roundness == null ? 0 : sampleScalar(shape.roundness);
       const path = buildGEPolyStarBezierPathInIRPixels(shape.pointCount, radius, radius, roundness, roundness, false);
 
       base = computePathsLocalPixelBounds([path]);
@@ -250,10 +480,10 @@ export function computeShapeLocalPixelBounds(
       break;
     }
     case IRShapePrimitiveType.Star: {
-      const outerRadius = Math.abs(readInitialValue(shape.outerRadius));
-      const innerRadius = Math.abs(readInitialValue(shape.innerRadius));
-      const outerRoundness = shape.outerRoundness == null ? 0 : readInitialValue(shape.outerRoundness);
-      const innerRoundness = shape.innerRoundness == null ? 0 : readInitialValue(shape.innerRoundness);
+      const outerRadius = Math.abs(sampleScalar(shape.outerRadius));
+      const innerRadius = Math.abs(sampleScalar(shape.innerRadius));
+      const outerRoundness = shape.outerRoundness == null ? 0 : sampleScalar(shape.outerRoundness);
+      const innerRoundness = shape.innerRoundness == null ? 0 : sampleScalar(shape.innerRoundness);
       const path = buildGEPolyStarBezierPathInIRPixels(
         shape.pointCount,
         outerRadius,
@@ -281,6 +511,114 @@ export function computeShapeLocalPixelBounds(
     width: base.width + closedExpansion * 2,
     height: base.height + closedExpansion * 2,
   };
+}
+
+export function sampleShapeLocalPixelBoundsAtFrame(
+  shape: IRShape,
+  frame: number,
+  strokeWidth?: IRAnimatedProperty<number>,
+  strokeAlignment = 0.5,
+): ShapeLocalPixelBounds {
+  const strokeWidthPx = strokeWidth == null ? 0 : sampleScalarPropertyRightLimit(strokeWidth, frame);
+
+  return computeSampledShapeLocalPixelBounds(
+    shape,
+    prop => sampleScalarPropertyRightLimit(prop, frame),
+    prop => sampleCustomPathsAtFrame(prop, frame),
+    strokeWidthPx,
+    strokeAlignment,
+  );
+}
+
+export function sampleShapeLocalPixelBoundsOnSpan(
+  shape: IRShape,
+  t0: number,
+  t1: number,
+  tau: number,
+  strokeWidth?: IRAnimatedProperty<number>,
+  strokeAlignment = 0.5,
+): ShapeLocalPixelBounds {
+  const strokeWidthPx = strokeWidth == null ? 0 : sampleScalarPropertyOnSpan(strokeWidth, t0, t1, tau);
+
+  return computeSampledShapeLocalPixelBounds(
+    shape,
+    prop => sampleScalarPropertyOnSpan(prop, t0, t1, tau),
+    prop => sampleCustomPathsOnSpan(prop, t0, t1, tau),
+    strokeWidthPx,
+    strokeAlignment,
+  );
+}
+
+/**
+ * Resolves static initial gradient bounds; when animated geometry starts collapsed to zero width or height,
+ * falls back to the first non-degenerate keyframe so static gradient endpoints do not permanently collapse.
+ */
+export function resolveInitialShapeGradientBounds(
+  shape: IRShape,
+  strokeWidth?: IRAnimatedProperty<number>,
+  strokeAlignment = 0.5,
+  initialFrame?: number,
+): ShapeLocalPixelBounds {
+  const initial = initialFrame != null
+    ? sampleShapeLocalPixelBoundsAtFrame(shape, initialFrame, strokeWidth, strokeAlignment)
+    : computeShapeLocalPixelBounds(shape, strokeWidth == null ? 0 : readInitialValue(strokeWidth), strokeAlignment);
+
+  if (
+    (initial.width > DEGENERATE_EPSILON && initial.height > DEGENERATE_EPSILON) ||
+    !hasAnimatedShapeBounds(shape, strokeWidth)
+  ) {
+    return initial;
+  }
+
+  let best = initial;
+  let bestExtent = Math.max(initial.width, initial.height);
+
+  for (const frame of collectShapeBoundsKeyframeFrames(shape, strokeWidth)) {
+    const sampled = sampleShapeLocalPixelBoundsAtFrame(shape, frame, strokeWidth, strokeAlignment);
+
+    if (sampled.width > DEGENERATE_EPSILON && sampled.height > DEGENERATE_EPSILON) {
+      return sampled;
+    }
+    const extent = Math.max(sampled.width, sampled.height);
+
+    if (extent > bestExtent) {
+      best = sampled;
+      bestExtent = extent;
+    }
+  }
+
+  return best;
+}
+
+export function areShapeBoundsNonDegenerateOnFrames(
+  shape: IRShape,
+  strokeWidth: IRAnimatedProperty<number> | undefined,
+  frames: readonly number[],
+  strokeAlignment = 0.5,
+): boolean {
+  for (let i = 0; i < frames.length; i++) {
+    const bounds = sampleShapeLocalPixelBoundsAtFrame(shape, frames[i], strokeWidth, strokeAlignment);
+
+    if (bounds.width <= DEGENERATE_EPSILON || bounds.height <= DEGENERATE_EPSILON) {
+      return false;
+    }
+    if (i + 1 < frames.length) {
+      const midBounds = sampleShapeLocalPixelBoundsOnSpan(
+        shape,
+        frames[i],
+        frames[i + 1],
+        0.5,
+        strokeWidth,
+        strokeAlignment,
+      );
+
+      if (midBounds.width <= DEGENERATE_EPSILON || midBounds.height <= DEGENERATE_EPSILON) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 export function applyGradientTransformToPoint(

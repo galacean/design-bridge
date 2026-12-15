@@ -1,4 +1,6 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface FitSize {
   width: number;
@@ -47,14 +49,24 @@ export function useDebouncedFitSize(
   delay = 180,
 ): FitSize {
   const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+  const timeoutIdRef = useRef<number | undefined>(undefined);
+  const wasCollapsedRef = useRef(false);
 
-  // Re-measure immediately when source aspect changes because parent layout wrappers may resize their maxWidth.
-  useEffect(() => {
+  // Measure before paint so Players mount at the fitted size and cancel stale debounce timers on source changes.
+  useIsomorphicLayoutEffect(() => {
+    if (timeoutIdRef.current != null) {
+      window.clearTimeout(timeoutIdRef.current);
+      timeoutIdRef.current = undefined;
+    }
     if (!enabled) {
+      wasCollapsedRef.current = false;
+      setAvailableWidth(previous => (previous === null ? previous : null));
+
       return;
     }
     const measured = measureAvailableWidth(containerRef.current);
 
+    wasCollapsedRef.current = measured == null;
     setAvailableWidth(previous => (previous === measured ? previous : measured));
   }, [containerRef, sourceWidth, sourceHeight, enabled]);
 
@@ -69,30 +81,30 @@ export function useDebouncedFitSize(
       return undefined;
     }
 
-    let timeoutId: number | undefined;
-    let wasCollapsed = measureAvailableWidth(container) == null;
+    wasCollapsedRef.current = measureAvailableWidth(container) == null;
     const commitWidth = (measured: number | null) => {
       setAvailableWidth(previous => (previous === measured ? previous : measured));
     };
     const scheduleWidth = () => {
-      if (timeoutId != null) {
-        window.clearTimeout(timeoutId);
-        timeoutId = undefined;
+      if (timeoutIdRef.current != null) {
+        window.clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = undefined;
       }
       const measured = measureAvailableWidth(container);
       const isCollapsed = measured == null;
 
-      if (wasCollapsed && !isCollapsed) {
-        wasCollapsed = false;
+      if (wasCollapsedRef.current && !isCollapsed) {
+        wasCollapsedRef.current = false;
         commitWidth(measured);
 
         return;
       }
-      wasCollapsed = isCollapsed;
-      timeoutId = window.setTimeout(() => {
+      wasCollapsedRef.current = isCollapsed;
+      timeoutIdRef.current = window.setTimeout(() => {
+        timeoutIdRef.current = undefined;
         const latest = measureAvailableWidth(container);
 
-        wasCollapsed = latest == null;
+        wasCollapsedRef.current = latest == null;
         commitWidth(latest);
       }, delay);
     };
@@ -103,8 +115,9 @@ export function useDebouncedFitSize(
 
     return () => {
       observer.disconnect();
-      if (timeoutId != null) {
-        window.clearTimeout(timeoutId);
+      if (timeoutIdRef.current != null) {
+        window.clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = undefined;
       }
     };
   }, [containerRef, enabled, delay]);
