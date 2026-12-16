@@ -2107,4 +2107,379 @@ describe('GE shape timeline round-trip', () => {
     expect(shape.customPaths.keyframes[2].value[0].points[2].y).toBeCloseTo(-60, 1);
     expect(shape.customPaths.keyframes[3].value[0].points[2].y).toBeCloseTo(-90, 1);
   });
+
+  it('rolls back both anisotropic linear gradient endpoint tracks atomically when one track cannot combine', () => {
+    const gradShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 200 },
+      height: { type: 'static', value: 100 },
+      fills: [{
+        type: IRPaintType.LinearGradient,
+        gradientStart: { type: 'static', value: [-100, -50] },
+        gradientEnd: { type: 'static', value: [100, 50] },
+        gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+      }],
+      strokes: [],
+    };
+    const { geScene } = createSingleShapeGEScene(gradShape, { outFrame: 30 });
+
+    attachShapePropertyTracks(geScene, 'aniso-grad-binding', [
+      {
+        id: 'grad-start-track',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.startPoint',
+        clips: [{
+          id: 'grad-start-clip',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          // Steep cubic-bezier X vs linear Y exceeds 2D shared-schedule tolerance so combinedStart is undefined.
+          curveData: [ValueType.VECTOR2_CURVE, [easedCurve(0, 0.5, 0.001, 1, 0.001, 1), linearScalarCurve(0, 1)]],
+        }],
+      },
+      {
+        id: 'grad-end-track',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.endPoint',
+        clips: [{
+          id: 'grad-end-clip',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(1, 0.8), linearScalarCurve(1, 0.8)]],
+        }],
+      },
+    ]);
+
+    const { imported, shape } = getFirstImportedShape(geScene, 30);
+    const fill = shape.fills[0];
+
+    expect(fill.type).toBe(IRPaintType.LinearGradient);
+    if (fill.type === IRPaintType.LinearGradient) {
+      expect(fill.gradientStart.type).toBe('static');
+      expect(fill.gradientEnd.type).toBe('static');
+    }
+
+    const reExported = convertIRToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const miscs = reExported['miscs'] as Array<Record<string, unknown>>;
+
+    expect(miscs.filter(m => m['path'] === 'fills.0.startPoint')).toHaveLength(1);
+    expect(miscs.filter(m => m['path'] === 'fills.0.endPoint')).toHaveLength(1);
+  });
+
+  it('skips anisotropic linear gradient startPoint commit when sibling endPoint has multi-clip track', () => {
+    const gradShape: IRShape = {
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 200 },
+      height: { type: 'static', value: 100 },
+      fills: [{
+        type: IRPaintType.LinearGradient,
+        gradientStart: { type: 'static', value: [-100, -50] },
+        gradientEnd: { type: 'static', value: [100, 50] },
+        gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+      }],
+      strokes: [],
+    };
+    const { geScene } = createSingleShapeGEScene(gradShape, { outFrame: 30 });
+
+    attachShapePropertyTracks(geScene, 'aniso-grad-multiclip-binding', [
+      {
+        id: 'grad-start-track-single',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.startPoint',
+        clips: [{
+          id: 'grad-start-clip-single',
+          assetType: DataType.Vector2PropertyPlayableAsset,
+          start: 0,
+          duration: 1,
+          curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(0, 0.2), linearScalarCurve(0, 0.2)]],
+        }],
+      },
+      {
+        id: 'grad-end-track-multi',
+        trackType: DataType.Vector2PropertyTrack,
+        path: 'fills.0.endPoint',
+        clips: [
+          {
+            id: 'grad-end-clip-1',
+            assetType: DataType.Vector2PropertyPlayableAsset,
+            start: 0,
+            duration: 0.5,
+            curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(1, 0.8), linearScalarCurve(1, 0.8)]],
+          },
+          {
+            id: 'grad-end-clip-2',
+            assetType: DataType.Vector2PropertyPlayableAsset,
+            start: 0.5,
+            duration: 0.5,
+            curveData: [ValueType.VECTOR2_CURVE, [linearScalarCurve(0.8, 0.6), linearScalarCurve(0.8, 0.6)]],
+          },
+        ],
+      },
+    ]);
+
+    const { imported, shape } = getFirstImportedShape(geScene, 30);
+    const fill = shape.fills[0];
+
+    expect(fill.type).toBe(IRPaintType.LinearGradient);
+    if (fill.type === IRPaintType.LinearGradient) {
+      expect(fill.gradientStart.type).toBe('static');
+      expect(fill.gradientEnd.type).toBe('static');
+    }
+
+    const reExported = convertIRToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const miscs = reExported['miscs'] as Array<Record<string, unknown>>;
+
+    expect(miscs.filter(m => m['path'] === 'fills.0.startPoint')).toHaveLength(1);
+    expect(miscs.filter(m => m['path'] === 'fills.0.endPoint')).toHaveLength(1);
+  });
+
+  it('compensates gradient UV tracks for non-degenerate animated shape bounds and avoids collapse on zero-start bounds', () => {
+    // 1. Non-degenerate animated width (`100 -> 200`) with static LinearGradient `[-50, 0] -> [50, 0]`:
+    //    UV must adjust from `0..1` at frame 0 to `0.25..0.75` at frame 30 and round-trip back to `[-50, 0] -> [50, 0]`.
+    const expandingComp = createComposition([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'expanding-gradient-rect',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Rectangle,
+            position: { type: 'static', value: [0, 0] },
+            width: {
+              type: 'keyframed',
+              keyframes: [{ frame: 0, value: 100 }, { frame: 30, value: 200 }],
+            },
+            height: { type: 'static', value: 100 },
+            fills: [{
+              type: IRPaintType.LinearGradient,
+              gradientStart: { type: 'static', value: [-50, 0] },
+              gradientEnd: { type: 'static', value: [50, 0] },
+              gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+            }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]);
+    const expandingGE = convertIRToGE(createTestIRScene(expandingComp));
+    const expandingMiscs = expandingGE.scene.miscs as unknown as Array<Record<string, unknown>>;
+
+    expect(expandingMiscs.some(m => m['path'] === 'fills.0.startPoint')).toBe(true);
+    expect(expandingMiscs.some(m => m['path'] === 'fills.0.endPoint')).toBe(true);
+    expect(expandingGE.diagnostics.some(d => d.code === 'GE_SHAPE_GRADIENT_BOUNDS_APPROXIMATED')).toBe(false);
+
+    const { shape: reimportedExpanding } = getFirstImportedShape(
+      expandingGE.scene as unknown as Record<string, unknown>,
+      30,
+    );
+    const reimportedFill = reimportedExpanding.fills[0];
+
+    expect(reimportedFill.type).toBe(IRPaintType.LinearGradient);
+    if (reimportedFill.type === IRPaintType.LinearGradient) {
+      const startStart = reimportedFill.gradientStart.type === 'static'
+        ? reimportedFill.gradientStart.value
+        : reimportedFill.gradientStart.keyframes[0].value;
+      const startEnd = reimportedFill.gradientStart.type === 'static'
+        ? reimportedFill.gradientStart.value
+        : reimportedFill.gradientStart.keyframes[reimportedFill.gradientStart.keyframes.length - 1].value;
+      const endEnd = reimportedFill.gradientEnd.type === 'static'
+        ? reimportedFill.gradientEnd.value
+        : reimportedFill.gradientEnd.keyframes[reimportedFill.gradientEnd.keyframes.length - 1].value;
+
+      expect(startStart[0]).toBeCloseTo(-50, 1);
+      expect(startEnd[0]).toBeCloseTo(-50, 1);
+      expect(endEnd[0]).toBeCloseTo(50, 1);
+    }
+
+    // 2. Zero-width start (`0 -> 200`) must not permanently collapse `endPoint` onto `startPoint`.
+    const zeroStartComp = createComposition([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'zero-start-gradient-rect',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Rectangle,
+            position: { type: 'static', value: [0, 0] },
+            width: {
+              type: 'keyframed',
+              keyframes: [{ frame: 0, value: 0 }, { frame: 30, value: 200 }],
+            },
+            height: { type: 'static', value: 100 },
+            fills: [{
+              type: IRPaintType.LinearGradient,
+              gradientStart: { type: 'static', value: [-100, 0] },
+              gradientEnd: { type: 'static', value: [100, 0] },
+              gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+            }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]);
+    const zeroStartGE = convertIRToGE(createTestIRScene(zeroStartComp));
+    const zeroShapeComp = (zeroStartGE.scene.components as unknown as Array<Record<string, unknown>>).find(
+      c => c['dataType'] === DataType.ShapeComponent,
+    );
+    const zeroFill = (zeroShapeComp?.['fills'] as Array<{
+      startPoint: { x: number; y: number };
+      endPoint: { x: number; y: number };
+    }>)?.[0];
+
+    expect(zeroFill?.startPoint.x).toBeCloseTo(0, 4);
+    expect(zeroFill?.endPoint.x).toBeCloseTo(1, 4);
+    expect(zeroStartGE.diagnostics.some(d => d.code === 'GE_SHAPE_GRADIENT_BOUNDS_APPROXIMATED')).toBe(true);
+  });
+
+  it('samples single-epoch gradient paint opacity at epoch.inFrame rather than pre-inFrame keyframes[0]', () => {
+    const comp = createComposition([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'delayed-single-epoch-gradient',
+        type: 'shape',
+        time: { inFrame: 30, outFrame: 60 },
+        transform: {
+          opacity: {
+            type: 'keyframed',
+            keyframes: [{ frame: 0, value: 0 }, { frame: 30, value: 1 }, { frame: 60, value: 1 }],
+          },
+        },
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Rectangle,
+            position: { type: 'static', value: [0, 0] },
+            width: { type: 'static', value: 100 },
+            height: { type: 'static', value: 100 },
+            fills: [{
+              type: IRPaintType.LinearGradient,
+              gradientStart: { type: 'static', value: [-50, 0] },
+              gradientEnd: { type: 'static', value: [50, 0] },
+              gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+            }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]);
+    const result = convertIRToGE(createTestIRScene(comp));
+    const shapeComp = (result.scene.components as unknown as Array<Record<string, unknown>>).find(
+      c => c['dataType'] === DataType.ShapeComponent,
+    );
+    const stops = ((shapeComp?.['fills'] as Array<{ gradientStops?: [number, number[][]] }>)?.[0])?.gradientStops?.[1];
+
+    expect(stops?.[0]?.[4]).toBeCloseTo(1, 3);
+  });
+
+  it('reconstructs animated IR pixel gradient endpoints for GE static-UV gradients on animated-bounds shapes', () => {
+    const { geScene, ratio } = createSingleShapeGEScene({
+      primitiveType: IRShapePrimitiveType.Rectangle,
+      position: { type: 'static', value: [0, 0] },
+      width: { type: 'static', value: 100 },
+      height: { type: 'static', value: 100 },
+      fills: [{
+        type: IRPaintType.LinearGradient,
+        gradientStart: { type: 'static', value: [-50, 0] },
+        gradientEnd: { type: 'static', value: [50, 0] },
+        gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+      }],
+      strokes: [],
+    }, { outFrame: 30 });
+
+    // Animate width 100 -> 200 while keeping GE gradient startPoint/endPoint UV completely static (0..1).
+    attachShapePropertyTracks(geScene, 'static-uv-animated-width-binding', [{
+      id: 'width-track',
+      trackType: DataType.FloatPropertyTrack,
+      path: 'shape.width',
+      clips: [{
+        id: 'width-clip',
+        assetType: DataType.FloatPropertyPlayableAsset,
+        start: 0,
+        duration: 1,
+        curveData: linearScalarCurve(100 * ratio, 200 * ratio),
+      }],
+    }]);
+
+    const { shape } = getFirstImportedShape(geScene, 30);
+    const fill = shape.fills[0];
+
+    expect(fill.type).toBe(IRPaintType.LinearGradient);
+    if (fill.type === IRPaintType.LinearGradient) {
+      expect(fill.gradientStart.type).toBe('keyframed');
+      expect(fill.gradientEnd.type).toBe('keyframed');
+      if (fill.gradientStart.type === 'keyframed' && fill.gradientEnd.type === 'keyframed') {
+        expect(fill.gradientStart.keyframes[0].value[0]).toBeCloseTo(-50, 1);
+        expect(fill.gradientStart.keyframes[fill.gradientStart.keyframes.length - 1].value[0]).toBeCloseTo(-100, 1);
+        expect(fill.gradientEnd.keyframes[0].value[0]).toBeCloseTo(50, 1);
+        expect(fill.gradientEnd.keyframes[fill.gradientEnd.keyframes.length - 1].value[0]).toBeCloseTo(100, 1);
+      }
+    }
+  });
+
+  it('keeps final-segment hold bounds intact on tau=1 when fitting gradient UV for custom path morphs', () => {
+    const makeSquare = (half: number) => [{
+      closed: true,
+      points: [
+        { x: -half, y: -half },
+        { x: half, y: -half },
+        { x: half, y: half },
+        { x: -half, y: half },
+      ],
+      inTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+      outTangents: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }],
+    }];
+    const comp = createComposition([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'held-custom-morph-gradient',
+        type: 'shape',
+        time: { inFrame: 0, outFrame: 30 },
+        content: {
+          shapes: [{
+            primitiveType: IRShapePrimitiveType.Custom,
+            position: { type: 'static', value: [0, 0] },
+            customPaths: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: makeSquare(50), hold: true },
+                { frame: 30, value: makeSquare(100) },
+              ],
+            },
+            fills: [{
+              type: IRPaintType.LinearGradient,
+              gradientStart: { type: 'static', value: [-50, 0] },
+              gradientEnd: { type: 'static', value: [50, 0] },
+              gradientStops: { type: 'static', value: [[0, 1, 0, 0, 1], [1, 0, 0, 1, 1]] },
+            }],
+            strokes: [],
+          }],
+        },
+      }),
+    ]);
+    const exported = convertIRToGE(createTestIRScene(comp));
+    const startTrack = (exported.scene.miscs as unknown as Array<Record<string, unknown>>).find(
+      m => m['path'] === 'fills.0.startPoint',
+    );
+    const clipId = ((startTrack?.['clips'] as Array<{ id: string }> | undefined)?.[0])?.id;
+    const asset = (exported.scene.miscs as unknown as Array<Record<string, unknown>>).find(m => m['id'] === clipId);
+    const xCurve = ((asset?.['curveData'] as [number, [[number, unknown], unknown]] | undefined)?.[1])?.[0];
+
+    expect(xCurve).toBeDefined();
+    // On [0, 30) the custom path is held at half=50 so gradientStart x=-50 maps to UV x=0 across the entire span,
+    // jumping to UV x=0.25 only at frame 30 (t=1).
+    const bezier = new BezierCurve(xCurve![1] as ConstructorParameters<typeof BezierCurve>[0]);
+
+    expect(bezier.getValue(0)).toBeCloseTo(0, 3);
+    expect(bezier.getValue(0.5)).toBeCloseTo(0, 3);
+    expect(bezier.getValue(0.99)).toBeCloseTo(0, 3);
+    expect(bezier.getValue(1)).toBeCloseTo(0.25, 3);
+  });
 });

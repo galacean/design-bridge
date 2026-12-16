@@ -9,7 +9,6 @@ import {
   applyShapeAnimationBasePaths, expandIRHoldTransitions, expandPaintAnimationHoldKeyframes,
 } from './pre-process';
 import { applyFonts } from './post-process/apply-fonts';
-import { restoreGradientUV } from './post-process/restore-gradient-uv';
 import { applyShapePaintAnimation } from './post-process/apply-shape-paint-animation';
 import { applyShapeGeometryAnimations } from './post-process/apply-shape-geometry-animation';
 
@@ -39,7 +38,6 @@ export function assembleSVGGE(
 
     applyShapePaintAnimation(data, ir, paintAnimationsByLayerId);
     applyShapeGeometryAnimations(data, ir, preservedData.shapeAnimationsByLayerId);
-    restoreGradientUV(data, ir.compositions[0].width, ir.compositions[0].height);
     rewriteTextComponentsToRichText(data, {
       textDataByLayerId: preservedData.textDataByLayerId,
       itemLayerIds: exportResult.itemLayerIds,

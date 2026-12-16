@@ -53,7 +53,6 @@ export const SHAPE_FEATURE_LABELS: Record<string, string> = {
   'stroke-dash': 'stroke-dash',
   'paint-order': 'paint-order',
   'fill-rule': 'fill-rule',
-  'group-transform': 'group-transform',
 };
 
 export interface LottieShapeConversion {
@@ -342,9 +341,6 @@ function buildParametricShape(
   collector: ShapeFeatureCollector,
 ): IRShape | undefined {
   collector.hasRenderableGeometry = true;
-  if (!leafMatrix.isAxisAligned) {
-    collector.unsupportedFeatures.add('group-transform');
-  }
 
   const localGeoPos = parseLottieAnimatedVec2(geometry.p, [0, 0], 1, 1);
   const position = transformPointByGroupMatrix(leafMatrix, localGeoPos);
@@ -709,9 +705,12 @@ function canMergeLeafIntoRun(
     return true;
   }
 
-  // Without sequential trim or EvenOdd cutouts, keep independent parametric primitives editable
-  // and merge only contiguous `sh` paths sharing the same group transform.
-  return first.kind === 'sh' && candidate.kind === 'sh' && candidate.leafMatrix === first.leafMatrix;
+  // Without sequential trim or EvenOdd cutouts, keep independent axis-aligned parametric primitives
+  // editable and merge contiguous leaves that already lower to Custom paths under the same transform.
+  const firstLowersToCustom = first.kind === 'sh' || !first.leafMatrix.isAxisAligned;
+  const candidateLowersToCustom = candidate.kind === 'sh' || !candidate.leafMatrix.isAxisAligned;
+
+  return firstLowersToCustom && candidateLowersToCustom && candidate.leafMatrix === first.leafMatrix;
 }
 
 function materializeLeavesIntoShapes(
@@ -735,7 +734,12 @@ function materializeLeavesIntoShapes(
 
     const hasActiveTrim = activeTrim != null;
 
-    if (runBottomToTop.length === 1 && first.kind === 'parametric' && !hasActiveTrim) {
+    if (
+      runBottomToTop.length === 1 &&
+      first.kind === 'parametric' &&
+      !hasActiveTrim &&
+      first.leafMatrix.isAxisAligned
+    ) {
       const built = buildParametricShape(
         first.geometry,
         first.leafMatrix,

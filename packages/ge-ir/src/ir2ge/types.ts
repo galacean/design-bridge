@@ -99,6 +99,7 @@ export interface LayerGenerationContext {
   textureCache: Map<string, DataPath>;
   imageAssetById: ReadonlyMap<string, IRImageAsset>;
   fontAssetById: ReadonlyMap<string, IRFontAsset>;
+  fontFamilyByAssetId?: ReadonlyMap<string, string>;
   parentLayerIdSet: Set<string>;
   ratio: number;
   cameraOffset: [number, number];

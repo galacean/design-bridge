@@ -2011,4 +2011,64 @@ describe('convertLottieShapes', () => {
       }
     }
   });
+
+  it('lowers rotated parametric ellipses inside rotated groups to custom Bezier paths', () => {
+    const { shapes, unsupportedFeatures } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'el', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [40, 20] } },
+          solidFill([0, 0.5, 1, 1]),
+          {
+            ty: 'tr',
+            p: { a: 0, k: [10, 20] },
+            a: { a: 0, k: [0, 0] },
+            s: { a: 0, k: [100, 100] },
+            r: { a: 0, k: 90 },
+            o: { a: 0, k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(unsupportedFeatures).not.toContain('group-transform');
+    expect(shapes).toHaveLength(1);
+    const custom = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+    const paths = expectStaticValue(custom.customPaths);
+
+    expect(expectStaticValue(custom.position)).toEqual([10, 20]);
+    expect(paths).toHaveLength(1);
+    const xs = paths[0].points.map(point => point.x);
+    const ys = paths[0].points.map(point => point.y);
+
+    // 40x20 ellipse rotated 90 degrees around (10, 20) has local span width=20, height=40.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20, 3);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(40, 3);
+  });
+
+  it('merges contiguous rotated parametric shapes in the same group into one NonZero compound Custom path', () => {
+    const { shapes } = convertLottieShapes([
+      {
+        ty: 'gr',
+        it: [
+          { ty: 'el', d: 1, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [80, 40] } },
+          { ty: 'el', d: 3, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [40, 20] } },
+          solidFill([1, 0, 0, 1]),
+          {
+            ty: 'tr',
+            p: { a: 0, k: [0, 0] },
+            a: { a: 0, k: [0, 0] },
+            s: { a: 0, k: [100, 100] },
+            r: { a: 0, k: 45 },
+            o: { a: 0, k: 100 },
+          },
+        ],
+      },
+    ] as unknown as LottieShapeElement[]);
+
+    expect(shapes).toHaveLength(1);
+    const custom = expectShapePrimitive(shapes[0], IRShapePrimitiveType.Custom);
+
+    expect(expectStaticValue(custom.customPaths)).toHaveLength(2);
+  });
 });

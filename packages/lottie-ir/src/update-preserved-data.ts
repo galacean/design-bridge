@@ -384,6 +384,18 @@ function invalidateChangedLayerFields(params: {
   const baselineLayerData = baselineBinding.layerDataById[baselineLayer.id];
   const baselineHelperChildId = baselineLayerData?.syntheticParentForLayerId;
 
+  if (
+    binding != null &&
+    (baselineLayer.type !== updatedLayer.type || baselineLayer.visible !== updatedLayer.visible) &&
+    binding.layerDataById[baselineLayer.id]?.hd != null
+  ) {
+    delete binding.layerDataById[baselineLayer.id].hd;
+    if (Object.keys(binding.layerDataById[baselineLayer.id]).length === 0) {
+      delete binding.layerDataById[baselineLayer.id];
+    }
+    options.onChange?.({ compositionId, layerId: baselineLayer.id, field: 'hd' });
+  }
+
   for (const target of targets) {
     const removedFields = invalidateLottieLayerPreservedData(
       preservedData,
@@ -864,10 +876,30 @@ function reconcileCompositionReferences(
   }
 
   const activeMatteSourceIRIds = new Set<string>();
+  const baselineMatteSourceIRIds = new Set<string>();
+
+  for (const layer of baselineComposition.layers) {
+    if (layer.matte != null) {
+      baselineMatteSourceIRIds.add(layer.matte.sourceLayerId);
+    }
+  }
 
   for (const layer of updatedComposition.layers) {
-    if (layer.matte != null && binding.layerDataById[layer.id]?.matte != null) {
-      activeMatteSourceIRIds.add(layer.matte.sourceLayerId);
+    if (layer.matte != null) {
+      const sourceLayerId = layer.matte.sourceLayerId;
+
+      if (binding.layerDataById[layer.id]?.matte != null) {
+        activeMatteSourceIRIds.add(sourceLayerId);
+      }
+      // If a previously non-matte hidden layer (`hd: true`) is newly assigned as a track matte source,
+      // clear `hd` so IR→Lottie emits an active `td: 1` matte instead of keeping the source disabled.
+      if (!baselineMatteSourceIRIds.has(sourceLayerId) && binding.layerDataById[sourceLayerId]?.hd === true) {
+        delete binding.layerDataById[sourceLayerId].hd;
+        if (Object.keys(binding.layerDataById[sourceLayerId]).length === 0) {
+          delete binding.layerDataById[sourceLayerId];
+        }
+        options.onChange?.({ compositionId, layerId: sourceLayerId, field: 'hd' });
+      }
     }
   }
   for (const unmapped of binding.unmappedLayers ?? []) {
@@ -898,7 +930,10 @@ function reconcileCompositionReferences(
   }
 
   for (const [layerId, layerData] of Object.entries(binding.layerDataById)) {
-    if (layerData.td != null && !activeMatteSourceIRIds.has(layerId)) {
+    const updatedLayer = updatedLayerById.get(layerId);
+    const removeHiddenMatteTd = layerData.td === 1 && updatedLayer?.visible === true;
+
+    if (layerData.td != null && (!activeMatteSourceIRIds.has(layerId) || removeHiddenMatteTd)) {
       delete layerData.td;
       options.onChange?.({ compositionId, layerId, field: 'td' });
       if (Object.keys(layerData).length === 0) {
@@ -914,6 +949,7 @@ function reconcileCompositionReferences(
       continue;
     }
     const sourceLayerId = layer.matte.sourceLayerId;
+    const sourceLayer = updatedLayerById.get(sourceLayerId);
     const sourceData = binding.layerDataById[sourceLayerId];
     const targetOrderIdx = binding.sourceLayerOrder.findIndex(
       entry => entry.kind === 'layer' && entry.layerId === layer.id,
@@ -923,7 +959,7 @@ function reconcileCompositionReferences(
       : undefined;
     const isAdjacentToSource = prevEntry?.kind === 'layer' && prevEntry.layerId === sourceLayerId;
 
-    if (!isAdjacentToSource) {
+    if (!isAdjacentToSource || sourceLayer?.visible !== false) {
       const sourceInd = ensureLayerSourceInd(binding, sourceLayerId);
 
       if (targetData.matte.tp !== sourceInd) {

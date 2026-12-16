@@ -14,6 +14,7 @@ export interface RawLayerDescriptor {
   item: Record<string, unknown>;
   layer: IRLayer;
   preservedData: EffectsLayerPreservedData;
+  placementBounds?: IRLayer['localBounds'];
 }
 
 export function mergeNullVisualPairs(descriptors: RawLayerDescriptor[], ctx: GESceneContext): RawLayerDescriptor[] {
@@ -59,11 +60,17 @@ export function mergeNullVisualPairs(descriptors: RawLayerDescriptor[], ctx: GES
         childType === ItemType.particle;
       const sameName = (child.item['name'] as string) === (descriptor.item['name'] as string);
       const childTransform = isRecord(child.item['transform']) ? child.item['transform'] : undefined;
+      const hasDisplayBounds =
+        readItemSize(childTransform) != null ||
+        (childType === ItemType.text &&
+          child.layer.localBounds != null &&
+          child.layer.localBounds.width > 0 &&
+          child.layer.localBounds.height > 0);
 
       return (
         isVisual &&
         sameName &&
-        readItemSize(childTransform) != null &&
+        hasDisplayBounds &&
         hasVisualComponent(child, ctx) &&
         hasSplitPairTiming(descriptor, child, ctx) &&
         hasNoIndependentChildTransform(child, ctx)
@@ -247,7 +254,12 @@ function mergeNullAndVisual(
     ...(childLayer.masks != null && { masks: childLayer.masks }),
   } as IRLayer;
 
-  if (childLayer.type === 'image' || childLayer.type === 'solid' || childLayer.type === 'particle') {
+  if (
+    childLayer.type === 'image' ||
+    childLayer.type === 'solid' ||
+    childLayer.type === 'text' ||
+    childLayer.type === 'particle'
+  ) {
     // Display bounds belong to the visual child, never to its pivot Null parent.
     merged.localBounds = childLayer.localBounds;
   }
@@ -287,23 +299,34 @@ function mergeNullAndVisual(
         height: Math.abs(childSize.y) / ctx.ratio,
       };
     }
-  } else if (childPosition != null && childSize != null) {
+  } else if (childPosition != null) {
     const sizeRatio = childLayer.type === 'text'
       ? TEXT_WORLD_UNITS_PER_PIXEL
       : ctx.ratio;
-    const layerWidth = childSize.x / sizeRatio;
-    const layerHeight = childSize.y / sizeRatio;
+    const bounds = childLayer.type === 'text' && childLayer.localBounds != null
+      ? childLayer.localBounds
+      : childSize != null
+        ? {
+            x: 0,
+            y: 0,
+            width: Math.abs(childSize.x) / sizeRatio,
+            height: Math.abs(childSize.y) / sizeRatio,
+          }
+        : childLayer.localBounds;
+    const placementBounds = childDescriptor.placementBounds ?? bounds;
 
-    const anchorX = -childPosition.x / ctx.ratio + layerWidth / 2;
-    const anchorY = childPosition.y / ctx.ratio + layerHeight / 2;
-    const anchorZ = normalizeZero((childPosition.z ?? 0) / ctx.ratio);
+    if (bounds != null && placementBounds != null) {
+      const anchorX = -childPosition.x / ctx.ratio + placementBounds.x + placementBounds.width / 2;
+      const anchorY = childPosition.y / ctx.ratio + placementBounds.y + placementBounds.height / 2;
+      const anchorZ = normalizeZero((childPosition.z ?? 0) / ctx.ratio);
 
-    if (merged.transform == null) {
-      merged.transform = {};
+      if (merged.transform == null) {
+        merged.transform = {};
+      }
+
+      merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, anchorZ] };
+      merged.localBounds = bounds;
     }
-
-    merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, anchorZ] };
-    merged.localBounds = { x: 0, y: 0, width: layerWidth, height: layerHeight };
   }
 
   if (childDescriptor.layer.transform?.opacity != null) {

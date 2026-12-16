@@ -85,7 +85,7 @@ export function extractColorChannelProperty(
   };
 }
 
-function createWireTimeSplitGuard(
+export function createWireTimeSplitGuard(
   t0: number,
   t1: number,
   timeContext: IRToGETimeContext,

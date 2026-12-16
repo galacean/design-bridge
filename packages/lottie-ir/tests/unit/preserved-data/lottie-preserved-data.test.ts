@@ -567,6 +567,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const reordered = structuredClone(imported.scene);
     const byName = new Map(reordered.compositions[0].layers.map(l => [l.name, l] as const));
 
+    expect(byName.get('mask')?.visible).toBe(false);
     // IR layers are back-to-front: `[target, other, mask]` exports top-to-bottom as `[mask, other, target]`.
     reordered.compositions[0].layers = [byName.get('target')!, byName.get('other')!, byName.get('mask')!];
 
@@ -580,6 +581,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const targetOut = exported.animation.layers[2] as unknown as Record<string, unknown>;
 
     expect(maskOut['td']).toBe(1);
+    expect(maskOut['hd']).toBeUndefined();
     expect(otherOut['td']).toBeUndefined();
     expect(targetOut['tt']).toBe(1);
     expect(targetOut['tp']).toBe(maskOut['ind']);
@@ -590,7 +592,7 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
 
     expect(reimportedTarget.matte?.sourceLayerId).toBe(reimportedMask.id);
 
-    // Clearing target.matte removes stale `td` from mask so it renders normally again.
+    // Clearing target.matte removes stale `td` from mask (mask stays hidden via `hd: true` until made visible).
     const unmasked = structuredClone(reordered);
 
     delete unmasked.compositions[0].layers.find(l => l.name === 'target')!.matte;
@@ -598,6 +600,41 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     const unmaskedMaskOut = unmaskedExport.animation.layers.find(l => l.nm === 'mask') as unknown as Record<string, unknown>;
 
     expect(unmaskedMaskOut['td']).toBeUndefined();
+
+    // Hiding a matte source that originally had `td: 0` (visible) must emit `td: 1` without `hd: true`.
+    const visibleSourceMatte = structuredClone(matteSource);
+
+    (visibleSourceMatte.layers[0] as unknown as Record<string, unknown>)['td'] = 0;
+    const importedVisibleSource = convertLottieToIR(visibleSourceMatte);
+    const hiddenInIR = structuredClone(importedVisibleSource.scene);
+    const maskLayer = hiddenInIR.compositions[0].layers.find(l => l.name === 'mask')!;
+
+    expect(maskLayer.visible).toBe(true);
+    maskLayer.visible = false;
+    const exportedHidden = convertIRToLottie(hiddenInIR, { preservedData: importedVisibleSource.preservedData });
+    const hiddenMaskOut = exportedHidden.animation.layers.find(
+      l => l.nm === 'mask',
+    ) as unknown as Record<string, unknown>;
+
+    expect(hiddenMaskOut['td']).toBe(1);
+    expect(hiddenMaskOut['hd']).toBeUndefined();
+
+    // Authored `hd: true` disabled matte source must stay `hd: true` on round-trip instead of resurrecting as `td: 1`.
+    const disabledSourceMatte = structuredClone(matteSource);
+    const disabledRawSource = disabledSourceMatte.layers[0] as unknown as Record<string, unknown>;
+
+    delete disabledRawSource['td'];
+    disabledRawSource['hd'] = true;
+    const importedDisabledSource = convertLottieToIR(disabledSourceMatte);
+    const roundTrippedDisabled = convertIRToLottie(importedDisabledSource.scene, {
+      preservedData: importedDisabledSource.preservedData,
+    });
+    const disabledOut = roundTrippedDisabled.animation.layers.find(
+      l => l.nm === 'mask',
+    ) as unknown as Record<string, unknown>;
+
+    expect(disabledOut['hd']).toBe(true);
+    expect(disabledOut['td']).toBeUndefined();
   });
 
   it('invalidates preserved precomp st/sr when child composition frameRate changes', () => {
@@ -961,5 +998,78 @@ describe('LottieToIRPreservedData round-trip and reconciliation', () => {
     expect(headlineOut['ip']).toBe(5);
     expect(headlineOut['op']).toBe(45);
     expect(visualNamesTopDown).toEqual(['short-lived-parent', 'trimmed-shape', 'headline']);
+  });
+
+  it('clears preserved hd when a hidden non-matte layer is newly assigned as a track matte source', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 1, ty: 1, nm: 'hidden-layer', sw: 100, sh: 100, sc: '#ffffff', hd: true, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 1, nm: 'target-layer', sw: 100, sh: 100, sc: '#ff0000', ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(doc);
+    const edited = structuredClone(imported.scene);
+    const comp = edited.compositions[0];
+    const hidden = comp.layers.find(l => l.name === 'hidden-layer')!;
+    const target = comp.layers.find(l => l.name === 'target-layer')!;
+
+    target.matte = { sourceLayerId: hidden.id, mode: 'alpha' };
+
+    const exported = convertIRToLottie(edited, { preservedData: imported.preservedData });
+    const hiddenOut = exported.animation.layers.find(l => l.nm === 'hidden-layer') as unknown as Record<string, unknown>;
+    const targetOut = exported.animation.layers.find(l => l.nm === 'target-layer') as unknown as Record<string, unknown>;
+
+    expect(hiddenOut['hd']).toBeUndefined();
+    expect(hiddenOut['td']).toBe(1);
+    expect(targetOut['tt']).toBe(1);
+  });
+
+  it('emits explicit tp and clears td:1 when toggling an adjacent preserved matte source to visible', () => {
+    const ks = {
+      o: { a: 0, k: 100 }, r: { a: 0, k: 0 },
+      p: { a: 0, k: [0, 0, 0] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] },
+    };
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [
+        { ddd: 0, ind: 1, ty: 1, nm: 'mask-source', sw: 100, sh: 100, sc: '#ffffff', td: 1, ks, ip: 0, op: 30, st: 0 },
+        { ddd: 0, ind: 2, ty: 1, nm: 'masked-target', sw: 100, sh: 100, sc: '#ff0000', tt: 1, ks, ip: 0, op: 30, st: 0 },
+      ],
+    } as unknown as LottieJSON;
+
+    const imported = convertLottieToIR(doc);
+    const edited = structuredClone(imported.scene);
+    const mask = edited.compositions[0].layers.find(l => l.name === 'mask-source')!;
+
+    mask.visible = true;
+
+    const changes: Array<{ layerId?: string; field: string }> = [];
+    const updatedPreserved = updateLottieToIRPreservedData(imported.scene, edited, imported.preservedData, {
+      onChange: change => changes.push({ layerId: change.layerId, field: change.field }),
+    });
+    const exported = convertIRToLottie(edited, { preservedData: updatedPreserved });
+    const maskOut = exported.animation.layers.find(l => l.nm === 'mask-source') as unknown as Record<string, unknown>;
+    const targetOut = exported.animation.layers.find(l => l.nm === 'masked-target') as unknown as Record<string, unknown>;
+
+    expect(changes.some(c => c.layerId === mask.id && c.field === 'td')).toBe(true);
+    expect(maskOut['td']).toBeUndefined();
+    expect(targetOut['tt']).toBe(1);
+    expect(targetOut['tp']).toBe(maskOut['ind']);
   });
 });

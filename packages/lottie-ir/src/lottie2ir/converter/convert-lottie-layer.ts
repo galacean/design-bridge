@@ -147,6 +147,9 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
     transform.opacity = { type: 'static', value: 0 };
   }
 
+  // Lottie layers with `td: 1` act solely as track matte sources and are not rendered directly.
+  const isHiddenMatteSource = layerRecord['td'] === 1;
+
   const convertedLayer = {
     id,
     ...(layer.nm != null && { name: layer.nm }),
@@ -154,7 +157,7 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
     time,
     ...(parentLayerId != null && { parentId: parentLayerId }),
     ...(options.matte != null && { matte: options.matte }),
-    visible: layer.hd !== true,
+    visible: layer.hd !== true && !isHiddenMatteSource,
     ...(type === 'image' && asset != null && { content: { assetId: asset.id } }),
     ...(type === 'solid' && solidLayerColor != null && { content: { color: solidLayerColor } }),
     ...(type === 'text' && textConversion != null && { content: textConversion.content }),

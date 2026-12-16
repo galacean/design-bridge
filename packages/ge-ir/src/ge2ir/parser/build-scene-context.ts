@@ -4,7 +4,7 @@ import { DataType, type DataPath, type EndBehavior, type SceneBindingData } from
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
 import { resolveGECameraMapping } from '../../common/camera-mapping';
 import { buildSceneCollectionIndex, resolveDataPath, resolveDataPathId } from '../../common/data-path';
-import { mapEndBehaviorToIR } from '../mapping';
+import { mapEndBehaviorToIR, parseClampedIRColor } from '../mapping';
 import type { GEAssetRegistry, GEToIROptions, GESceneContext } from '../types';
 
 export function buildSceneContext(
@@ -57,11 +57,7 @@ export function buildSceneContext(
   const background = composition['background'] as Record<string, unknown> | undefined;
 
   if (background != null) {
-    const color = background['color'] as number[] | undefined;
-
-    if (color != null && color.length >= 4) {
-      backgroundColor = [color[0], color[1], color[2], color[3]];
-    }
+    backgroundColor = parseClampedIRColor(background['color']);
   }
 
   const compositionName = typeof composition['name'] === 'string' ? composition['name'] : undefined;

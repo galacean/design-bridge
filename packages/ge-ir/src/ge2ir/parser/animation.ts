@@ -9,6 +9,7 @@ import type {
 } from '@galacean/animation-ir';
 import { ValueType } from '@galacean/effects-specification';
 import { convert3dTo2dPoint, negateIRScalarProperty, normalizeZero } from '../../common/coordinate-mapping';
+import { clampUnit } from '../../common/math';
 import {
   parseBezierKeyframes,
   parseHermiteKeyframes,
@@ -86,8 +87,24 @@ export function parseOpacityAnimation(
   }
 
   const opacity = colorOverLifetime['opacity'] as unknown[] | undefined;
+  const parsed = parseScalarChannel(opacity, startFrame, endFrame);
 
-  return parseScalarChannel(opacity, startFrame, endFrame);
+  return parsed == null ? undefined : clampUnitScalarProperty(parsed);
+}
+
+function clampUnitScalarProperty(property: IRAnimatedProperty<number>): IRAnimatedProperty<number> {
+  if (property.type === 'static') {
+    return { type: 'static', value: clampUnit(property.value) };
+  }
+
+  return {
+    type: 'keyframed',
+    keyframes: property.keyframes.map(keyframe => ({
+      ...keyframe,
+      value: clampUnit(keyframe.value),
+      ...(keyframe.endValue != null && { endValue: clampUnit(keyframe.endValue) }),
+    })),
+  };
 }
 
 function parsePositionAnimation(

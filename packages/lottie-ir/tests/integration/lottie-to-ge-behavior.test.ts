@@ -438,7 +438,6 @@ describe('lottie2ir and ge-ir composition behavior', () => {
     );
     expect(maskSource?.['trackMatte']).toEqual({
       isTrackMatte: true,
-      sourceVisible: true,
       alphaMaskEnabled: true,
     });
     expect(maskTarget?.['trackMatte']).toEqual({

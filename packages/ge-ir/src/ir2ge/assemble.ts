@@ -121,11 +121,14 @@ export function assembleGEScene(
 
     collector.components.push(compositionComponent);
 
+    const isEntryComposition = id === irScene.entryCompositionId;
     const composition: CompositionData & Record<string, unknown> = {
       id,
       name: ir.name ?? ir.id,
-      duration: id === irScene.entryCompositionId && duration != null ? duration : deriveDuration(ir),
-      startTime: ir.inPoint / ir.frameRate,
+      duration: isEntryComposition && duration != null ? duration : deriveDuration(ir),
+      // Entry composition items and timeline clips are shifted relative to ir.inPoint ([0, duration]);
+      // effects-core evaluates the root timeline at [startTime, startTime + duration], so entry startTime must be 0.
+      startTime: isEntryComposition ? 0 : ir.inPoint / ir.frameRate,
       endBehavior: mapCompositionEndBehavior(ir.endBehavior),
       previewSize: [ir.width, ir.height],
       camera,

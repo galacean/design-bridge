@@ -861,7 +861,7 @@ describe('assembleLottieIRScene', () => {
     const result = assembleTestLottie(lottie);
     const irLayer = getAssembledComposition(result).layers[0];
 
-    expect(irLayer.localBounds).toEqual({ x: expectedX, y: -24, width: 138, height: 24 });
+    expect(irLayer.localBounds).toEqual({ x: expectedX, y: -24, width: 138, height: 32.4 });
   });
 
   it('keeps centered point text on the authored horizontal origin after GE lowering', async () => {
@@ -936,7 +936,7 @@ describe('assembleLottieIRScene', () => {
 
     expect(irLayer.type === 'text' ? irLayer.content.fontSize : undefined).toBe(16);
     expect(irLayer.type === 'text' ? irLayer.content.lineHeight : undefined).toBe(16);
-    expect(irLayer.localBounds).toEqual({ x: 0, y: -16, width: 1, height: 16 });
+    expect(irLayer.localBounds).toEqual({ x: 0, y: -16, width: 1, height: 21.6 });
   });
 
   it('falls back animated anchors to the first frame and reports the loss', async () => {
@@ -1327,5 +1327,79 @@ describe('assembleLottieIRScene', () => {
 
     expect(smallComp).toMatchObject({ width: 100, height: 80 });
     expect(largeComp).toMatchObject({ width: 240, height: 120 });
+  });
+
+  it('applies static full-range text animator fill overrides and computes multiline point-text bounds', () => {
+    const lottie = buildMinimalTextLottie();
+    const layer = lottie.layers[0] as unknown as Record<string, unknown>;
+    const text = layer['t'] as Record<string, unknown>;
+    const documentData = text['d'] as Record<string, unknown>;
+    const keyframes = documentData['k'] as Array<Record<string, unknown>>;
+    const textData = keyframes[0]['s'] as Record<string, unknown>;
+
+    delete textData['sz'];
+    textData['t'] = 'Speed\rFast';
+    textData['s'] = 50;
+    textData['lh'] = 50;
+    textData['fc'] = [0.2, 0.2, 0.2];
+    text['a'] = [
+      {
+        nm: 'recolor',
+        s: { b: 1, sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 } },
+        a: { fc: { a: 0, k: [1, 0, 0.2, 1] } },
+      },
+      // Expression selector (`t: 1`) and ramp selector (`sh: 2`) must NOT be applied statically.
+      {
+        nm: 'expression-selector',
+        s: { t: 1, b: 1, x: 'selectorValue' },
+        a: { fc: { a: 0, k: [0, 1, 0, 1] } },
+      },
+      {
+        nm: 'ramp-selector',
+        s: { b: 1, sh: 2, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 } },
+        a: { fc: { a: 0, k: [0, 0, 1, 1] } },
+      },
+      // Slot-bound (`sid`) properties must NOT be baked statically.
+      {
+        nm: 'slot-bound-fill',
+        s: { b: 1, sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 } },
+        a: { fc: { a: 0, k: [0, 1, 1, 1], sid: 'text-fill-slot' } },
+      },
+    ];
+
+    const result = assembleTestLottie(lottie);
+    const irLayer = getAssembledComposition(result).layers[0];
+
+    expect(irLayer.type).toBe('text');
+    if (irLayer.type === 'text') {
+      expect(irLayer.content.color[0]).toBeCloseTo(1, 5);
+      expect(irLayer.content.color[1]).toBeCloseTo(0, 5);
+      expect(irLayer.content.color[2]).toBeCloseTo(0.2, 5);
+      // Max line is 'Speed' (5 chars * 50 * 1.15 = 287.5); height = 2 lines + 0.35 * 50 = 117.5.
+      expect(irLayer.localBounds).toMatchObject({ width: expect.closeTo(287.5, 5), y: -50, height: 117.5 });
+    }
+
+    // Multi-turn negative hue shift (`fh: -600` = +120 deg from red -> pure green), plus saturation/brightness.
+    text['a'] = [
+      {
+        nm: 'hsv-shift',
+        s: { b: 1, sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 } },
+        a: {
+          fc: { a: 0, k: [1, 0, 0, 1] },
+          fh: { a: 0, k: -600 },
+          fs: { a: 0, k: -50 },
+          fb: { a: 0, k: -20 },
+        },
+      },
+    ];
+    const hsvLayer = getAssembledComposition(assembleTestLottie(lottie)).layers[0];
+
+    expect(hsvLayer.type).toBe('text');
+    if (hsvLayer.type === 'text') {
+      // H = 1/3 (green), S = 0.5, V = 0.8 => RGB [0.4, 0.8, 0.4]
+      expect(hsvLayer.content.color[0]).toBeCloseTo(0.4, 5);
+      expect(hsvLayer.content.color[1]).toBeCloseTo(0.8, 5);
+      expect(hsvLayer.content.color[2]).toBeCloseTo(0.4, 5);
+    }
   });
 });

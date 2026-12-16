@@ -83,7 +83,8 @@ describe('Lottie glyph outlines and duplicate parent indices', () => {
 
     expect(component).toMatchObject({
       fills: [{ type: FillType.Solid, color: { r: 1, g: 0, b: 0, a: 1 } }],
-      shapes: Array.from({ length: 4 }, () => expect.objectContaining({ close: true })),
+      // Each glyph's inner hole contour is bridged into its enclosing outer contour for GE cutout fills.
+      shapes: Array.from({ length: 2 }, () => expect.objectContaining({ close: true })),
     });
     expect(JSON.stringify(input)).toBe(before);
   });
@@ -233,6 +234,74 @@ describe('Lottie glyph outlines and duplicate parent indices', () => {
           ],
         },
       });
+    }
+  });
+
+  it('skips relative HSV text animator shifts after dynamic/partial fill modifiers and rejects non-Add/expression selectors', () => {
+    const doc = scene([
+      layer(1, {
+        ty: 5,
+        nm: 'dynamic-fc-then-fh',
+        t: {
+          d: { k: [{ t: 0, s: { t: 'A', f: 'Test', s: 40, j: 0, tr: 0, lh: 48, fc: [1, 0, 0] } }] },
+          a: [
+            {
+              s: { sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 } },
+              a: {
+                fc: { a: 1, k: [{ t: 0, s: [0, 0, 1] }, { t: 10, s: [0, 1, 0] }] },
+                fh: { a: 0, k: 120 },
+              },
+            },
+          ],
+        },
+      }),
+      layer(2, {
+        ty: 5,
+        nm: 'partial-then-fh',
+        t: {
+          d: { k: [{ t: 0, s: { t: 'B', f: 'Test', s: 40, j: 0, tr: 0, lh: 48, fc: [1, 0, 0] } }] },
+          a: [
+            {
+              s: { sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 50 } },
+              a: { fc: { a: 0, k: [0, 0, 1] } },
+            },
+            {
+              s: { sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 } },
+              a: { fh: { a: 0, k: 120 } },
+            },
+          ],
+        },
+      }),
+      layer(3, {
+        ty: 5,
+        nm: 'subtract-mode-and-expr-selector',
+        t: {
+          d: { k: [{ t: 0, s: { t: 'C', f: 'Test', s: 40, j: 0, tr: 0, lh: 48, fc: [1, 0, 0] } }] },
+          a: [
+            {
+              s: { sh: 1, r: 1, m: 2, s: { a: 0, k: 0 }, e: { a: 0, k: 100 } },
+              a: { fc: { a: 0, k: [0, 1, 0] } },
+            },
+            {
+              s: { sh: 1, r: 1, x: 'selectorValue', s: { a: 0, k: 0 }, e: { a: 0, k: 100 } },
+              a: { fc: { a: 0, k: [0, 0, 1] } },
+            },
+          ],
+        },
+      }),
+    ], {
+      fonts: { list: [{ fName: 'Test', fFamily: 'Sans', fStyle: 'Regular', ascent: 75 }] },
+    });
+
+    const result = convertLottieToIR(doc);
+
+    for (const name of ['dynamic-fc-then-fh', 'partial-then-fh', 'subtract-mode-and-expr-selector']) {
+      const textLayer = result.scene.compositions[0].layers.find(item => item.name === name);
+
+      expect(textLayer?.type).toBe('text');
+      if (textLayer?.type === 'text') {
+        expect(textLayer.content.color).toEqual([1, 0, 0, 1]);
+      }
     }
   });
 });

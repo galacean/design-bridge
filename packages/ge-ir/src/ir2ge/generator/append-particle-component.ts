@@ -1,5 +1,6 @@
 import type { IRAnimatedProperty, IRLayer, IRParticleBurst, IRParticleLayer, IRVec3 } from '@galacean/animation-ir';
 import { DataType, ValueType } from '@galacean/effects-specification';
+import { resolveGETextRuntimeBounds } from '../../common/anchor-mapping';
 import {
   convert2dTo3dPoint, normalizeZero, TEXT_WORLD_UNITS_PER_PIXEL,
 } from '../../common/coordinate-mapping';
@@ -473,7 +474,15 @@ function resolveIREmitterWorldTransform(
       nodeData?.sourceHierarchy === 'single-item' &&
       (node.type === 'image' || node.type === 'solid' || node.type === 'text')
     ) {
-      const placementBounds = getLayerLocalBounds(node);
+      const rawBounds = getLayerLocalBounds(node);
+      const placementBounds = node.type === 'text'
+        ? resolveGETextRuntimeBounds(
+          rawBounds,
+          node.content,
+          ctx.fontAssetById.get(node.content.fontAssetId)?.style,
+          node.content.lineHeight,
+        )
+        : rawBounds;
       const anchorInfo = computeAnchorInfo(node, placementBounds);
       const [scaleOffsetX, scaleOffsetY] = computeScalePositionOffset(node, placementBounds);
 

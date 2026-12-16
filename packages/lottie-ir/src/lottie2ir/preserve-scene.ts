@@ -218,6 +218,7 @@ function extractLayerPreservedData(layer: LottieVisualLayer): LottieLayerPreserv
     ...(typeof layer.bm === 'number' &&
       Number.isFinite(layer.bm) &&
       (!Number.isInteger(layer.bm) || layer.bm < 0 || layer.bm > 16) && { blendMode: layer.bm }),
+    ...(layer.hd === true && { hd: true }),
     ...(typeof record['td'] === 'number' && { td: record['td'] }),
     ...(typeof tt === 'number' && tt !== 0 && {
       matte: {

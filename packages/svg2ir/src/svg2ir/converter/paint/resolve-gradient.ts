@@ -13,10 +13,9 @@ function attrVal (el: Element, name: string): string | number | null | undefined
  * 支持 linearGradient 的 userSpaceOnUse/objectBoundingBox。radialGradient 因 IR 仅有
  * gradientStart/End，使用水平直径近似；gradientTransform 只处理可稳定映射的子集。
  *
- * 坐标(IR gradient 使用归一化 UV 空间):效果运行时 shape 片元着色器用 uv0(顶点位置按 shape bbox
- * 归一化到 0-1)比对 _StartPoint/_EndPoint。故渐变起止点必须是相对 shape bbox 的 0-1 UV,
- * 不是 world-local 单位。这里把 userSpaceOnUse / objectBoundingBox 坐标统一转成 UV 存进 IR;
- * GE 适配阶段再将这些 UV 坐标映射到运行时渐变参数。
+ * 坐标(IR gradient 使用 Shape-local 像素空间，与 Animation IR 契约一致):
+ * 将 userSpaceOnUse / objectBoundingBox 的 SVG 绝对坐标平移到相对 shape.position (bbox 中心)
+ * 的局部像素坐标；下游 @galacean/ge-ir 在导出 GE ShapeComponent 时统一转换为归一化 UV [0, 1]。
  */
 import type EditableSVG from '../../../parse-svg/svg-parser';
 import type { Element } from '@svgdotjs/svg.js';
@@ -188,7 +187,7 @@ function parseLinear (
     const canBake = diagUniformScale || axisAlignedGrad;
 
     if (canBake) {
-      // objectBoundingBox:M 作用在 0-1 frac 坐标。先把 abs 端点映回 frac(M 在 frac 空间定义),变换后再 abs + toUV。
+      // objectBoundingBox:M 作用在 0-1 frac 坐标。先把 abs 端点映回 frac(M 在 frac 空间定义),变换后再转回 abs。
       //   userSpaceOnUse:M 作用在 SVG 绝对坐标,直接 transformPoint。
       if (units === 'userspaceonuse') {
         const A = transformPoint(M, x1, y1), B = transformPoint(M, x2, y2);
@@ -209,11 +208,34 @@ function parseLinear (
   }
   void baked;
 
+  // SVG objectBoundingBox 线性渐变在 [0, 1] x [0, 1] 单位正方形中正交投影。
+  // 当 bbox 非正方形且渐变非水平/垂直时，将单位空间渐变向量换算为等价的像素空间正交渐变向量，
+  // 确保 IR 及下游渲染器按像素空间正交投影时仍得到与 SVG 规范完全一致的 t(x, y)。
+  let endX = x2;
+  let endY = y2;
+
+  if (units !== 'userspaceonuse' && bbox.width > 1e-6 && bbox.height > 1e-6) {
+    const du = (x2 - x1) / bbox.width;
+    const dv = (y2 - y1) / bbox.height;
+    const fracLenSq = du * du + dv * dv;
+
+    if (fracLenSq > 1e-12 && Math.abs(du) > 1e-9 && Math.abs(dv) > 1e-9) {
+      const kx = du / (bbox.width * fracLenSq);
+      const ky = dv / (bbox.height * fracLenSq);
+      const kSq = kx * kx + ky * ky;
+
+      if (kSq > 1e-12) {
+        endX = x1 + kx / kSq;
+        endY = y1 + ky / kSq;
+      }
+    }
+  }
+
   return {
     type: IRPaintType.LinearGradient,
     gradientStops: buildStaticShapeProperty(stops),
-    gradientStart: buildStaticShapeProperty(toUV(x1, y1, bbox)),
-    gradientEnd: buildStaticShapeProperty(toUV(x2, y2, bbox)),
+    gradientStart: buildStaticShapeProperty(toShapeLocalPixels(x1, y1, bbox)),
+    gradientEnd: buildStaticShapeProperty(toShapeLocalPixels(endX, endY, bbox)),
   };
 }
 
@@ -261,8 +283,8 @@ function parseRadial (
   return {
     type: IRPaintType.RadialGradient,
     gradientStops: buildStaticShapeProperty(stops),
-    gradientStart: buildStaticShapeProperty(toUV(ccx, ccy, bbox)),
-    gradientEnd: buildStaticShapeProperty(toUV(ccx + rAbs, ccy, bbox)),
+    gradientStart: buildStaticShapeProperty(toShapeLocalPixels(ccx, ccy, bbox)),
+    gradientEnd: buildStaticShapeProperty(toShapeLocalPixels(ccx + rAbs, ccy, bbox)),
   };
 }
 
@@ -276,7 +298,7 @@ function absRadius (v: string | number | null | undefined, units: string, bbox: 
     return Math.abs(frac);
   }
 
-  // objectBoundingBox:半径按 x 分数映射(r_abs=frac·width),radial 端点 toUV 后 r_uv=frac,与 uv0 同系。
+  // objectBoundingBox:半径按 x 分数映射(r_abs=frac·width),下游转 UV 后 r_uv=frac,与 uv0 同系。
   return Math.abs(frac) * bbox.width;
 }
 
@@ -311,21 +333,12 @@ function readCoord (
     : bbox.minY + frac * bbox.height;
 }
 
-/**
- * 绝对 SVG 坐标 → 相对 shape bbox 的 0-1 UV,且 Y 翻成 IR 的归一化坐标方向。
- *
- * 下游路径几何构建 的形状 aUV.y=(posY-minY)/sizeY,而 ge-ir 把形状顶点 Y 取反
- * (-point.y*ratio)成 GL 朝上 → 片元 uv0.y=1 在形状顶部(SVG y=0)。SVG 渐变坐标是 y 朝下(0=顶),
- * 故这里对 uy 做 1-uy 翻转,使 IR gradientStart/End 落到与 shader uv0 同向的 y 朝上空间。
- * 否则渐变线被竖直镜像(如斜向渐变方向上下颠倒、垂直渐变起止色互换)。
- * X 不翻(shape 顶点 X 未取反,uv0.x 与 SVG 同向)。ge-ir vec2ToGE 与 convert.restoreUV 是纯往返
- * (×ratio/÷ratio、-Y/反-Y),方向语义只在这里引入,不在那两处改。
- */
-function toUV (absX: number, absY: number, bbox: ShapeBBox): [number, number] {
-  const ux = bbox.width !== 0 ? (absX - bbox.minX) / bbox.width : 0;
-  const uy = bbox.height !== 0 ? 1 - (absY - bbox.minY) / bbox.height : 0;
+/** 绝对 SVG 坐标 → 相对 shape.position (bbox 中心) 的 Shape-local 像素坐标 (Y 朝下)。 */
+function toShapeLocalPixels (absX: number, absY: number, bbox: ShapeBBox): [number, number] {
+  const cx = bbox.minX + bbox.width / 2;
+  const cy = bbox.minY + bbox.height / 2;
 
-  return [ux, uy];
+  return [absX - cx, absY - cy];
 }
 
 function parseStops (grad: Element, opacity: number): GradientStops {
