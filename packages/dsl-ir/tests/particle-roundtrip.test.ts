@@ -252,6 +252,29 @@ describe('particle DSL preservation', () => {
       convertDSLToIR(converted.dsl, { preservedData: converted.preservedData }).scene,
     ).layers[0]).toEqual(layer);
   });
+
+  it('normalizes zero or omitted repeat interval to 1 second in IR for repeated bursts', () => {
+    const converted = convertIRToDSL(makeParticleScene());
+    const dsl = structuredClone(converted.dsl);
+    const particle = dsl.layers[0].particle;
+
+    if (particle == null) {
+      throw new Error('Expected particle DSL data.');
+    }
+    particle.emission.bursts = [
+      { time: 0, count: 10, cycles: 0, interval: 0 },
+      { time: 0.5, count: 5, cycles: 2 },
+      { time: 1, count: 8, cycles: 1, interval: 0 },
+    ];
+
+    const irLayer = getIRSceneEntryComposition(convertDSLToIR(dsl).scene).layers[0];
+
+    expect(irLayer.type === 'particle' ? irLayer.content.emission.bursts : undefined).toEqual([
+      { frameOffset: 0, count: 10, cycleCount: 'infinite', repeatIntervalFrames: 30 },
+      { frameOffset: 15, count: 5, cycleCount: 2, repeatIntervalFrames: 30 },
+      { frameOffset: 30, count: 8, cycleCount: 1, repeatIntervalFrames: 0 },
+    ]);
+  });
 });
 
 describe('complete DSL with particle source instances', () => {

@@ -207,11 +207,13 @@ DSL 与 GE adapter 不相互依赖，来源选择与两份 sidecar 的配对由�
 - 两个转换方向都会校验 IR；成功返回的 `scene` 始终满足 Animation IR 契约。
 - 外部图片资源进入 Animation IR 时必须使用绝对 URL 或 Data URL；DSL 字体名会映射为系统字体
   资产。内联 SVG 的 `url` 省略或为空字符串时，转换器使用 SVG 内容。
+- `validateDSL` 仅校验 DSL 的结构与数据约束，不对内联 SVG 内容做安全净化（如脚本、事件属性或外部引用），
+  也不对素材 URL 的协议或来源做白名单限制。处理不可信输入时，上游调用方应在渲染或加载资源前自行完成 SVG 净化与链接协议/来源校验。
 - Particle Layer 与其他受支持图层共用 `convertIRToDSL` 和 `convertDSLToIR` 链路。DSL 表达可编辑的
   `options` 和 `emission`；来源 adapter 还可以提供可选的只读 `shape`，供模型理解发射器几何。
   renderer、资源及其他 GE-only 字段仍保留在 GE adapter sidecar 中。
-- Burst 的 `cycles` 缺省或为 `0` 时表示持续重复到 Layer 结束；发生重复时，秒单位的 `interval` 必须
-  大于 `0`。只发射一次时需显式设置 `cycles: 1`。
+- Burst 的 `cycles` 缺省或为 `0` 时表示持续重复到 Layer 结束；发生重复时，`interval` 缺省或为 `0` 会按 GE 默认规则归一为
+  `1` 秒，负值无效。只发射一次时需显式设置 `cycles: 1`。
 - 粒子寿命和发射数值使用 GE `NumberExpression` 的 DSL 子集，只支持固定值 tag `0` 和随机范围
   tag `4`；IR 曲线会带诊断投影，并在对应字段未编辑时由 DSL sidecar 保留。
   投影出的 `shape` 不写入 Animation IR；来源 adapter 仍负责恢复原始发射器几何。

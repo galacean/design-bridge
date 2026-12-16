@@ -8,6 +8,7 @@ import { roundNumber } from '../../common/math';
 import { evaluateBezierCurveSegmentAt } from '../../common/particle-math';
 import type { LayerGenerationContext } from '../types';
 import { registerGETexture } from './component-preservation';
+import { normalizeInlineSVGTextureUrl } from './normalize-svg-texture';
 
 export interface ParticleModuleBuildContext {
   readonly ctx: LayerGenerationContext;
@@ -125,7 +126,11 @@ export function resolveParticleTextureDataPath(
   if (preservedTexId != null && preservedSourceTex != null) {
     const rawSourceUrl = sourceImg?.['url'];
 
-    if (sourceImgId != null && rawSourceUrl === textureUrl) {
+    if (
+      sourceImgId != null &&
+      rawSourceUrl === textureUrl &&
+      normalizeInlineSVGTextureUrl(textureUrl).status === 'unchanged'
+    ) {
       return toDataPath(preservedTexId);
     }
     if (typeof rawSourceUrl !== 'string' || !doesSourceUrlMatchResolvedUrl(rawSourceUrl, textureUrl)) {
@@ -136,6 +141,12 @@ export function resolveParticleTextureDataPath(
   const hasCustomSamplerFlags = preservedSourceTex != null &&
     PRESERVED_TEXTURE_SAMPLER_KEYS.some(key => preservedSourceTex?.[key] !== undefined);
 
+  const textureOptions = {
+    diagnostics: ctx.diagnostics,
+    diagnosticPath: `$.assets[id=${JSON.stringify(assetId)}]`,
+    sourceId: assetId,
+  };
+
   if (hasCustomSamplerFlags && preservedSourceTex != null) {
     const preservedSampler: Record<string, unknown> = {};
 
@@ -145,10 +156,16 @@ export function resolveParticleTextureDataPath(
       }
     }
 
-    return registerGETexture(ctx.collector, textureUrl, ctx.textureCache, { image: {}, texture: preservedSampler });
+    return registerGETexture(
+      ctx.collector,
+      textureUrl,
+      ctx.textureCache,
+      { image: {}, texture: preservedSampler },
+      textureOptions,
+    );
   }
 
-  return registerGETexture(ctx.collector, textureUrl, ctx.textureCache);
+  return registerGETexture(ctx.collector, textureUrl, ctx.textureCache, undefined, textureOptions);
 }
 
 export function restoreScaledDimension(

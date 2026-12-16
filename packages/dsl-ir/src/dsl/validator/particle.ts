@@ -35,6 +35,7 @@ const PARTICLE_SHAPE_NUMBER_FIELDS_BY_TYPE: Readonly<Record<number, readonly str
   8: ['width'],
   9: ['random', 'width', 'height'],
 };
+const PARTICLE_SHAPE_OPTIONAL_NUMBER_FIELDS = new Set(['arc', 'angle']);
 
 export interface ParticleValidationIssue {
   code: string;
@@ -88,6 +89,9 @@ function checkParticleShapeValue(
     );
   }
   for (const field of PARTICLE_SHAPE_NUMBER_FIELDS_BY_TYPE[type]) {
+    if (PARTICLE_SHAPE_OPTIONAL_NUMBER_FIELDS.has(field) && !Object.hasOwn(value, field)) {
+      continue;
+    }
     if (!isFiniteNumber(value[field])) {
       addIssue(issues, 'PT009', `particle.shape.${field} must be a finite number`, `${shapePath}.${field}`);
     }
@@ -270,22 +274,14 @@ function checkParticleBurst(
 
   const cycles = Object.hasOwn(value, 'cycles') ? value['cycles'] : 0;
   const interval = Object.hasOwn(value, 'interval') ? value['interval'] : 0;
+  const effectiveInterval = isFiniteNumber(interval) && interval === 0
+    ? (cycles === 1 ? 0 : 1)
+    : interval;
 
   if (
-    isNonNegativeInteger(cycles) && (cycles === 0 || cycles > 1) &&
-    (!isFiniteNumber(interval) || interval <= 0)
-  ) {
-    addIssue(
-      issues,
-      'PT004',
-      'particle burst interval must be greater than 0 when cycles is 0 or greater than 1',
-      `${burstPath}.interval`,
-    );
-  }
-  if (
     duration != null && isFiniteNumber(time) && time >= 0 && time < duration &&
-    isPositiveInteger(cycles) && isFiniteNumber(interval) && interval >= 0 &&
-    time + (cycles - 1) * interval >= duration
+    isPositiveInteger(cycles) && isFiniteNumber(effectiveInterval) && effectiveInterval >= 0 &&
+    time + (cycles - 1) * effectiveInterval >= duration
   ) {
     addIssue(issues, 'PT004', 'particle burst cycles extend beyond the layer duration', burstPath);
   }

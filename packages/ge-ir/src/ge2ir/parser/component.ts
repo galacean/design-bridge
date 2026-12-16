@@ -13,8 +13,8 @@ import {
 import { isIRId } from '@galacean/animation-ir/validator';
 import {
   DataType, type DataPath, FillType, LineCap, LineJoin,
-  ItemType, MaskOperation, ShapePrimitiveType, TextAlignment, TextSizeMode,
-  TexturePaintScaleMode, TrimPathMode,
+  ItemType, MaskOperation, ShapePrimitiveType, TextAlignment, TextOverflow,
+  TextSizeMode, TexturePaintScaleMode, TrimPathMode,
 } from '@galacean/effects-specification';
 import { resolveDataPath, resolveDataPathId } from '../../common/data-path';
 import { createId } from '../../common/id';
@@ -319,6 +319,7 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
   const textHeight = readPositiveNumber(options['textHeight']);
 
   const sizeMode = parseTextSizeMode(options);
+  const { wrap, overflow } = parseTextLayoutBehavior(options, sizeMode);
   const text: IRTextContent = {
     text: (options['text'] as string) ?? '',
     fontAssetId,
@@ -327,7 +328,9 @@ function parseTextComponent(component: Record<string, unknown>, ctx: GESceneCont
     textAlign,
     letterSpacing: (options['letterSpace'] as number) ?? 0,
     lineHeight,
-    ...(sizeMode !== 'fixed' && { sizeMode }),
+    ...((sizeMode !== 'fixed' || wrap != null || overflow != null) && { sizeMode }),
+    ...(wrap != null && { wrap }),
+    ...(overflow != null && { overflow }),
   };
   const textBounds =
     textWidth != null && textHeight != null
@@ -366,6 +369,29 @@ function parseTextSizeMode(options: Record<string, unknown>): NonNullable<IRText
   }
 
   return 'fixed';
+}
+
+function parseTextLayoutBehavior(
+  options: Record<string, unknown>,
+  sizeMode: NonNullable<IRTextContent['sizeMode']>,
+): { wrap?: boolean; overflow?: IRTextContent['overflow'] } {
+  if (sizeMode === 'auto-width') {
+    return {};
+  }
+  switch (options['textOverflow']) {
+    case TextOverflow.display:
+      return sizeMode === 'fixed' ? { overflow: 'shrink' } : {};
+    case TextOverflow.ellipsis:
+      return { wrap: true, overflow: 'ellipsis' };
+    case TextOverflow.visible:
+      return { wrap: true };
+    case TextOverflow.clip:
+    case undefined:
+      // GE TextLayout defaults omitted textOverflow to TextOverflow.clip and wraps lines to textWidth.
+      return { wrap: true, overflow: 'clip' };
+    default:
+      return { wrap: true, overflow: 'clip' };
+  }
 }
 
 function registerFontAsset(

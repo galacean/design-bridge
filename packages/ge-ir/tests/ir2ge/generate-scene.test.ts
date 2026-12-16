@@ -9,7 +9,7 @@ import {
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import {
   type BezierKeyframeValue, DataType, EndBehavior, ItemType, LineCap,
-  LineJoin, TextSizeMode, TexturePaintScaleMode, ValueType,
+  LineJoin, TextOverflow, TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
   convertGEToIR, convertIRToGE as convertIRSceneToGE, type GEToIRPreservedData,
@@ -18,6 +18,7 @@ import { GE_PRESERVED_DATA_VERSION, type EffectsLayerPreservedData } from '../..
 import { computeShapeLocalPixelBounds } from '../../src/common/shape-gradient';
 import { getCompositionItemIds } from '../../src/ge2ir/parser/build-scene-context';
 import { convert2dTo3dPoint, get2dTo3dRatio } from '../../src/common/coordinate-mapping';
+import { normalizeInlineSVGTextureUrl } from '../../src/ir2ge/generator/normalize-svg-texture';
 import {
   createTestIRScene, migrateTestLayerAsset, type TestIRLayerOverrides,
 } from '../test-ir';
@@ -5596,5 +5597,209 @@ describe('parent-child relationship', () => {
     const expectedScale = get2dTo3dRatio(400, 400) / get2dTo3dRatio(200, 200);
 
     expect(outerItem?.transform?.scale?.z).toBeCloseTo(expectedScale, 4);
+  });
+
+  it('fills missing inline SVG root width/height preserving viewBox ratio and warns when unresolvable', () => {
+    const viewBoxOnlySVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100"/></svg>';
+    const percentageSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 80 40"></svg>';
+    const sizedSVG = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24" viewBox="0 0 48 24"></svg>';
+    const unsizedSVG = '<svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="5"/></svg>';
+    const subEpsilonSVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0.00001 0.00001"></svg>';
+    const toSVGDataUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+    const decodeSVGDataUrl = (url: string) => Buffer.from(url.split(',')[1] ?? '', 'base64').toString('utf8');
+
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'viewbox-only',
+        type: 'image',
+        imageUrl: toSVGDataUrl(viewBoxOnlySVG),
+        localBounds: { x: 0, y: 0, width: 300, height: 100 },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 'percentage-size',
+        type: 'image',
+        imageUrl: toSVGDataUrl(percentageSVG),
+        localBounds: { x: 0, y: 0, width: 160, height: 80 },
+      }),
+      createMinimalLayer({
+        orderIndex: 2,
+        name: 'already-sized',
+        type: 'image',
+        imageUrl: toSVGDataUrl(sizedSVG),
+        localBounds: { x: 0, y: 0, width: 96, height: 48 },
+      }),
+      {
+        id: 'layer-3',
+        name: 'unsized-particle-svg',
+        type: 'particle',
+        visible: true,
+        time: { inFrame: 0, outFrame: 60 },
+        localBounds: { x: 0, y: 0, width: 200, height: 200 },
+        content: {
+          maxParticles: 10,
+          startLifetime: { type: 'constant', value: 30 },
+          emission: { rateOverTime: { type: 'constant', value: 5 } },
+          renderer: { assetId: 'img-unsized-svg' },
+        },
+      },
+    ]);
+
+    const testScene = createTestIRScene(ir);
+
+    testScene.assets.push({
+      id: 'img-unsized-svg',
+      type: 'image',
+      source: {
+        kind: 'embedded',
+        mimeType: 'image/svg+xml',
+        data: Buffer.from(unsizedSVG, 'utf8').toString('base64'),
+      },
+    });
+    const result = convertIRSceneToGE(testScene);
+    const images = (result.scene.images ?? []) as Array<{ url?: string }>;
+    const decodedSVGs = images.map(image => decodeSVGDataUrl(image.url ?? ''));
+
+    expect(images).toHaveLength(4);
+    expect(decodedSVGs).toEqual(expect.arrayContaining([
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="300" height="300"><rect width="100" height="100"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80" viewBox="0 0 80 40"></svg>',
+      sizedSVG,
+      unsizedSVG,
+    ]));
+
+    expect(result.diagnostics.filter(diag => diag.code === 'GE_SVG_DIMENSIONS_NORMALIZED')).toHaveLength(2);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: 'GE_SVG_MISSING_DIMENSIONS',
+      severity: 'warning',
+      sourceId: 'img-unsized-svg',
+    }));
+
+    const viewBoxFallback = normalizeInlineSVGTextureUrl(toSVGDataUrl(percentageSVG));
+
+    expect(viewBoxFallback.status).toBe('normalized');
+    expect(decodeSVGDataUrl(viewBoxFallback.url)).toContain('width="80" height="40"');
+    expect(normalizeInlineSVGTextureUrl(toSVGDataUrl(subEpsilonSVG)).status).toBe('missing-dimensions');
+  });
+
+  it('maps fixed-box text overflow to prevent fallback-font clipping while preserving wrapping and explicit modes', () => {
+    const ir = createMinimalIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'fixed-default',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 40 },
+        content: {
+          text: 'Default fixed',
+          fontAssetId: 'font:test-arial',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 1,
+        name: 'fixed-wrap',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 80 },
+        content: {
+          text: 'Wrapped fixed paragraph',
+          fontAssetId: 'font:test-arial',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+          sizeMode: 'fixed',
+          wrap: true,
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 2,
+        name: 'fixed-clip',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 40 },
+        content: {
+          text: 'Explicit clip',
+          fontAssetId: 'font:test-arial',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+          sizeMode: 'fixed',
+          overflow: 'clip',
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 3,
+        name: 'fixed-ellipsis',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 40 },
+        content: {
+          text: 'Explicit ellipsis',
+          fontAssetId: 'font:test-arial',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+          sizeMode: 'fixed',
+          overflow: 'ellipsis',
+        },
+      }),
+      createMinimalLayer({
+        orderIndex: 4,
+        name: 'auto-width',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 200, height: 40 },
+        content: {
+          text: 'Auto width',
+          fontAssetId: 'font:test-arial',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+          sizeMode: 'auto-width',
+        },
+      }),
+    ]);
+
+    const result = convertIRSceneToGE(createTestIRScene(ir, [{
+      id: 'font:test-arial',
+      type: 'font',
+      family: 'Arial',
+      style: 'normal',
+      weight: 400,
+      source: { kind: 'system' },
+    }]));
+    const optionsByText = new Map(
+      (result.scene.components as unknown as Record<string, unknown>[])
+        .filter(component => component['dataType'] === DataType.TextComponent)
+        .map(component => {
+          const options = component['options'] as Record<string, unknown>;
+
+          return [String(options['text']), options] as const;
+        }),
+    );
+
+    expect(optionsByText.get('Default fixed')).toMatchObject({
+      autoResize: TextSizeMode.fixed,
+      textOverflow: TextOverflow.display,
+    });
+    expect(optionsByText.get('Wrapped fixed paragraph')?.['textOverflow']).toBeUndefined();
+    expect(optionsByText.get('Explicit clip')).toMatchObject({
+      autoResize: TextSizeMode.fixed,
+      textOverflow: TextOverflow.clip,
+    });
+    expect(optionsByText.get('Explicit ellipsis')).toMatchObject({
+      autoResize: TextSizeMode.fixed,
+      textOverflow: TextOverflow.ellipsis,
+    });
+    expect(optionsByText.get('Auto width')?.['textOverflow']).toBeUndefined();
   });
 });

@@ -223,11 +223,15 @@ DSL and GE adapters remain independent; source selection and paired sidecars bel
 - External images entering Animation IR must use absolute URLs or Data URLs. DSL font families become system font
   assets.
   Inline SVG assets use their SVG content when `url` is omitted or empty.
+- `validateDSL` checks DSL structure and data constraints only; it does not sanitize inline SVG content (such as
+  scripts, event handlers, or external references) or restrict asset URL schemes/origins. Callers handling untrusted
+  DSL inputs must sanitize inline SVG and validate asset URL protocols/origins before rendering or fetching resources.
 - Particle Layers use the same `convertIRToDSL` and `convertDSLToIR` workflow as other supported Layers. Editable
   `options` and `emission` values are represented in DSL. Source adapters may also expose an optional read-only
   `shape` block for model context; renderer, resources, and other GE-only fields remain in the GE adapter sidecar.
-- Omitted or zero burst `cycles` means unbounded repetition until the Layer ends. Repeated bursts require a
-  positive `interval` in seconds. Set `cycles: 1` explicitly for a single burst.
+- Omitted or zero burst `cycles` means unbounded repetition until the Layer ends. For repeated bursts, omitted or zero
+  `interval` defaults to `1` second (matching GE); negative values are invalid. Set `cycles: 1` explicitly for a single
+  burst.
 - Particle lifetime and emission values use the DSL subset of GE `NumberExpression`: constant tag `0` and
   random-range tag `4`. IR curves are projected with diagnostics and retained in the DSL sidecar until the
   corresponding field is edited. A projected `shape` block is not written into Animation IR; the source adapter

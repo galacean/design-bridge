@@ -1,6 +1,7 @@
 import { resolveDataPathId } from '../common/data-path';
 import {
-  mapParticleVector, particleCameraRatio, particleItemWorld, particleVector, sampleParticleDirection, sampleParticlePoint,
+  mapParticleVector, particleCameraRatio, particleItemWorld, particleVector, sampleParticleDirection,
+  sampleParticlePoint, type ParticleItemTransformAssets,
 } from './map-particle-space';
 import {
   createParticleRandom, particleArray, particleNumber, particleRecord, particleSampler,
@@ -74,6 +75,7 @@ function measureParticleSize(
   composition: Record<string, unknown>, bounds: readonly number[],
   textureFills: ReadonlyMap<string, number>,
   depthCheck?: ParticleDepthCheck,
+  transformAssets?: ParticleItemTransformAssets,
 ): ParticleSizeProfile | undefined {
   const random = createParticleRandom(11);
   const camera = particleRecord(composition['camera']);
@@ -102,7 +104,7 @@ function measureParticleSize(
     if (item == null || itemId == null) {
       throw new TypeError('[ge-ir:particle-layout] Particle size measurement requires its source Item.');
     }
-    const { position, matrix } = particleItemWorld(items, itemId);
+    const { position, matrix } = particleItemWorld(items, itemId, transformAssets);
     // World XY scale changes sprite area; use its geometric mean for the equivalent disc diameter.
     const spriteScale = Math.sqrt(Math.hypot(matrix[0][0], matrix[1][0], matrix[2][0]) *
       Math.hypot(matrix[0][1], matrix[1][1], matrix[2][1]));
@@ -207,9 +209,10 @@ export function planParticleSize(
   composition: Record<string, unknown>, bounds: readonly number[], pixelScale: number, hostWidth: number,
   textureFills: ReadonlyMap<string, number>, mode: boolean | number = true,
   depthCheck?: ParticleDepthCheck,
+  transformAssets?: ParticleItemTransformAssets,
 ): { factor: number; limitedBy: string; limits?: Record<'display' | 'tail' | 'coverage' | 'maximum', number> } {
   const profile = mode === true || depthCheck != null
-    ? measureParticleSize(systems, items, composition, bounds, textureFills, depthCheck) : undefined;
+    ? measureParticleSize(systems, items, composition, bounds, textureFills, depthCheck, transformAssets) : undefined;
 
   if (mode === false) { return { factor: 1, limitedBy: 'disabled' }; }
   if (typeof mode === 'number') { return { factor: mode, limitedBy: 'fixed' }; }
