@@ -12,6 +12,7 @@ Design Bridge 是一个用于转换、校验和编辑设计与动画数据的 Ty
 - [包](#包)
 - [兼容性](#兼容性)
 - [演示与文档](#演示与文档)
+- [相关项目与致谢](#相关项目与致谢)
 - [贡献](#贡献)
 - [许可证](#许可证)
 
@@ -65,6 +66,13 @@ Galacean Effects 之间双向转换；可编辑工作流则结合 `@galacean/dsl
 - [工作台 README](./web-packages/README-zh_CN.md) 说明本地转换工具和批处理流程。
 - [站点 README](./site/README-zh_CN.md) 说明多语言手册、API 浏览、浏览器 Demo 和 Pages 部署。
 - 在 [GitHub Issues](https://github.com/galacean/design-bridge/issues) 报告问题或提出功能请求。
+
+## 相关项目与致谢
+
+Design Bridge 的 AI 动效生成与编辑工作流离不开以下兄弟开源项目的协同支持，特此致谢：
+
+- [KiwiBeat](https://github.com/galacean/kiwi-beat) — Design Bridge 上层的 AI 动效生成与编辑引擎。感谢 KiwiBeat 团队
+  基于 Animation IR 与 DSL 适配能力，提供自然语言动效生成、定向编辑与粒子编排等端到端 AI 动效创作能力。
 
 ## 贡献
 
