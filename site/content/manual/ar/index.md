@@ -15,6 +15,7 @@
 | إدخال تحريك Lottie إلى Galacean Effects | `lottie-ir` → `ge-ir` | [Lottie وSVG](./import-animation/) |
 | تحويل SVG لمشهد أو طبقات ثابتة | `svg2ir` | [Lottie وSVG](./import-animation/) |
 | إنشاء التحريك أو تحريره برمجياً | `animation-ir` | [إنشاء Animation IR](./author-animation-ir/) |
+| إنشاء رسوم متحركة من نص أو صورة | KiwiBeat → DSL → IR | [إنشاء رسوم متحركة باستخدام KiwiBeat](./kiwi-beat/) |
 | تعديل GE موجود عبر DSL بواسطة المستخدم أو الذكاء الاصطناعي | `ge-ir` + `dsl-ir` | [تحرير DSL](./dsl-editing/)، [التحرير المحافظ](./fidelity-editing/) |
 | تأثير GLSL كمادة GE | `shader2ge` | [المظلل إلى GE](./shader-to-ge/) |
 | استعادة صفحة ويب كتصميم قابل للتحرير | `html2figma` | [ملفات التصميم والويب](./design-to-ge/) |

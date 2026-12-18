@@ -8,7 +8,7 @@ Design Bridge มีแปดแพ็กเกจอิสระ ครอบ�
 | แพ็กเกจ | ทิศทางการแปลง | การใช้งานหลัก |
 | --- | --- | --- |
 | `@galacean/animation-ir` | โมเดลแอนิเมชันสองมิติไม่ขึ้นกับแหล่ง | ชนิด คีย์เฟรม และตรวจโมเดล เป็นแหล่งอ้างอิงหลักเพียงแห่งเดียวของ IR |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | นำเข้าเลเยอร์และแอนิเมชัน Lottie ที่รองรับ |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | นำเข้าและส่งออกเลเยอร์และแอนิเมชัน Lottie ที่รองรับ |
 | `@galacean/svg2ir` | SVG → IR / GE / เลเยอร์คงที่ | นำเข้าเวกเตอร์ ส่งออกฉาก และแยกรูปภาพ/ข้อความ |
 | `@galacean/ge-ir` | GE ↔ IR | แยกและสร้าง Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | รูปแบบแก้ไขได้ การตรวจสอบ และประกอบกลับรักษาความเที่ยงตรง |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 เอาต์พุต GE เป็น JSONScene ที่ส่งให้ตัวเล่น Galacean Effects ที่เข้ากันได้ได้ ขั้นตอนแก้ไขครบดู[การแก้ไขโดยรักษาความเที่ยงตรง](../fidelity-editing/)
+
+[ตัวอย่างกล่องของขวัญใน KiwiBeat](../kiwi-beat/) แสดงวิธีส่งออก DSL เดียวกันเป็น Lottie และ GE
 
 ## HTML / CSS เป็น Figma
 

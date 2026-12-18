@@ -15,6 +15,7 @@
 | Lottie を Galacean Effects で使用 | `lottie-ir` → `ge-ir` | [Lottie と SVG の取り込み](./import-animation/) |
 | SVG をアニメーションシーンや静的レイヤーに変換 | `svg2ir` | [Lottie と SVG の取り込み](./import-animation/) |
 | コードでアニメーションを生成・編集 | `animation-ir` | [Animation IR の作成](./author-animation-ir/) |
+| テキストや画像からアニメーションを作成する | KiwiBeat → DSL → IR | [KiwiBeat でアニメーションを作成](./kiwi-beat/) |
 | ユーザーや AI が DSL で既存 GE を変更 | `ge-ir` + `dsl-ir` | [DSL 編集ガイド](./dsl-editing/)、[忠実な編集](./fidelity-editing/) |
 | GLSL エフェクトを GE マテリアルにする | `shader2ge` | [Shader から GE へのガイド](./shader-to-ge/) |
 | Web ページを編集可能デザインにする | `html2figma` | [デザインファイルと Web ページの取り込み](./design-to-ge/) |

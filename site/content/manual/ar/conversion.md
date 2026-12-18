@@ -8,7 +8,7 @@
 | الحزمة | الاتجاه | الغرض |
 | --- | --- | --- |
 | `@galacean/animation-ir` | نموذج تحريك ثنائي الأبعاد مستقل عن المصدر | الأنواع والإطارات المفتاحية والتحقق؛ مرجع IR الوحيد |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | استيراد طبقات وتحريك Lottie المدعومة |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | استيراد طبقات Lottie وحركاتها المدعومة وتصديرها |
 | `@galacean/svg2ir` | SVG → IR / GE / طبقات ثابتة | استيراد متجهات ومشاهد وطبقات نصوص وصور |
 | `@galacean/ge-ir` | GE ↔ IR | تحليل وإنشاء Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | تمثيل قابل للتحرير وتحقق وإعادة تركيب محافظة |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 خرج GE هو JSONScene يمكن تمريره لمشغل Galacean Effects متوافق. للمسار الكامل راجع [التحرير المحافظ](../fidelity-editing/).
+
+يوضح [مثال علبة الهدايا في KiwiBeat](../kiwi-beat/) كيفية تصدير ملف DSL نفسه إلى Lottie وGE.
 
 ## HTML / CSS إلى Figma
 

@@ -78,6 +78,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 Dönüşen `scene`, Animation IR sözleşmesini karşılar; `convertIRToGE` ile devam edin.
 
+Metinden veya görselden bir DSL taslağı üretmek için [KiwiBeat örneğine](../kiwi-beat/) bakın.
+
 ## Mevcut sahneyi düzenleme
 
 IR'den DSL üretip `preservedData` ile DSL'yi birlikte saklayın:

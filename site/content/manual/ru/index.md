@@ -15,6 +15,7 @@
 | Lottie в Galacean Effects | `lottie-ir` → `ge-ir` | [Lottie и SVG](./import-animation/) |
 | SVG в сцену или статичные слои | `svg2ir` | [Lottie и SVG](./import-animation/) |
 | Программное создание и редактирование | `animation-ir` | [Создание Animation IR](./author-animation-ir/) |
+| Создать анимацию по тексту или изображению | KiwiBeat → DSL → IR | [Создание анимации в KiwiBeat](./kiwi-beat/) |
 | Правки GE человеком/ИИ через DSL | `ge-ir` + `dsl-ir` | [Редактирование DSL](./dsl-editing/), [Сохранение](./fidelity-editing/) |
 | GLSL-эффект в материал GE | `shader2ge` | [Шейдеры в GE](./shader-to-ge/) |
 | Веб-страница в редактируемый дизайн | `html2figma` | [Дизайн и веб](./design-to-ge/) |

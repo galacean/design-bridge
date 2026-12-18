@@ -26,13 +26,18 @@ function buildEdgePaths(layout: ArtworkLayout) {
     const start = getPort(layout, edge.from, edge.fromSide);
     const end = getPort(layout, edge.to, edge.toSide);
     const vertical = edge.fromSide === 'top' || edge.fromSide === 'bottom';
+
+    // Keep incoming arrows clear of the bidirectional ports on IR and GE.
+    if (edge.from === 'svg' || edge.from === 'figma') {
+      end.top += 20;
+    }
     const first = {
       left: vertical ? start.left : (start.left + end.left) / 2,
       top: vertical ? (start.top + end.top) / 2 : start.top,
     };
     const second = { left: vertical ? end.left : first.left, top: vertical ? first.top : end.top };
 
-    return { start, end, first, second, bidirectional: edge.bidirectional };
+    return { start, end, first, second, bidirectional: edge.bidirectional, application: !('package' in edge) };
   });
 }
 
@@ -86,12 +91,18 @@ function drawEdges(
   for (const [index, edge] of edgePaths[layout].entries()) {
     const { start, end, first, second } = edge;
 
-    context.strokeStyle = edge.bidirectional ? green : line;
+    context.strokeStyle = edge.bidirectional || edge.application ? green : line;
     context.lineWidth = edge.bidirectional ? 1.6 : 1.3;
+    if (edge.application) {
+      context.setLineDash([4, 4]);
+    }
     context.beginPath();
     context.moveTo(start.left, start.top);
     context.bezierCurveTo(first.left, first.top, second.left, second.top, end.left, end.top);
     context.stroke();
+    if (edge.application) {
+      context.setLineDash([]);
+    }
     context.strokeStyle = green;
     arrow(end.left, end.top, Math.atan2(end.top - second.top, end.left - second.left));
     if (edge.bidirectional) {
@@ -158,14 +169,21 @@ function drawNodes(
 
   for (const node of homeConversionNodes) {
     const [left, top, nodeWidth, nodeHeight] = node[layout];
+    const isAgent = node.id === 'kiwi-beat';
 
     context.fillStyle = node.id === 'ir' ? wash : paper;
-    context.strokeStyle = node.id === 'ir' || node.id === 'ge' ? green : line;
+    context.strokeStyle = node.id === 'ir' || node.id === 'ge' || isAgent ? green : line;
     context.lineWidth = 1;
+    if (isAgent) {
+      context.setLineDash([4, 3]);
+    }
     context.beginPath();
     context.roundRect(left, top, nodeWidth, nodeHeight, 6);
     context.fill();
     context.stroke();
+    if (isAgent) {
+      context.setLineDash([]);
+    }
     if (node.id === 'ir' || node.id === 'ge') {
       text(node.id === 'ir' ? 'Animation' : 'Galacean', left + 10, top + 23, mobile ? 14 : 18, ink, true);
       text(node.id === 'ir' ? 'IR' : 'Effects', left + 10, top + 45, mobile ? 16 : 19, green, true);
@@ -205,6 +223,19 @@ function drawNodes(
       }
       context.fillStyle = red;
       context.fillRect(left + 15 + (nodeWidth - 30) * (motion % 1), top + 62, 1, 52);
+    } else if (isAgent) {
+      const x = left + nodeWidth / 2;
+      const y = top + nodeHeight / 2 + 4;
+      const span = mobile ? 24 : 33;
+
+      context.beginPath();
+      context.moveTo(x - span, y + 6);
+      context.bezierCurveTo(x - span / 2, y + 6, x - span / 2, y - 7, x, y - 7);
+      context.bezierCurveTo(x + span / 2, y - 7, x + span / 2, y + 6, x + span, y);
+      context.stroke();
+      diamond(x - span, y + 6, green);
+      diamond(x, y - 7, red);
+      diamond(x + span, y, green);
     } else if (node.id === 'html') {
       context.fillStyle = red;
       context.fillRect(left + 12, top + 33, 14, 18);

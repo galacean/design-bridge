@@ -15,7 +15,8 @@ export const homeConversionNodes = [
     desktop: [510, 90, 160, 170],
     mobile: [254, 70, 96, 140],
   },
-  { id: 'dsl', label: 'DSL', detail: '{ compositions }', desktop: [210, 310, 160, 95], mobile: [112, 255, 112, 78] },
+  { id: 'kiwi-beat', label: 'KiwiBeat', detail: 'AI Agent', desktop: [0, 310, 110, 95], mobile: [0, 255, 82, 78] },
+  { id: 'dsl', label: 'DSL', detail: '{ meta, layers }', desktop: [210, 310, 160, 95], mobile: [112, 255, 112, 78] },
   { id: 'html', label: 'HTML / CSS', detail: '<div />', desktop: [0, 445, 110, 90], mobile: [0, 390, 82, 72] },
   {
     id: 'figma',
@@ -35,6 +36,7 @@ export const homeConversionEdges = [
   { from: 'html', to: 'figma', fromSide: 'right', toSide: 'left', bidirectional: false, package: 'html2figma' },
   { from: 'figma', to: 'ge', fromSide: 'right', toSide: 'left', bidirectional: false, package: 'figma2ge' },
   { from: 'shader', to: 'ge', fromSide: 'top', toSide: 'bottom', bidirectional: false, package: 'shader2ge' },
+  { from: 'kiwi-beat', to: 'dsl', fromSide: 'right', toSide: 'left', bidirectional: false },
 ] as const;
 
 export const homeCapabilityGroups = [

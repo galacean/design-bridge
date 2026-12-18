@@ -78,6 +78,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 يلبي `scene` الناتج عقد Animation IR؛ يمكن المتابعة عبر `convertIRToGE`.
 
+لإنشاء مسودة DSL من نص أو صورة، راجع [مثال KiwiBeat](../kiwi-beat/).
+
 ## تحرير مشهد موجود
 
 صدر DSL من IR واحفظ `preservedData` مع DSL:

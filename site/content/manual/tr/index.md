@@ -15,6 +15,7 @@ Her paket tek adımı üstlenir; uygulama gerektiğinde birleştirir. Yeni anima
 | Lottie'yi Galacean Effects'te oynatma | `lottie-ir` → `ge-ir` | [Lottie ve SVG](./import-animation/) |
 | SVG'den sahne veya statik katmanlar | `svg2ir` | [Lottie ve SVG](./import-animation/) |
 | Kodla animasyon üretme/düzenleme | `animation-ir` | [Animation IR yazımı](./author-animation-ir/) |
+| Metinden veya görselden animasyon oluşturma | KiwiBeat → DSL → IR | [KiwiBeat ile animasyon oluşturma](./kiwi-beat/) |
 | Kullanıcı/AI ile mevcut GE'yi DSL'den düzenleme | `ge-ir` + `dsl-ir` | [DSL düzenleme](./dsl-editing/), [Koruma](./fidelity-editing/) |
 | GLSL efektinden GE materyali | `shader2ge` | [Gölgelendiriciden GE'ye](./shader-to-ge/) |
 | Web'den düzenlenebilir tasarım | `html2figma` | [Tasarım dosyaları ve web](./design-to-ge/) |

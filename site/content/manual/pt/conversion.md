@@ -8,7 +8,7 @@ não é necessário converter primeiro todos os recursos para Animation IR.
 | Pacote | Direção | Uso principal |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Modelo de animação 2D independente da origem | Tipos, quadros-chave e validação; referência única de IR |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Importar camadas e animações Lottie suportadas |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | Importar e exportar camadas e animações Lottie compatíveis |
 | `@galacean/svg2ir` | SVG → IR / GE / camadas estáticas | Importação vetorial, cenas, camadas de texto e imagem |
 | `@galacean/ge-ir` | GE ↔ IR | Ler e gerar Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | Representação editável, validação e reconstrução fiel |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 A saída GE é JSONScene e pode ser passada a um player Galacean Effects compatível. Veja [Edição com fidelidade](../fidelity-editing/) para o fluxo completo.
+
+O [exemplo da caixa de presente do KiwiBeat](../kiwi-beat/) mostra como exportar a mesma DSL para Lottie e GE.
 
 ## HTML / CSS para Figma
 

@@ -8,7 +8,7 @@ her varlığı önce Animation IR'ye dönüştürmek gerekmez.
 | Paket | Yön | Amaç |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Kaynaktan bağımsız 2B animasyon modeli | Türler, anahtar kareler ve doğrulama; IR'nin tek kaynağı |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Desteklenen Lottie katman ve animasyonları |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | Desteklenen katman ve animasyonları içe ve dışa aktarma |
 | `@galacean/svg2ir` | SVG → IR / GE / statik katmanlar | Vektör, sahne ve metin/resim katmanları |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene ayrıştırma ve üretme |
 | `@galacean/dsl-ir` | DSL ↔ IR | Düzenlenebilir ifade, doğrulama, koruyarak birleştirme |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 GE çıktısı, uyumlu Galacean Effects oynatıcısına verilebilen JSONScene'dir. Tam düzenleme için [korumalı düzenleme](../fidelity-editing/).
+
+[KiwiBeat hediye kutusu örneği](../kiwi-beat/) aynı DSL’nin Lottie ve GE biçimlerine nasıl aktarıldığını gösterir.
 
 ## HTML / CSS'ten Figma'ya
 

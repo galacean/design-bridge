@@ -32,7 +32,7 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
       <section className="hero">
         <HeroArtwork
           playing={playing}
-          label={t.heroArtworkLabel}
+          label={[t.heroAgentLabel, t.heroAnimationLabel, t.heroDesignLabel].join(' ')}
           theme={resolved}
           direction={getLocaleDefinition(locale).direction}
         />
@@ -81,7 +81,7 @@ export default function HomePage({ locale }: { locale: SiteLocale }) {
       <div className="format-strip">
         <span className="format-label">{t.formatStripLabel}</span>
         <span className="format-path" dir="ltr">
-          Lottie / SVG → <strong>IR</strong> ↔ GE / DSL
+          SVG → <strong>IR</strong> ↔ Lottie / GE / DSL
         </span>
         <span className="format-path" dir="ltr">
           HTML / CSS → <strong>Figma</strong> → GE
