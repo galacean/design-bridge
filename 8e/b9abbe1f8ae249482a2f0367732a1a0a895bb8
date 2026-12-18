@@ -1,0 +1,40 @@
+packages/lottie-ir/src/layer-preserved-data.ts
+  h_46fe096e0c556c 46
+packages/lottie-ir/src/lottie2ir/preserve-scene.ts
+  h_46fe096e0c556c 218-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8eb9abbe1f8ae249482a2f0367732a1a0a895bb8",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07aaefb7bb70f1": 6,
+    "t_0b0fb67e53da5c": 7,
+    "t_16a8290170bfb9": 2,
+    "t_199f2d5a49b873": 5,
+    "t_30bdc97bcb97ba": 2,
+    "t_49bf39e1e73513": 7,
+    "t_55634c4aa36916": 6,
+    "t_5d13ad6340f80e": 8,
+    "t_5f38c97511670c": 7,
+    "t_62eeb6865138ab": 7,
+    "t_6918253490aaa3": 7,
+    "t_6abfa9ce532d51": 5,
+    "t_731c3143c6e517": 5,
+    "t_807784fcbcbb7c": 6,
+    "t_821d10456fc985": 6,
+    "t_8a7043e2ed578b": 6,
+    "t_bfe498016a6de0": 2,
+    "t_d36ea983cf1d38": 7,
+    "t_d6bffb346dec64": 6,
+    "t_da38726f3c77e1": 2,
+    "t_e038e400513f7f": 2,
+    "t_e23305dab6e7bd": 7
+  }
+}

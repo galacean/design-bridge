@@ -1,0 +1,28 @@
+packages/lottie-ir/src/ir2lottie/post-process/restore-preserved-data.ts
+  h_46fe096e0c556c 251-268,293-294,300-301,337
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-layer.ts
+  h_46fe096e0c556c 150-152,160
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-shapes.ts
+  h_46fe096e0c556c 735-740
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-text.ts
+  h_46fe096e0c556c 7,118,121,134-135,138,144-151,213-381
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  h_46fe096e0c556c 864,939,1331-1398
+packages/lottie-ir/tests/unit/converter/convert-lottie-shapes.test.ts
+  h_46fe096e0c556c 2014-2047
+packages/lottie-ir/tests/unit/preserved-data/lottie-preserved-data.test.ts
+  h_46fe096e0c556c 570,584,595,603-620
+packages/lottie-ir/tests/unit/text-glyphs-and-parenting.test.ts
+  h_46fe096e0c556c 86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9021d731376794cb1bd1fa7fa7ed7b609bc2ec7",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

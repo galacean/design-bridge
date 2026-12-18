@@ -1,0 +1,75 @@
+web-packages/server/file-api/input-directories.test.js
+  s_f0dbde2098c345::t_de6fb97db6505a 10,33,74-95
+  s_f0dbde2098c345::t_fdaa8023aa7669 96-97
+web-packages/tests/fixtures/ge-from-lottie/sources.json
+  s_f0dbde2098c345::t_c69087e4142ce4 1-2370
+web-packages/src/features/frame-comparison/core/run-ge-lottie-comparison.ts
+  s_f0dbde2098c345::t_f925db3f17e5a4 1-100
+web-packages/src/features/frame-comparison/core/run-ge-lottie-comparison.test.ts
+  s_f0dbde2098c345::t_ded8256aabe8f2 1-13,15-93,95-111
+  s_f0dbde2098c345::t_683b3fd58f5a4d 14,94
+web-packages/src/pages/frame-test/components/frame-compare-panel.tsx
+  s_f0dbde2098c345::t_6898ccfb7c591f 48
+web-packages/src/pages/home.tsx
+  s_f0dbde2098c345::t_f925db3f17e5a4 100-101,103
+  s_f0dbde2098c345::t_6898ccfb7c591f 90,96-97,102
+  s_f0dbde2098c345::t_0ef22fe17ab1a7 98-99
+web-packages/src/pages/auto-frame-test/regression-page.tsx
+  s_f0dbde2098c345::t_6898ccfb7c591f 12
+web-packages/src/features/local-inputs/input-api.ts
+  s_f0dbde2098c345::t_de6fb97db6505a 3
+web-packages/Design.md
+  s_f0dbde2098c345::t_f925db3f17e5a4 17
+web-packages/src/pages/ge-lottie-auto-frame-test/index.tsx
+  s_f0dbde2098c345::t_f925db3f17e5a4 1
+web-packages/server/vite-file-api-plugin.js
+  s_f0dbde2098c345::t_de6fb97db6505a 6,34
+web-packages/server/file-api/ge2lottie-input-routes.js
+  s_f0dbde2098c345::t_de6fb97db6505a 1-12
+web-packages/README.md
+  s_f0dbde2098c345::t_c69087e4142ce4 88-90
+  s_f0dbde2098c345::t_f925db3f17e5a4 227-231
+  s_f0dbde2098c345::t_6898ccfb7c591f 53,56,112
+web-packages/src/pages/ge-lottie-auto-frame-test/regression-page.tsx
+  s_f0dbde2098c345::t_6898ccfb7c591f 12
+  s_f0dbde2098c345::t_f925db3f17e5a4 1-11,13-22
+web-packages/src/app.tsx
+  s_f0dbde2098c345::t_f925db3f17e5a4 27,54
+web-packages/README-zh_CN.md
+  s_f0dbde2098c345::t_6898ccfb7c591f 51,54,104
+  s_f0dbde2098c345::t_f925db3f17e5a4 214-218
+  s_f0dbde2098c345::t_c69087e4142ce4 82-84
+web-packages/src/pages/ge-lottie-auto-frame-test/frame-regression.spec.ts
+  s_f0dbde2098c345::t_f925db3f17e5a4 1-35,37-47,49-69
+  s_f0dbde2098c345::t_6898ccfb7c591f 36
+  s_f0dbde2098c345::t_683b3fd58f5a4d 48
+web-packages/src/pages/auto-frame-test/frame-regression.spec.ts
+  s_f0dbde2098c345::t_6898ccfb7c591f 95
+web-packages/tests/fixtures/ge-from-lottie/urls.txt
+  s_f0dbde2098c345::t_c69087e4142ce4 1-99
+web-packages/src/features/local-inputs/input-api.test.ts
+  s_f0dbde2098c345::t_de6fb97db6505a 11,23,31-33,36
+web-packages/src/pages/ge2lottie/index.tsx
+  s_f0dbde2098c345::t_de6fb97db6505a 32,112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08a6fb4a80f5741c3a9a7e7010c5db3ac0744205",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_f0dbde2098c345": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1625f-9870-7e90-a50a-1fc5005f428f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

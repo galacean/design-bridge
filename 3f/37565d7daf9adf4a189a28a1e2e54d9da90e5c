@@ -1,0 +1,30 @@
+packages/ge-ir/src/ge2ir/convert.ts
+  h_46fe096e0c556c 35,45-51,55,86
+packages/ge-ir/src/ge2ir/parser/animation.ts
+  h_46fe096e0c556c 140-145,155-156,197,201,204-238,240-271,332-335
+packages/ge-ir/src/ge2ir/parser/build-scene-context.ts
+  h_46fe096e0c556c 18,94
+packages/ge-ir/src/ge2ir/parser/parse-item-layer.ts
+  h_46fe096e0c556c 7,69-82,103-105,120-139,142-143,150,233-268,310-322,491-499,507
+packages/ge-ir/src/ge2ir/parser/timeline.ts
+  h_46fe096e0c556c 11,38,68-69,85
+packages/ge-ir/src/ge2ir/types.ts
+  h_46fe096e0c556c 34
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  h_46fe096e0c556c 180
+packages/ge-ir/tests/ge2ir/round-trip.test.ts
+  h_46fe096e0c556c 1667-1759
+packages/ge-ir/tests/ge2ir/supported-fidelity.test.ts
+  h_46fe096e0c556c 208-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f37565d7daf9adf4a189a28a1e2e54d9da90e5c",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

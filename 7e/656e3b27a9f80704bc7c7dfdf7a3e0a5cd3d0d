@@ -1,0 +1,34 @@
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 100-101
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 100-101
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-masks.ts
+  h_46fe096e0c556c 1-88
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-timing.ts
+  h_46fe096e0c556c 32
+packages/lottie-ir/src/ir2lottie/generator/build-lottie-layer.ts
+  h_46fe096e0c556c 16,36,47,51,55,59,63,67,71,74-77,80,83,87-95,97-99,180-184,189-193,226,270,312-327,337,368-388,430-443,453,504-519,632,657-669,701-713,730-742,764-782,842,844-845,848,851,854,857,860-869
+packages/lottie-ir/tests/helpers/scene-integrity.ts
+  h_46fe096e0c556c 104-114,204-221
+packages/lottie-ir/tests/integration/ge-to-lottie.test.ts
+  h_46fe096e0c556c 6-7,656-753
+packages/lottie-ir/tests/integration/lottie-to-ge-behavior.test.ts
+  h_46fe096e0c556c 162-167,170-176,376,404-409,413,430,433,439-445
+packages/lottie-ir/tests/integration/lottie-to-ge.test.ts
+  h_46fe096e0c556c 77,79-80,82-88,91-92
+packages/lottie-ir/tests/regression/__snapshots__/lottie-to-ge-scene.test.ts.snap
+  h_46fe096e0c556c 3,5,7
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-to-lottie.test.ts
+  h_46fe096e0c556c 2-4,323-401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7e656e3b27a9f80704bc7c7dfdf7a3e0a5cd3d0d",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

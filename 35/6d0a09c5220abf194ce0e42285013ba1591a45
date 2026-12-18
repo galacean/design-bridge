@@ -1,0 +1,100 @@
+site/src/i18n/messages/uk.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-to-lottie.test.ts
+  h_46fe096e0c556c 1-316
+packages/lottie-ir/src/conversion.ts
+  h_46fe096e0c556c 46-59
+site/src/i18n/messages/ar.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/src/ir2lottie/post-process/restore-preserved-data.ts
+  h_46fe096e0c556c 1-336
+packages/lottie-ir/package.json
+  h_46fe096e0c556c 4
+site/src/i18n/messages/en.json
+  h_46fe096e0c556c 12,15
+site/src/i18n/messages/ko.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/de.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/tests/integration/ge-to-lottie.test.ts
+  h_46fe096e0c556c 1-309
+site/src/i18n/messages/th.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/src/common/color.ts
+  h_46fe096e0c556c 25-35
+site/src/i18n/messages/pt.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/src/ir2lottie/types.ts
+  h_46fe096e0c556c 1-36
+site/src/i18n/messages/zh-CN.json
+  h_46fe096e0c556c 12,15
+packages/lottie-ir/src/common/conversion-diagnostic.ts
+  h_46fe096e0c556c 51-104
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-sprite-sheet.ts
+  h_46fe096e0c556c 1-211
+packages/lottie-ir/tests/unit/core/entry-exports.test.ts
+  h_46fe096e0c556c 5,8
+packages/lottie-ir/tests/unit/preserved-data/lottie-preserved-data.test.ts
+  h_46fe096e0c556c 3,9,137-140,142-143,145-146,148-167,171-172,175,194,199-201,203-206,220,223,284,286-287,356-357,484-486,506-507,510-511,515-522,525-544
+  h_46fe096e0c556c 545
+site/src/i18n/messages/es.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 5,11-12,27,30,38-40,42,45-46,48-51,54,56-68,70,87-98,107-113,117,125,131-138
+  h_46fe096e0c556c 55
+site/src/i18n/messages/zh-TW.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/src/common/blend-mode.ts
+  h_46fe096e0c556c 2,23-42,51-58
+  h_46fe096e0c556c 59
+site/src/i18n/messages/ru.json
+  h_46fe096e0c556c 12
+README.md
+  h_46fe096e0c556c 31-33,45
+packages/lottie-ir/src/ir2lottie/generator/build-lottie-layer.ts
+  h_46fe096e0c556c 1-627
+site/src/pages/home/home-conversion-map.ts
+  h_46fe096e0c556c 31,59
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-keyframe.ts
+  h_46fe096e0c556c 1-229
+site/src/i18n/messages/tr.json
+  h_46fe096e0c556c 12
+AGENTS.md
+  h_46fe096e0c556c 19
+site/src/i18n/messages/ja.json
+  h_46fe096e0c556c 12
+README-zh_CN.md
+  h_46fe096e0c556c 31-32,44
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-transform.ts
+  h_46fe096e0c556c 1-160
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 5,11-12,27,30,38-40,42,45-46,48-51,54,56-68,70,87-98,107-113,117,125,131-137
+  h_46fe096e0c556c 55
+packages/lottie-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 296-303,307-309
+packages/lottie-ir/src/ir2lottie/convert.ts
+  h_46fe096e0c556c 1-48
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-timing.ts
+  h_46fe096e0c556c 1-85
+packages/lottie-ir/src/ir2lottie/assemble.ts
+  h_46fe096e0c556c 1-270
+packages/lottie-ir/src/ir2lottie/generator/build-lottie-assets.ts
+  h_46fe096e0c556c 1-138
+site/src/i18n/messages/fr.json
+  h_46fe096e0c556c 12
+packages/lottie-ir/src/index.ts
+  h_46fe096e0c556c 2,9-10
+packages/lottie-ir/src/preserved-data.ts
+  h_46fe096e0c556c 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "356d0a09c5220abf194ce0e42285013ba1591a45",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

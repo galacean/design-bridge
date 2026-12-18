@@ -1,0 +1,26 @@
+web-packages/src/components/use-debounced-fit-size.ts
+  h_46fe096e0c556c 8-20,22,34,49,51,53-65,67-71,73-74,76,78,82,85,95,97
+web-packages/src/pages/figma2ge/components/player-panel.tsx
+  h_46fe096e0c556c 6,50-51
+web-packages/tests/ge-ir-editing.test.ts
+  h_46fe096e0c556c 64
+web-packages/tests/effects-player-resize.test.ts
+  h_46fe096e0c556c 1-447
+web-packages/src/features/ge-preview/effects-player.tsx
+  h_46fe096e0c556c 7,37,71,97-98
+web-packages/src/pages/shader2ge/effects-preview.tsx
+  h_46fe096e0c556c 5,96
+web-packages/src/features/ge-preview/resize-effects-player.ts
+  h_46fe096e0c556c 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a92a576b2dc649df7042e619bdc07f07c3f97bf2",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

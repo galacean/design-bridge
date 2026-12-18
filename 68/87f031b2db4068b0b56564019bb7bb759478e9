@@ -1,0 +1,60 @@
+packages/dsl-ir/src/ir2dsl/convert-layers.ts
+  h_46fe096e0c556c 3,448
+packages/dsl-ir/tests/contract-regressions.test.ts
+  h_46fe096e0c556c 278-281,283
+packages/svg2ir/src/adapter/svg2ge/converter/animation.ts
+  h_46fe096e0c556c 41-43
+packages/svg2ir/src/adapter/svg2ge/post-process/apply-shape-paint-animation.ts
+  h_46fe096e0c556c 7,435
+packages/svg2ir/src/adapter/svg2ge/pre-process.ts
+  h_46fe096e0c556c 5,70
+packages/svg2ir/src/common/shape-property.ts
+  h_46fe096e0c556c 1-19
+packages/svg2ir/src/svg2ir/converter/clip/apply-mask.ts
+  h_46fe096e0c556c 5,89-90,95-96,98,103
+packages/svg2ir/src/svg2ir/converter/layers/convert-shape-element.ts
+  h_46fe096e0c556c 4,32-33,91
+packages/svg2ir/src/svg2ir/converter/layers/convert-use-element.ts
+  h_46fe096e0c556c 19,72,79
+packages/svg2ir/src/svg2ir/converter/paint/resolve-gradient.ts
+  h_46fe096e0c556c 23,25,29,214-216,263-265
+packages/svg2ir/src/svg2ir/converter/shape/convert-annulus.ts
+  h_46fe096e0c556c 8,69-74,77-78
+packages/svg2ir/src/svg2ir/converter/shape/parse-shape-primitives.ts
+  h_46fe096e0c556c 18,58,82-88,99-104,178,194-198,288,293
+packages/svg2ir/src/svg2ir/converter/smil/build-keyframes.ts
+  h_46fe096e0c556c 118-122
+packages/svg2ir/src/svg2ir/converter/smil/parse-shape-animation.ts
+  h_46fe096e0c556c 4,40-41,47-48,251,253,255
+packages/svg2ir/src/svg2ir/converter/transform/build-transform.ts
+  h_46fe096e0c556c 5,60-63,65,67-68,70-71,111-112,123-124,136-137,152
+packages/svg2ir/src/svg2ir/converter/use/expand-use.ts
+  h_46fe096e0c556c 10,68,84,117,132-134,170,239-240,242-245,247-250,252-256,258-261,263-266,268-271,273-276,278-281,283,286
+packages/svg2ir/tests/integration/fixtures-filter.test.ts
+  h_46fe096e0c556c 11-15
+packages/svg2ir/tests/integration/fixtures-pure-shapes.test.ts
+  h_46fe096e0c556c 6,10,20-28,50-52,57,59-61,69-71,79-81,84,90,93-94,96,106,114,117-119,127,130-132
+packages/svg2ir/tests/integration/fixtures-smil.test.ts
+  h_46fe096e0c556c 2-4,661,663-664,711,714-715,1091
+packages/svg2ir/tests/integration/fixtures-use.test.ts
+  h_46fe096e0c556c 5,12-19,59-60,83-85,91-94,128-129,133,142-143,146,202-204,207-209,285
+packages/svg2ir/tests/integration/svg-semantics-regressions.test.ts
+  h_46fe096e0c556c 3-5,27,31,105,107-108
+packages/svg2ir/tests/integration/warning-collection.test.ts
+  h_46fe096e0c556c 5,56-57,61-63,223-225,231,234
+packages/svg2ir/tests/unit/parser/parse-gradient.test.ts
+  h_46fe096e0c556c 3,10,30-31,35-36,38-39,49-50,60,62-63,65-66,75-76,81-82,84-85
+packages/svg2ir/tests/unit/parser/parse-shape.test.ts
+  h_46fe096e0c556c 3,12,24-26,28,31-33,40-41,48,65,74-76,83-84,93,97-99,102,107-108,110,116-117,119-121,128,132-133,135,137,156,159-161,167,169,177,186,193,196-197,206-207,209-210,217,220-221,229-230,245-246,253-254,261,269-270,277-278,283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6887f031b2db4068b0b56564019bb7bb759478e9",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

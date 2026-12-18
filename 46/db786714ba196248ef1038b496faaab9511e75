@@ -1,0 +1,156 @@
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  h_46fe096e0c556c 5-7,40-41,43,159-163,171-172,179-180,188,191-194,205,217,219,234,240,268,289,291,305-306,356-360,362,435,441,510-512,533,541,636-637,639,643-644,648-649,652,672-676,698
+packages/animation-ir/src/validator/value-validation.ts
+  h_46fe096e0c556c 38-45,74,98-175
+site/content/manual/ru/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  h_46fe096e0c556c 461
+packages/ge-ir/src/ir2ge/post-process/pipeline.ts
+  h_46fe096e0c556c 27,52
+packages/animation-ir/tests/unit/export-smoke.test.ts
+  h_46fe096e0c556c 5-7,39-46
+packages/animation-ir/tests/unit/validator/boundary-hardening.test.ts
+  h_46fe096e0c556c 30-31,33-37
+site/content/manual/en/author-animation-ir.md
+  h_46fe096e0c556c 19
+site/content/manual/zh-TW/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/ge-ir/src/common/coordinate-mapping.ts
+  h_46fe096e0c556c 1,8-11,18-23,32,42-43,51-52,54-58,62-63,71-72,74-90,92-99
+packages/dsl-ir/tests/preserved-data.test.ts
+  h_46fe096e0c556c 16-17,138
+packages/animation-ir/src/schema/scene.ts
+  h_46fe096e0c556c 3,6-22,40-41
+packages/ge-ir/src/ir2ge/assemble.ts
+  h_46fe096e0c556c 42,119
+packages/ge-ir/tests/spatial-3d-conformance.test.ts
+  h_46fe096e0c556c 1-1178
+packages/ge-ir/src/ir2ge/converter/normalized-animation.ts
+  h_46fe096e0c556c 19,26-27,52,62,76,81-89,95-103,118-119,127-128,257
+packages/animation-ir/src/validator/layer-validation.ts
+  h_46fe096e0c556c 293-334
+packages/ge-ir/tests/update-preserved-data.test.ts
+  h_46fe096e0c556c 2-4,10,240-387
+packages/ge-ir/src/ge2ir/types.ts
+  h_46fe096e0c556c 2,35,42-43
+packages/ge-ir/src/ir2ge/converter/precomp.ts
+  h_46fe096e0c556c 3,5,123,126,128-145
+site/content/manual/pt/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/dsl-ir/tests/fixtures/ir.ts
+  h_46fe096e0c556c 9,137-168
+packages/ge-ir/src/ge2ir/convert.ts
+  h_46fe096e0c556c 2-3,12-15,25-26,51-52,69-70,74-75,192,228-360
+packages/dsl-ir/tests/contract-regressions.test.ts
+  h_46fe096e0c556c 2-5,18
+packages/ge-ir/tests/preserved-data.test.ts
+  h_46fe096e0c556c 2,8,131
+packages/animation-ir/tests/unit/validator/composition-validation.test.ts
+  h_46fe096e0c556c 5-6,30,418-510
+site/content/manual/ko/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/ge-ir/src/ir2ge/post-process/mask.ts
+  h_46fe096e0c556c 13-14,38,52,58-65,91,107,136,139-143,147-150,164,176
+packages/ge-ir/src/ir2ge/types.ts
+  h_46fe096e0c556c 4,49,88-89,103
+packages/ge-ir/README-zh_CN.md
+  h_46fe096e0c556c 223,226
+packages/ge-ir/src/ge2ir/post-process.ts
+  h_46fe096e0c556c 2,6,278,284,340-344,349-351,357-384,389,393,396
+packages/ge-ir/src/ir2ge/convert.ts
+  h_46fe096e0c556c 7-8,11,95-106,114-121,138-139,154,164-176,181,188,191-192,207,234
+packages/ge-ir/src/preserved-data.ts
+  h_46fe096e0c556c 4
+packages/ge-ir/src/common/spatial-analysis.ts
+  h_46fe096e0c556c 1-208
+packages/ge-ir/src/ge2ir/parser/transform.ts
+  h_46fe096e0c556c 2,14-22,41-43
+packages/ge-ir/src/ge2ir/parser/build-scene-context.ts
+  h_46fe096e0c556c 5,18,33-47,116-117,122
+site/content/manual/tr/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/es/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/th/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/animation-ir/src/adapter/perspective.ts
+  h_46fe096e0c556c 1-61
+packages/animation-ir/tests/unit/validator/test-scene.ts
+  h_46fe096e0c556c 1-3,68
+site/content/manual/fr/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/ge-ir/tests/ge2ir/round-trip.test.ts
+  h_46fe096e0c556c 20,1803,1991
+packages/animation-ir/src/validator/content-validation.ts
+  h_46fe096e0c556c 10-11,307,699
+packages/ge-ir/src/ir2ge/converter/transform.ts
+  h_46fe096e0c556c 42,46,52,55-56,63-71,81,84-85,89-104,117-127,131,134,139,142-148,162,187-195,203,220
+packages/ge-ir/src/ir2ge/converter/estimate-composition-depth.ts
+  h_46fe096e0c556c 1-254
+packages/ge-ir/src/ir2ge/generator/layer-strategy.ts
+  h_46fe096e0c556c 3,17,21-33,45-51,53,62,66,75-78,91-94,96
+packages/ge-ir/src/ge2ir/parser/parse-item-layer.ts
+  h_46fe096e0c556c 6-7,119-123,388-390,407,410-416
+packages/ge-ir/README.md
+  h_46fe096e0c556c 237,240
+packages/animation-ir/src/validator/scene-validation.ts
+  h_46fe096e0c556c 1,10-11,14-58,99-101
+packages/ge-ir/tests/ge2ir/supported-fidelity.test.ts
+  h_46fe096e0c556c 192-213,244-259
+packages/animation-ir/tests/types/type-contract.type-test.ts
+  h_46fe096e0c556c 2-7,76,88,97-99,143-144
+packages/animation-ir/src/schema/value-types.ts
+  h_46fe096e0c556c 5-6,27,52-54,58,60,71-72,81-82,97-99,101-104
+packages/ge-ir/src/ir2ge/post-process/parenting.ts
+  h_46fe096e0c556c 3,7,69,71-73,76
+packages/animation-ir/README.md
+  h_46fe096e0c556c 34,92,298-304,308,310,314-315,319-321
+packages/ge-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 3-5,7,14,43-56,66-68,72-77,88-115,119-134,167-177,189,228,236-240,256-262,293-338,382,390-393,433,437
+site/content/manual/ar/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/ja/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/zh-CN/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/ge-ir/tests/particle-source-data.test.ts
+  h_46fe096e0c556c 4-7,170,308
+packages/animation-ir/src/schema/layer.ts
+  h_46fe096e0c556c 262,266,275,279,281-286
+packages/ge-ir/src/ir2ge/converter/bezier.ts
+  h_46fe096e0c556c 138-144
+packages/dsl-ir/tests/dsl-to-ir.test.ts
+  h_46fe096e0c556c 3-4,94
+packages/ge-ir/src/common/camera-mapping.ts
+  h_46fe096e0c556c 1-225
+packages/ge-ir/src/ge2ir/parser/animation.ts
+  h_46fe096e0c556c 11,130-131,180-181,203-204,212-213,221-222,230-231,233-241,395,504-505,532-533
+packages/animation-ir/README-zh_CN.md
+  h_46fe096e0c556c 33,88,273-277,281,283,286-287,290-291
+site/content/manual/uk/author-animation-ir.md
+  h_46fe096e0c556c 17
+site/content/manual/de/author-animation-ir.md
+  h_46fe096e0c556c 17
+packages/animation-ir/src/adapter/index.ts
+  h_46fe096e0c556c 3-6
+packages/ge-ir/tests/animation-regressions.test.ts
+  h_46fe096e0c556c 6-9,21,60-61,67-69,99,101-102,106-107
+packages/dsl-ir/tests/fixtures/synthetic-scenes.ts
+  h_46fe096e0c556c 5-7,66
+packages/animation-ir/src/validator/contract.ts
+  h_46fe096e0c556c 21
+packages/ge-ir/src/ge2ir/assemble.ts
+  h_46fe096e0c556c 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "46db786714ba196248ef1038b496faaab9511e75",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

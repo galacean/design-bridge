@@ -1,0 +1,330 @@
+AGENTS.md
+  h_46fe096e0c556c 19
+README-zh_CN.md
+  h_46fe096e0c556c 23,31,44,56
+README.md
+  h_46fe096e0c556c 23,31,44,56
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 1,21,29,44
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 1,21,29,44
+packages/lottie-ir/package.json
+  h_46fe096e0c556c 2,55
+packages/lottie-ir/tests/helpers/convert-lottie-to-ge.ts
+  h_46fe096e0c556c 2-3
+packages/lottie-ir/tests/integration/lottie-to-ge-behavior.test.ts
+  h_46fe096e0c556c 7-8
+packages/lottie-ir/tests/integration/lottie-to-ge.test.ts
+  h_46fe096e0c556c 3
+packages/lottie-ir/tests/integration/precomp-runtime.test.ts
+  h_46fe096e0c556c 4
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  h_46fe096e0c556c 6-7
+packages/lottie-ir/tests/unit/convert-lottie-to-ir.test.ts
+  h_46fe096e0c556c 2-3
+packages/lottie-ir/tests/unit/core/entry-exports.test.ts
+  h_46fe096e0c556c 2
+packages/lottie-ir/tests/unit/core/errors.test.ts
+  h_46fe096e0c556c 2
+packages/lottie-ir/tests/unit/core/extract-lottie-from-zip.test.ts
+  h_46fe096e0c556c 3
+packages/lottie-ir/tests/unit/parent-transform-lifetime.test.ts
+  h_46fe096e0c556c 2-3
+packages/lottie-ir/tests/unit/text-glyphs-and-parenting.test.ts
+  h_46fe096e0c556c 2-3
+pnpm-lock.yaml
+  h_46fe096e0c556c 238,374,376
+site/content/manual/ar/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/ar/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/ar/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/ar/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/ar/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/ar/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/ar/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/ar/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/de/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/de/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/de/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/de/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/de/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/de/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/de/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/de/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/en/best-practices.md
+  h_46fe096e0c556c 16
+site/content/manual/en/conversion.md
+  h_46fe096e0c556c 11,24
+site/content/manual/en/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/en/import-animation.md
+  h_46fe096e0c556c 8,12,43
+site/content/manual/en/index.md
+  h_46fe096e0c556c 17,31
+site/content/manual/en/playground.md
+  h_46fe096e0c556c 77
+site/content/manual/en/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/en/troubleshooting.md
+  h_46fe096e0c556c 10
+site/content/manual/es/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/es/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/es/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/es/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/es/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/es/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/es/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/es/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/fr/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/fr/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/fr/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/fr/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/fr/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/fr/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/fr/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/fr/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/ja/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/ja/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/ja/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/ja/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/ja/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/ja/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/ja/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/ja/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/ko/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/ko/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/ko/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/ko/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/ko/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/ko/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/ko/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/ko/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/pt/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/pt/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/pt/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/pt/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/pt/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/pt/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/pt/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/pt/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/ru/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/ru/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/ru/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/ru/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/ru/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/ru/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/ru/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/ru/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/th/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/th/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/th/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/th/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/th/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/th/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/th/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/th/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/tr/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/tr/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/tr/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/tr/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/tr/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/tr/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/tr/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/tr/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/uk/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/uk/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/uk/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/uk/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/uk/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/uk/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/uk/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/uk/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/zh-CN/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/zh-CN/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/zh-CN/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/zh-CN/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/zh-CN/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/zh-CN/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/zh-CN/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/zh-CN/troubleshooting.md
+  h_46fe096e0c556c 9
+site/content/manual/zh-TW/best-practices.md
+  h_46fe096e0c556c 15
+site/content/manual/zh-TW/conversion.md
+  h_46fe096e0c556c 11,23
+site/content/manual/zh-TW/getting-started.md
+  h_46fe096e0c556c 10,16,30,46
+site/content/manual/zh-TW/import-animation.md
+  h_46fe096e0c556c 8,11,41
+site/content/manual/zh-TW/index.md
+  h_46fe096e0c556c 15,29
+site/content/manual/zh-TW/playground.md
+  h_46fe096e0c556c 72
+site/content/manual/zh-TW/runtime-and-limits.md
+  h_46fe096e0c556c 13
+site/content/manual/zh-TW/troubleshooting.md
+  h_46fe096e0c556c 9
+site/docs.config.json
+  h_46fe096e0c556c 108-110
+site/src/i18n/messages/ar.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/de.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/en.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/es.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/fr.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/ja.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/ko.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/pt.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/ru.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/th.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/tr.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/uk.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/zh-CN.json
+  h_46fe096e0c556c 12
+site/src/i18n/messages/zh-TW.json
+  h_46fe096e0c556c 12
+site/src/pages/home/home-conversion-map.ts
+  h_46fe096e0c556c 31,41,59
+site/src/pages/home/home-page.tsx
+  h_46fe096e0c556c 28
+site/tests/home-page.test.ts
+  h_46fe096e0c556c 23
+tsconfig.base.json
+  h_46fe096e0c556c 60-61
+tsconfig.json
+  h_46fe096e0c556c 7
+web-packages/package.json
+  h_46fe096e0c556c 23
+web-packages/scripts/batch-convert.js
+  h_46fe096e0c556c 10
+web-packages/scripts/local-convert.js
+  h_46fe096e0c556c 11
+web-packages/server/file-api/lottie-cli-inputs.test.js
+  h_46fe096e0c556c 29
+web-packages/src/features/frame-comparison/core/run-frame-comparison.ts
+  h_46fe096e0c556c 1
+web-packages/src/features/lottie-conversion/convert-lottie-to-ge.ts
+  h_46fe096e0c556c 2-3
+web-packages/src/pages/auto-frame-test/frame-regression.spec.ts
+  h_46fe096e0c556c 10
+web-packages/src/pages/frame-test/hooks/use-frame-comparison-session.ts
+  h_46fe096e0c556c 5
+web-packages/src/pages/lottie2ge/hooks/use-lottie-converter.ts
+  h_46fe096e0c556c 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "19dc63e7920313b9c895913efdb4b521ce396ff3",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+packages/dsl-ir/src/dsl2ir/recombine/convert.ts
+  h_46fe096e0c556c 24
+packages/dsl-ir/src/dsl2ir/recombine/update-layer.ts
+  h_46fe096e0c556c 92,331-332,350-351,387-403,406-413,415,423
+packages/dsl-ir/tests/contract-regressions.test.ts
+  h_46fe096e0c556c 355-416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb0afcdb41a302f33fc80feba8f10edca2db39c2",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

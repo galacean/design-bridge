@@ -1,0 +1,126 @@
+packages/animation-ir/README-zh_CN.md
+  h_46fe096e0c556c 204,219-227
+packages/animation-ir/README.md
+  h_46fe096e0c556c 222,235-245
+packages/animation-ir/src/schema/shape.ts
+  h_46fe096e0c556c 128-148,157-158
+packages/animation-ir/src/validator/content-validation.ts
+  h_46fe096e0c556c 4,510-532,545-547
+packages/animation-ir/tests/types/type-contract.type-test.ts
+  h_46fe096e0c556c 5,23-28,30,132-133
+packages/animation-ir/tests/unit/validator/geometry-animation.test.ts
+  h_46fe096e0c556c 160-201
+packages/ge-ir/README-zh_CN.md
+  h_46fe096e0c556c 229
+packages/ge-ir/README.md
+  h_46fe096e0c556c 243
+packages/ge-ir/src/common/math.ts
+  h_46fe096e0c556c 12-31
+packages/ge-ir/src/common/scalar-curve.ts
+  h_46fe096e0c556c 1-726
+packages/ge-ir/src/common/shape-timeline-paths.ts
+  h_46fe096e0c556c 1-19
+packages/ge-ir/src/ge2ir/parser/animation.ts
+  h_46fe096e0c556c 12-18,431-436,440-450,496,499-502,504-505,508-511,513-515,519-520,562-564,577,579-581,583,585-590,593-600
+packages/ge-ir/src/ge2ir/parser/component.ts
+  h_46fe096e0c556c 4,7-8,16-17,22,41-44,492,496-500,505-511,525-526,528-555,569,575,578-579,585,594-595,601-610,616,622,625-626,633,640-641,644-645,648-695,719,724-731,733,744-746,748-767,769-770,806,834-1038,1047,1059,1063-1066,1069-1078,1080-1082,1089,1091,1107,1112-1113,1331-1332,1335
+packages/ge-ir/src/ge2ir/parser/convert-shape-timeline-geometry.ts
+  h_46fe096e0c556c 1-292
+packages/ge-ir/src/ge2ir/parser/keyframe.ts
+  h_46fe096e0c556c 3-4,8-23,37-39,41-42,44-124,126-196,203-204,207,211,213,218,221-223,232-237,246,249-252,257,259,264-265,267,270-272,277,283-289,293-294,296-297,299,301-302,304-329,333-360,363-393,395,398-404,406-407,409-486,490-491,493-500,508-511,516,527-530,587-589,616-623,626-628
+packages/ge-ir/src/ge2ir/parser/parse-item-layer.ts
+  h_46fe096e0c556c 14-16,21,482-485,487-505,544-567,599-600
+packages/ge-ir/src/ge2ir/parser/parse-property-track-curves.ts
+  h_46fe096e0c556c 1-696
+packages/ge-ir/src/ge2ir/parser/parse-shape-timeline.ts
+  h_46fe096e0c556c 1-626
+packages/ge-ir/src/ge2ir/parser/timeline.ts
+  h_46fe096e0c556c 95,121,131-133,140-150,154-164
+packages/ge-ir/src/ir2ge/assemble.ts
+  h_46fe096e0c556c 50-52,89-98
+packages/ge-ir/src/ir2ge/converter/animation.ts
+  h_46fe096e0c556c 30,32-34
+packages/ge-ir/src/ir2ge/converter/bezier.ts
+  h_46fe096e0c556c 273,275,278-290
+packages/ge-ir/src/ir2ge/converter/shape-property-curves.ts
+  h_46fe096e0c556c 1-370
+packages/ge-ir/src/ir2ge/converter/split-shape-topology-epochs.ts
+  h_46fe096e0c556c 1-128
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  h_46fe096e0c556c 3,7,9,13,26-27,314-316,319,327-328,334-336,339,343-344,349-350,355-356,361-368,373-384,386-406,408,411-417,419,422-425,454-455,459,465,515-551,556-572,574-576,578-629,642,644-645
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  h_46fe096e0c556c 9-11,16-21,24-28,409-414,492-496,523-525,590-610,618-619,622-630,642-664,666-811
+packages/ge-ir/src/ir2ge/generator/append-shape-timeline-tracks.ts
+  h_46fe096e0c556c 1-477
+packages/ge-ir/src/ir2ge/generator/append-timeline-tracks.ts
+  h_46fe096e0c556c 184,187-192,194-196,198-199,201,203-204,206-258,262,264-266
+packages/ge-ir/src/ir2ge/generator/component-preservation.ts
+  h_46fe096e0c556c 1-2,5-8,64-82,87,97-129
+packages/ge-ir/src/ir2ge/post-process/matte.ts
+  h_46fe096e0c556c 3,6,8,14,17,20,23-111,113-118,120-126,168-223
+packages/ge-ir/src/ir2ge/post-process/pipeline.ts
+  h_46fe096e0c556c 57
+packages/ge-ir/src/ir2ge/types.ts
+  h_46fe096e0c556c 54-59,65-67
+packages/ge-ir/src/preserved-data.ts
+  h_46fe096e0c556c 49-52,301-302
+packages/ge-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 238-244,281-287,292,296-306
+packages/ge-ir/tests/ge2ir/shape-timeline-round-trip.test.ts
+  h_46fe096e0c556c 1-2110
+packages/ge-ir/tests/ir2ge/generate-scene.test.ts
+  h_46fe096e0c556c 2,9-10,1898,1900-1970,1975-2983,2985-3079,3135-3167
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 80,82,97
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 80,82,97
+packages/lottie-ir/src/common/bezier-math.ts
+  h_46fe096e0c556c 1-10,89-154
+packages/lottie-ir/src/common/ir-property-sampling.ts
+  h_46fe096e0c556c 1-418
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-keyframe.ts
+  h_46fe096e0c556c 12,15-19,542-553,570-571,574-575,594-595,601,615,631,667-668,690,693
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-shape-paint.ts
+  h_46fe096e0c556c 5,10-19,74-86,96-97,101-105,107,109,111-112,120,122-125,135,161,183-184,204-205,296,316,456
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-shapes.ts
+  h_46fe096e0c556c 2,4,181-207,242-244,258,268-270,279
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-sprite-sheet.ts
+  h_46fe096e0c556c 1,23,62-67
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-timing.ts
+  h_46fe096e0c556c 1-20,22,32-33,47-48,54-66,90,123-533
+packages/lottie-ir/src/ir2lottie/generator/build-lottie-layer.ts
+  h_46fe096e0c556c 20-24,238,278-284,286,334-341,343,397-403,405,531,598,638,747,805
+packages/lottie-ir/src/lottie2ir/converter/analyze-lottie-trim-scope.ts
+  h_46fe096e0c556c 1-420
+packages/lottie-ir/src/lottie2ir/converter/compose-lottie-shape-transform.ts
+  h_46fe096e0c556c 3,6-19,53-59,63-68,72,77-80,114-116,118-151,153-173,232,237-240,272,277-278,314,365,408,410-414,471,479-487,496,509-517,526,536-545,593-601,606-619,627,629-632,652-653,680,684-688,719-720,755-771,773-780,783-785,787-793,798-800,804-807,812-816,841-857,863-871,874-875,878,905-906,908-1044,1049,1056,1063-1064,1072,1077-1078,1082,1087-1106,1111-1112,1114-1119,1121-1125,1127-1151,1155,1168-1170,1172-1176,1178-1179,1181,1183,1188,1208-1276
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-shapes.ts
+  h_46fe096e0c556c 3-4,7,21,25,31-42,67,73-96,98,104,162-207,242-246,358-363,373,396,400,429,438,442-455,457,459,464-531,544,549-561,564-566,568,573,575,592-593,605-608,611,619-620,625-649,651-652,654-657,659-660,662,665-744,749-757,767,772,777,780
+packages/lottie-ir/src/lottie2ir/converter/convert-parametric-to-bezier.ts
+  h_46fe096e0c556c 1-418
+packages/lottie-ir/src/lottie2ir/converter/trim-lottie-bezier-paths.ts
+  h_46fe096e0c556c 1-695
+packages/lottie-ir/tests/integration/ge-to-lottie.test.ts
+  h_46fe096e0c556c 811-896
+packages/lottie-ir/tests/integration/lottie-to-ge-behavior.test.ts
+  h_46fe096e0c556c 547,551,592-598,625,627-976,979-1106
+packages/lottie-ir/tests/regression/__snapshots__/lottie-to-ge-scene.test.ts.snap
+  h_46fe096e0c556c 3
+packages/lottie-ir/tests/unit/converter/convert-lottie-shapes.test.ts
+  h_46fe096e0c556c 3-4,7-8,160-211,267,298,305,307,309-771,1289,1576-2013
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-shapes.test.ts
+  h_46fe096e0c556c 10,15,399,426,446,862-962
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-to-lottie.test.ts
+  h_46fe096e0c556c 3-4,494-633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "80864b3a37af85f348e6e40f2af57c7e368f3801",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
