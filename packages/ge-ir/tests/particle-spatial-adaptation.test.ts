@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DataType, ValueType } from '@galacean/effects-specification';
 import { bakeParticleMotion } from '../src/particle/bake-particle-motion';
 import { applyParticleSize, planParticleSize } from '../src/particle/compensate-particle-size';
-import { particleItemWorld } from '../src/particle/map-particle-space';
+import { collectParticleItemTransformAssets, particleItemWorld } from '../src/particle/map-particle-space';
 import { lookupParticleTextureFill } from '../src/particle/lookup-particle-texture-fill';
 import { scaleParticleValue } from '../src/particle/sample-particle-values';
 
@@ -66,6 +67,93 @@ describe('particle world-space motion', () => {
     source.options = { particleFollowParent: true };
     expect(() => bakeParticleMotion(source, { scale: 0.5, rotation: 0, position: [0, 0, 0] }, identity, camera))
       .toThrow(/particleFollowParent/);
+  });
+
+  it('reads initial rotation, scale, and path position from bound TransformPlayableAssets', () => {
+    const items = new Map<string, Record<string, unknown>>([
+      ['emitter', { id: 'emitter', delay: 0, transform: { eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }],
+    ]);
+    const scene = {
+      components: [{
+        dataType: DataType.CompositionComponent,
+        sceneBindings: [{ key: { id: 'binding' }, value: { id: 'emitter' } }],
+      }],
+      miscs: [
+        { id: 'binding', dataType: DataType.ObjectBindingTrack, children: [{ id: 'tf-track' }], clips: [] },
+        { id: 'tf-track', dataType: DataType.TransformTrack, children: [], clips: [{ id: 'tf-asset' }] },
+        {
+          id: 'tf-asset',
+          dataType: DataType.TransformPlayableAsset,
+          start: 0,
+          duration: 2,
+          positionOverLifetime: { path: [ValueType.CONSTANT_VEC3, [1, 2, 0]] },
+          rotationOverLifetime: { separateAxes: true, asRotation: true, x: [ValueType.CONSTANT, 90] },
+          sizeOverLifetime: {
+            separateAxes: true,
+            x: [ValueType.CONSTANT, 2],
+            y: [ValueType.CONSTANT, 2],
+            z: [ValueType.CONSTANT, 2],
+          },
+        },
+      ],
+    };
+    const transformAssets = collectParticleItemTransformAssets(scene, items);
+    const world = particleItemWorld(items, 'emitter', transformAssets);
+
+    expect(world.position).toEqual([1, 2, 0]);
+    const source = particle(6);
+
+    source.positionOverLifetime = { startSpeed: [0, 4] };
+    const result = bakeParticleMotion(source, { scale: 0.5, rotation: 0, position: [2, 1, 0] }, world.matrix, camera);
+
+    expect(result.system).toMatchObject({ positionOverLifetime: { startSpeed: [0, 2] } });
+    expect(result.system.positionOverLifetime).not.toHaveProperty('linearX');
+    expect(result.system.positionOverLifetime).not.toHaveProperty('linearY');
+  });
+
+  it('samples animated ancestor TransformPlayableAssets at the delayed emitter activation time', () => {
+    const items = new Map<string, Record<string, unknown>>([
+      ['parent', { id: 'parent', delay: 0, transform: { eulerHint: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }],
+      ['emitter', { id: 'emitter', parentId: 'parent', delay: 1, transform: { eulerHint: { x: 0, y: 0, z: 0 } } }],
+    ]);
+    const scene = {
+      components: [{
+        dataType: DataType.CompositionComponent,
+        sceneBindings: [{ key: { id: 'parent-binding' }, value: { id: 'parent' } }],
+      }],
+      miscs: [
+        { id: 'parent-binding', dataType: DataType.ObjectBindingTrack, children: [{ id: 'parent-tf' }], clips: [] },
+        { id: 'parent-tf', dataType: DataType.TransformTrack, children: [], clips: [{ id: 'parent-asset' }] },
+        {
+          id: 'parent-asset',
+          dataType: DataType.TransformPlayableAsset,
+          start: 0,
+          duration: 2,
+          positionOverLifetime: {
+            path: [ValueType.LINEAR_PATH, [[[0, 0, 1, 1], [1, 1, 1, 1]], [[0, 0, 0], [4, 0, 0]]]],
+          },
+          rotationOverLifetime: {
+            separateAxes: true,
+            asRotation: true,
+            x: [ValueType.LINE, [[0, 0], [1, 180]]],
+          },
+        },
+      ],
+    };
+    const transformAssets = collectParticleItemTransformAssets(scene, items);
+    const world = particleItemWorld(items, 'emitter', transformAssets);
+
+    expect(world.position[0]).toBeCloseTo(2, 6);
+    expect(world.position[1]).toBeCloseTo(0, 6);
+    expect(world.position[2]).toBeCloseTo(0, 6);
+    const source = particle(6);
+
+    source.positionOverLifetime = { startSpeed: [0, 4] };
+    const result = bakeParticleMotion(source, { scale: 0.5, rotation: 0, position: [2, 1, 0] }, world.matrix, camera);
+
+    expect(result.system).toMatchObject({ positionOverLifetime: { startSpeed: [0, 2] } });
+    expect(result.system.positionOverLifetime).not.toHaveProperty('linearX');
+    expect(result.system.positionOverLifetime).not.toHaveProperty('linearY');
   });
 
   it('scales curve values and tangents while retaining timing and keyframe metadata', () => {

@@ -716,23 +716,56 @@ describe('DSL validator', () => {
     }));
   });
 
-  it.each([0, undefined])('requires a positive repeat interval with cycles=%s', cycles => {
+  it.each([0, undefined])('accepts zero or omitted repeat interval with cycles=%s and rejects negative values', cycles => {
     const value = layer('particle-repeat', 'particle');
     const particle = value['particle'] as Record<string, unknown>;
 
-    particle['emission'] = {
-      rateOverTime: [0, 0],
-      bursts: [{ time: 0, count: 20, ...(cycles !== undefined && { cycles }), interval: 0.5 }],
-    };
-    expect(validateDSL(document([value])).errors).toEqual([]);
+    for (const burst of [
+      { time: 0, count: 20, ...(cycles !== undefined && { cycles }), interval: 0.5 },
+      { time: 0, count: 20, ...(cycles !== undefined && { cycles }), interval: 0 },
+      { time: 0, count: 20, ...(cycles !== undefined && { cycles }) },
+    ]) {
+      particle['emission'] = { rateOverTime: [0, 0], bursts: [burst] };
+      expect(validateDSL(document([value])).errors).toEqual([]);
+    }
 
     particle['emission'] = {
       rateOverTime: [0, 0],
-      bursts: [{ time: 0, count: 20, ...(cycles !== undefined && { cycles }) }],
+      bursts: [{ time: 0, count: 20, ...(cycles !== undefined && { cycles }), interval: -0.5 }],
     };
     expect(validateDSL(document([value])).errors).toContainEqual(expect.objectContaining({
       code: 'PT004', path: 'layers[0].particle.emission.bursts[0].interval',
     }));
+  });
+
+  it('validates repeated burst duration using the 1s default when interval is 0', () => {
+    const value = layer('particle-repeat-duration', 'particle');
+    const particle = value['particle'] as Record<string, unknown>;
+
+    particle['emission'] = {
+      rateOverTime: [0, 0],
+      bursts: [{ time: 0, count: 20, cycles: 3, interval: 0 }],
+    };
+    expect(validateDSL(document([value])).errors).toContainEqual(expect.objectContaining({
+      code: 'PT004', path: 'layers[0].particle.emission.bursts[0]',
+    }));
+  });
+
+  it('allows omitted particle.shape arc and angle while rejecting invalid explicit values', () => {
+    const value = layer('particle-shape-defaults', 'particle');
+    const particle = value['particle'] as Record<string, unknown>;
+
+    particle['shape'] = { type: 2, shape: 'Cone', arcMode: 0, radius: 0.5 };
+    expect(validateDSL(document([value])).errors).toEqual([]);
+
+    particle['shape'] = { type: 1, shape: 'Sphere', arcMode: 0, radius: 0.5 };
+    expect(validateDSL(document([value])).errors).toEqual([]);
+
+    particle['shape'] = { type: 2, shape: 'Cone', arcMode: 0, radius: 0.5, angle: 'bad', arc: null };
+    expect(validateDSL(document([value])).errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'PT009', path: 'layers[0].particle.shape.angle' }),
+      expect.objectContaining({ code: 'PT009', path: 'layers[0].particle.shape.arc' }),
+    ]));
   });
 
   it('rejects explicit null burst fields instead of treating them as omitted', () => {

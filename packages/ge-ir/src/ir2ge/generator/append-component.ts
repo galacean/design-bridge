@@ -10,7 +10,7 @@ import { getIRResourceSourceUrl, type ConversionDiagnostic } from '@galacean/ani
 import {
   DataType, type DataPath, FillType, LineCap, LineJoin,
   RenderMode, type RGBAColorValue, ShapePrimitiveType, type SplitParameter, TextAlignment,
-  TextSizeMode, TextWeight, TexturePaintScaleMode, TrimPathMode, ValueType,
+  TextOverflow, TextSizeMode, TextWeight, TexturePaintScaleMode, TrimPathMode, ValueType,
 } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
 import { TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
@@ -97,7 +97,15 @@ function appendSpriteComponent(
   const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
 
   if (textureUrl != null && textureUrl !== '' && textureUrl !== 'mask://placeholder') {
-    textureDataPath = registerGETexture(ctx.collector, textureUrl, ctx.textureCache, layerData?.spriteTexture);
+    textureDataPath = registerGETexture(ctx.collector, textureUrl, ctx.textureCache, layerData?.spriteTexture, {
+      fallbackSize: {
+        width: layer.localBounds?.width,
+        height: layer.localBounds?.height,
+      },
+      diagnostics: ctx.diagnostics,
+      diagnosticPath: `$.compositions[id=${JSON.stringify(ctx.ir.id)}].layers[id=${JSON.stringify(layer.id)}].content.assetId`,
+      sourceId: layer.id,
+    });
   }
 
   const useLegacyMultiSplits = splits != null && splits.length > 1;
@@ -224,6 +232,7 @@ function appendTextComponent(
       textWidth,
       textHeight,
       ...mapTextSizeModeToGE(textSizeMode),
+      ...mapTextOverflowToGE(textSizeMode, textInfo),
       size: [textSizeW, textSizeH],
     },
     ...(textureSheetAnimation != null && {
@@ -251,6 +260,36 @@ function mapTextSizeModeToGE(sizeMode: NonNullable<IRTextLayer['content']['sizeM
       return { autoResize: TextSizeMode.autoHeight };
     case 'fixed':
       return { autoResize: TextSizeMode.fixed };
+  }
+}
+
+function mapTextOverflowToGE(
+  sizeMode: NonNullable<IRTextLayer['content']['sizeMode']>,
+  textInfo: IRTextLayer['content'],
+): { textOverflow?: TextOverflow } {
+  if (sizeMode === 'auto-width') {
+    return {};
+  }
+  switch (textInfo.overflow) {
+    case 'ellipsis':
+      return { textOverflow: TextOverflow.ellipsis };
+    case 'clip':
+      return { textOverflow: TextOverflow.clip };
+    case 'shrink':
+      return { textOverflow: TextOverflow.display };
+    case 'visible':
+      return textInfo.wrap === true
+        ? { textOverflow: TextOverflow.visible }
+        : sizeMode === 'fixed'
+          ? { textOverflow: TextOverflow.display }
+          : {};
+    case undefined:
+      // GE defaults omitted textOverflow to clip, which wraps and crops trailing glyphs
+      // when fallback fonts render wider than textWidth. Use display (shrink-to-fit
+      // without reflow) for non-wrapping fixed text boxes.
+      return sizeMode === 'fixed' && textInfo.wrap !== true
+        ? { textOverflow: TextOverflow.display }
+        : {};
   }
 }
 
@@ -622,9 +661,23 @@ function mapShapePaint(
       }
       const imageAsset = ctx?.imageAssetById.get(paint.assetId);
       const textureUrl = imageAsset == null ? undefined : getIRResourceSourceUrl(imageAsset.source);
+      const layerPrefix =
+        ctx?.ir.id != null && layerId != null
+          ? `$.compositions[id=${JSON.stringify(ctx.ir.id)}].layers[id=${JSON.stringify(layerId)}]`
+          : layerId != null
+            ? `$.layers[id=${JSON.stringify(layerId)}]`
+            : '$';
       const texture =
         textureUrl != null && ctx != null
-          ? registerGETexture(ctx.collector, textureUrl, ctx.textureCache)
+          ? registerGETexture(ctx.collector, textureUrl, ctx.textureCache, undefined, {
+              fallbackSize: {
+                width: shapeBounds.maxX - shapeBounds.minX,
+                height: shapeBounds.maxY - shapeBounds.minY,
+              },
+              diagnostics: ctx.diagnostics,
+              diagnosticPath: `${layerPrefix}.content.shapes[${shapeIndex}].${paintPath ?? 'texture'}`,
+              sourceId: layerId,
+            })
           : undefined;
 
       return {

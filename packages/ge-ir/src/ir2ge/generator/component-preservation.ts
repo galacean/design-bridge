@@ -1,4 +1,5 @@
 import { IRShapePrimitiveType, type IRLayer } from '@galacean/animation-ir';
+import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import { BlendingMode, DataType, type DataPath, ShapePrimitiveType } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
@@ -9,6 +10,7 @@ import {
 import type { EffectsLayerPreservedData } from '../../preserved-data';
 import { isMappedGEBlendingMode } from '../mapping';
 import type { ECSCollector, GeneratedComponentData, LayerGenerationContext } from '../types';
+import { normalizeInlineSVGTextureUrl, type SVGTextureFallbackSize } from './normalize-svg-texture';
 
 export function resolveComponentId(layer: IRLayer, ctx: LayerGenerationContext): string {
   const sourceComponentId = ctx.layerDataById[layer.id]?.sourceComponentId;
@@ -141,13 +143,45 @@ export function restoreComponentRenderData(
   }
 }
 
+export interface RegisterGETextureOptions {
+  fallbackSize?: SVGTextureFallbackSize;
+  diagnostics?: ConversionDiagnostic[];
+  diagnosticPath?: string;
+  sourceId?: string;
+}
+
 export function registerGETexture(
   collector: ECSCollector,
   imageUrl: string,
   cache: Map<string, DataPath>,
   preserved?: EffectsLayerPreservedData['spriteTexture'],
+  options?: RegisterGETextureOptions,
 ): DataPath {
-  const cacheKey = JSON.stringify([imageUrl, preserved]);
+  const normalizedSVG = normalizeInlineSVGTextureUrl(imageUrl, options?.fallbackSize);
+  const resolvedUrl = normalizedSVG.url;
+
+  if (options?.diagnostics != null && normalizedSVG.status !== 'unchanged') {
+    const path = options.diagnosticPath ?? '$';
+    const code = normalizedSVG.status === 'normalized'
+      ? 'GE_SVG_DIMENSIONS_NORMALIZED'
+      : 'GE_SVG_MISSING_DIMENSIONS';
+
+    if (!options.diagnostics.some(diag => diag.code === code && diag.path === path)) {
+      options.diagnostics.push({
+        code,
+        severity: normalizedSVG.status === 'normalized' ? 'info' : 'warning',
+        action: normalizedSVG.status === 'normalized' ? 'normalized' : 'unsupported',
+        path,
+        ...(options.sourceId != null && { sourceId: options.sourceId }),
+        feature: 'svg-texture-dimensions',
+        message: normalizedSVG.status === 'normalized'
+          ? `Inline SVG root was missing explicit width/height; filled ${normalizedSVG.width}x${normalizedSVG.height} for GE WebGL texture upload.`
+          : 'Inline SVG root is missing explicit width/height and no positive fallback or viewBox dimensions were available; GE WebGL texture upload may fail.',
+      });
+    }
+  }
+
+  const cacheKey = JSON.stringify([resolvedUrl, preserved]);
   const cached = cache.get(cacheKey);
 
   if (cached != null) {
@@ -157,7 +191,7 @@ export function registerGETexture(
   const imageId = createId();
   const textureId = createId();
 
-  collector.images.push({ ...preserved?.image, id: imageId, url: imageUrl });
+  collector.images.push({ ...preserved?.image, id: imageId, url: resolvedUrl });
   collector.textures.push({
     flipY: true,
     ...preserved?.texture,

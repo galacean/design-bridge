@@ -9,7 +9,7 @@ import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import {
   BezierKeyframeType, BlendingMode, DataType, EndBehavior, ItemType,
-  TextSizeMode, TexturePaintScaleMode, ValueType,
+  TextOverflow, TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
   convertGEToIR as convertGEToIRScene, convertIRToGE as convertIRSceneToGE, updateGEToIRPreservedData,
@@ -687,6 +687,7 @@ describe('ge2ir round-trip', () => {
       textWidth: 200,
       textHeight: 40,
       autoResize: TextSizeMode.fixed,
+      textOverflow: TextOverflow.display,
     });
     expect(fontAsset).toEqual({
       id: fontAssetId,
@@ -706,6 +707,8 @@ describe('ge2ir round-trip', () => {
       textAlign: 'left',
       letterSpacing: 0,
       lineHeight: 28,
+      sizeMode: 'fixed',
+      overflow: 'shrink',
     });
     expect(() => assertIRScene(result.scene)).not.toThrow();
   });
@@ -754,6 +757,57 @@ describe('ge2ir round-trip', () => {
     expect(parsedLayer.type === 'text' ? parsedLayer.content.lineHeight : undefined).toBe(24);
     expect(parsedLayer.type === 'text' ? parsedLayer.content : undefined).not.toHaveProperty('autoWidth');
     expect(fontAsset).toMatchObject({ type: 'font', weight: 550, style: 'oblique' });
+  });
+
+  it.each([
+    { label: 'omitted textOverflow', textOverflow: undefined, expectedOverflow: TextOverflow.clip, expectedIROverflow: 'clip' },
+    { label: 'TextOverflow.visible', textOverflow: TextOverflow.visible, expectedOverflow: undefined, expectedIROverflow: undefined },
+  ])('preserves native GE fixed-box wrapping across GE -> IR -> GE for $label', ({
+    textOverflow, expectedOverflow, expectedIROverflow,
+  }) => {
+    const sourceGE = createPrecompScene();
+    const textComp = (sourceGE['components'] as Record<string, unknown>[]).find(
+      component => component['id'] === 'sprite-component',
+    );
+    const textItem = (sourceGE['items'] as Record<string, unknown>[]).find(
+      item => item['id'] === 'child-item',
+    );
+
+    if (textComp == null || textItem == null) {
+      throw new Error('expected child GE visual data');
+    }
+    textItem['type'] = ItemType.text;
+    textComp['dataType'] = DataType.TextComponent;
+    textComp['options'] = {
+      text: 'Multi line fixed paragraph',
+      fontFamily: 'sans-serif',
+      fontSize: 24,
+      textColor: [1, 1, 1, 1],
+      textAlign: 0,
+      lineHeight: 30,
+      textWidth: 160,
+      textHeight: 90,
+      autoResize: TextSizeMode.fixed,
+      ...(textOverflow !== undefined && { textOverflow }),
+    };
+    textComp['renderer'] = { renderMode: 1, anchor: [0.5, 0.5] };
+
+    const imported = convertGEToIRScene(sourceGE, { frameRate: 30 });
+    const importedLayer = imported.scene.compositions
+      .find(comp => comp.id === 'child-comp')?.layers[0];
+
+    expect(importedLayer?.type === 'text' ? importedLayer.content : undefined).toMatchObject({
+      sizeMode: 'fixed',
+      wrap: true,
+      ...(expectedIROverflow !== undefined && { overflow: expectedIROverflow }),
+    });
+    const roundTripped = convertIRSceneToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const roundTripOptions = findFirstTextComponent(roundTripped)?.['options'] as Record<string, unknown>;
+
+    expect(roundTripOptions['autoResize']).toBe(TextSizeMode.fixed);
+    expect(roundTripOptions['textOverflow']).toBe(expectedOverflow);
   });
 
   it('preserves explicit auto-width text inside a Precomp', () => {

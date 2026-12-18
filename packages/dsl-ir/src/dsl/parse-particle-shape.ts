@@ -13,10 +13,11 @@ interface ProjectedShapeBase {
 
 /**
  * Project a GE-style emitter shape (numeric type 0..9) into read-only DSL context.
- * Shape names come from the type tag; missing arcMode defaults to 0. Other numeric
- * fields retain source units. Unsupported types or invalid required fields return
- * undefined; invalid optional fields are omitted. Direction expressions are cloned,
- * so their payloads must be structured-cloneable. No geometry is written into IR.
+ * Shape names come from the type tag; missing arcMode defaults to 0, missing arc
+ * defaults to 360, and missing Cone angle defaults to 0. Other numeric fields retain
+ * source units. Unsupported types or invalid required fields return undefined; invalid
+ * optional fields are omitted. Direction expressions are cloned, so their payloads
+ * must be structured-cloneable. No geometry is written into IR.
  */
 export function parseParticleShape(value: unknown): ParticleShape | undefined {
   if (!isRecord(value) || !isIntegerInRange(value['type'], 0, 9)) {
@@ -46,7 +47,7 @@ export function parseParticleShape(value: unknown): ParticleShape | undefined {
     }
     case 2: {
       const radial = projectRadialFields(value);
-      const angle = readFiniteNumber(value['angle']);
+      const angle = value['angle'] === undefined ? 0 : readFiniteNumber(value['angle']);
 
       return radial == null || angle == null
         ? undefined
@@ -94,7 +95,7 @@ function projectRadialFields(
   value: Record<string, unknown>,
 ): { radius: number; arc: number } | undefined {
   const radius = readFiniteNumber(value['radius']);
-  const arc = readFiniteNumber(value['arc']);
+  const arc = value['arc'] === undefined ? 360 : readFiniteNumber(value['arc']);
 
   if (radius == null || arc == null) {
     return undefined;
