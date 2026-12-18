@@ -12,7 +12,6 @@ packages use Animation IR as a source-neutral intermediate model and generate Ga
 - [Packages](#packages)
 - [Compatibility](#compatibility)
 - [Demo and documentation](#demo-and-documentation)
-- [Related projects and acknowledgments](#related-projects-and-acknowledgments)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -68,15 +67,6 @@ for format-specific limits and resource-loading behavior.
 - The [workbench README](./web-packages/README.md) describes local conversion tools and batch workflows.
 - The [site README](./site/README.md) describes multilingual manuals, API browsing, browser demos, and Pages deployment.
 - Report bugs and request features in [GitHub Issues](https://github.com/galacean/design-bridge/issues).
-
-## Related projects and acknowledgments
-
-Design Bridge's AI-driven animation generation and editing workflows are made possible with the collaboration of our
-sister open-source project:
-
-- [KiwiBeat](https://github.com/galacean/kiwi-beat) — The AI-driven motion generation and editing engine built on
-  Design Bridge. Thanks to the KiwiBeat team for providing natural-language animation generation, targeted editing,
-  and particle composition on top of Animation IR and the DSL adapters.
 
 ## Contributing
 
