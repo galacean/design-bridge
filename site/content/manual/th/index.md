@@ -15,6 +15,7 @@
 | นำแอนิเมชัน Lottie เข้า Galacean Effects | `lottie-ir` → `ge-ir` | [การนำเข้า Lottie และ SVG](./import-animation/) |
 | แปลง SVG เป็นฉากแอนิเมชันหรือภาพคงที่แยกเลเยอร์ | `svg2ir` | [การนำเข้า Lottie และ SVG](./import-animation/) |
 | สร้างหรือแก้แอนิเมชันด้วยโปรแกรม | `animation-ir` | [สร้าง Animation IR](./author-animation-ir/) |
+| สร้างภาพเคลื่อนไหวจากข้อความหรือรูปภาพ | KiwiBeat → DSL → IR | [สร้างภาพเคลื่อนไหวด้วย KiwiBeat](./kiwi-beat/) |
 | ให้ผู้ใช้หรือ AI แก้แอนิเมชัน GE เดิมผ่าน DSL | `ge-ir` + `dsl-ir` | [คู่มือแก้ไข DSL](./dsl-editing/), [การแก้ไขโดยรักษาความเที่ยงตรง](./fidelity-editing/) |
 | ทำเอฟเฟกต์ GLSL เป็นวัสดุ GE | `shader2ge` | [คู่มือแปลง Shader เป็น GE](./shader-to-ge/) |
 | สร้างหน้าเว็บกลับเป็นแบบออกแบบที่แก้ไขได้ | `html2figma` | [การนำเข้าไฟล์ออกแบบและหน้าเว็บ](./design-to-ge/) |

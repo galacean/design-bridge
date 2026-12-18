@@ -78,6 +78,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 轉換後的 `scene` 一定滿足 Animation IR 契約，可繼續 `convertIRToGE`。
 
+若要用文字或圖片產生初稿，請參閱 [KiwiBeat 範例](../kiwi-beat/)。
+
 ## 在已有場景上編輯
 
 從 IR 導出 DSL，並把 `preservedData` 與 DSL 一起保存：

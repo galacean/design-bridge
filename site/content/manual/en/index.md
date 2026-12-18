@@ -17,6 +17,7 @@ shader and design-file conversion use their own direct paths.
 | Play a Lottie animation in Galacean Effects | `lottie-ir` → `ge-ir` | [Importing Lottie and SVG](./import-animation/) |
 | Turn SVG into an animated scene or layered static image | `svg2ir` | [Importing Lottie and SVG](./import-animation/) |
 | Generate or edit animation programmatically | `animation-ir` | [Authoring Animation IR](./author-animation-ir/) |
+| Create an animation from text or an image | KiwiBeat → DSL → IR | [Create animations with KiwiBeat](./kiwi-beat/) |
 | Let users or AI modify an existing GE animation through DSL | `ge-ir` + `dsl-ir` | [DSL editing guide](./dsl-editing/), [Fidelity editing](./fidelity-editing/) |
 | Turn a GLSL effect into a GE material | `shader2ge` | [Shader to GE guide](./shader-to-ge/) |
 | Recreate a web page as an editable design | `html2figma` | [Design files and web pages](./design-to-ge/) |

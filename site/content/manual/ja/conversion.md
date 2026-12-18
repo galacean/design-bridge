@@ -8,7 +8,7 @@ Design Bridge はアニメーションモデル、デザインファイル、Sha
 | パッケージ | 変換方向 | 主な用途 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | ソース非依存の 2D アニメーションモデル | 型、キーフレーム、モデル検証。IR の唯一の正本 |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 対応 Lottie レイヤーとアニメーションの取り込み |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | 対応する Lottie レイヤーとアニメーションの入出力 |
 | `@galacean/svg2ir` | SVG → IR / GE / 静的レイヤー | ベクトル入力、シーン出力、画像・テキスト分離 |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene の解析と生成 |
 | `@galacean/dsl-ir` | DSL ↔ IR | 編集可能表現、検証、忠実な再構築 |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 GE 出力は JSONScene で、対応する Galacean Effects プレイヤーへ渡せます。全編集手順は[忠実な編集](../fidelity-editing/)を参照してください。
+
+[KiwiBeat のギフトボックスの例](../kiwi-beat/)では、同じ DSL を Lottie と GE に書き出す方法を紹介します。
 
 ## HTML / CSS から Figma へ
 

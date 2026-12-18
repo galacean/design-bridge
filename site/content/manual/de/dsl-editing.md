@@ -78,6 +78,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 Konvertiertes `scene` erfüllt garantiert den Animation-IR-Vertrag und kann an `convertIRToGE` weitergegeben werden.
 
+Das [KiwiBeat-Beispiel](../kiwi-beat/) zeigt, wie Sie aus einem Text oder Bild einen DSL-Entwurf erstellen.
+
 ## Bestehende Szenen bearbeiten
 
 Exportieren Sie DSL aus IR und speichern Sie `preservedData` zusammen mit der DSL:

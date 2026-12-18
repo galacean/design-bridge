@@ -78,6 +78,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 Полученный `scene` соответствует Animation IR; далее используйте `convertIRToGE`.
 
+Чтобы получить черновик DSL по тексту или изображению, см. [пример KiwiBeat](../kiwi-beat/).
+
 ## Редактирование существующей сцены
 
 Экспортируйте IR в DSL и сохраните `preservedData` вместе с DSL:

@@ -15,6 +15,7 @@ Cada paquete se ocupa de un paso y la aplicación los combina según sus necesid
 | Usar una animación Lottie en Galacean Effects | `lottie-ir` → `ge-ir` | [Importar Lottie y SVG](./import-animation/) |
 | Convertir SVG en escena animada o capas estáticas | `svg2ir` | [Importar Lottie y SVG](./import-animation/) |
 | Generar o editar animaciones mediante código | `animation-ir` | [Crear Animation IR](./author-animation-ir/) |
+| Animar texto o imágenes | KiwiBeat → DSL → IR | [Crear animaciones con KiwiBeat](./kiwi-beat/) |
 | Permitir que personas o IA editen animaciones GE mediante DSL | `ge-ir` + `dsl-ir` | [Guía de edición DSL](./dsl-editing/), [Edición con fidelidad](./fidelity-editing/) |
 | Convertir efectos GLSL en materiales GE | `shader2ge` | [Guía de Shader a GE](./shader-to-ge/) |
 | Reconstruir páginas web como diseños editables | `html2figma` | [Archivos de diseño y páginas web](./design-to-ge/) |

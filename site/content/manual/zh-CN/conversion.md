@@ -8,7 +8,7 @@ Design Bridge 包含八个独立包，覆盖动画模型、设计文件与 Shade
 | 包 | 转换方向 | 主要用途 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | 来源无关的二维动画模型 | 类型、关键帧与模型校验，是 IR 的唯一真源 |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 接入支持的 Lottie 图层与动画 |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | 导入和导出支持的 Lottie 图层与动画 |
 | `@galacean/svg2ir` | SVG → IR / GE / 静态分层 | 矢量接入、场景输出与图文分层 |
 | `@galacean/ge-ir` | GE ↔ IR | 解析与生成 Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | 可编辑表达、校验与保真重组 |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 GE 的输出是 JSONScene，可交给兼容的 Galacean Effects 播放器。完整编辑流程见[保真编辑](../fidelity-editing/)。
+
+[KiwiBeat 礼盒示例](../kiwi-beat/)展示了如何将同一份 DSL 导出为 Lottie 和 GE。
 
 ## HTML / CSS 到 Figma
 

@@ -8,7 +8,7 @@ Design Bridge는 애니메이션 모델, 디자인 파일, Shader 연동을 위�
 | 패키지 | 변환 방향 | 주요 용도 |
 | --- | --- | --- |
 | `@galacean/animation-ir` | 소스 독립 2차원 애니메이션 모델 | 형식, 키프레임, 모델 검증. IR의 유일한 기준 |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | 지원 Lottie 레이어와 애니메이션 가져오기 |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | 지원되는 Lottie 레이어와 애니메이션 가져오기 및 내보내기 |
 | `@galacean/svg2ir` | SVG → IR / GE / 정적 레이어 | 벡터 입력, 장면 출력, 이미지·텍스트 분리 |
 | `@galacean/ge-ir` | GE ↔ IR | Galacean Effects JSONScene 해석·생성 |
 | `@galacean/dsl-ir` | DSL ↔ IR | 편집 가능한 표현, 검증, 충실도 유지 재조립 |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 GE 출력은 JSONScene이며 호환 Galacean Effects 플레이어에 전달합니다. 전체 편집 과정은 [충실도를 유지하는 편집](../fidelity-editing/)을 참고하세요.
+
+[KiwiBeat 선물 상자 예제](../kiwi-beat/)에서는 같은 DSL을 Lottie와 GE로 내보내는 방법을 설명합니다.
 
 ## HTML / CSS에서 Figma로
 

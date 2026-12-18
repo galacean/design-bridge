@@ -82,6 +82,8 @@ const { scene, diagnostics } = convertDSLToIR(dsl);
 
 The resulting `scene` always satisfies the Animation IR contract and can go on to `convertIRToGE`.
 
+To draft DSL from a prompt or image, see the [KiwiBeat example](../kiwi-beat/).
+
 ## Editing an existing scene
 
 Export DSL from IR and store `preservedData` together with the DSL:

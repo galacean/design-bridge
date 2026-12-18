@@ -15,6 +15,7 @@
 | 把 Lottie 動畫放進 Galacean Effects | `lottie-ir` → `ge-ir` | [接入 Lottie 與 SVG](./import-animation/) |
 | 把 SVG 變成動畫場景或分層靜態圖 | `svg2ir` | [接入 Lottie 與 SVG](./import-animation/) |
 | 用程式碼生成或程序化編輯動畫 | `animation-ir` | [構建 Animation IR](./author-animation-ir/) |
+| 用文字或圖片製作動畫 | KiwiBeat → DSL → IR | [用 KiwiBeat 製作動畫](./kiwi-beat/) |
 | 讓用戶或 AI 通過 DSL 修改已有 GE 動畫 | `ge-ir` + `dsl-ir` | [DSL 編輯指南](./dsl-editing/)、[保真編輯](./fidelity-editing/) |
 | 把 GLSL 效果做成 GE 材質 | `shader2ge` | [Shader 到 GE 指南](./shader-to-ge/) |
 | 把網頁還原為可編輯的設計稿 | `html2figma` | [設計檔案與網頁接入](./design-to-ge/) |

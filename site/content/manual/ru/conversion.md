@@ -8,7 +8,7 @@ Design Bridge включает восемь независимых пакето�
 | Пакет | Направление | Назначение |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Независимая 2D-модель | Типы, ключевые кадры и валидация; единый источник IR |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Поддерживаемые слои и анимация Lottie |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | Импорт и экспорт поддерживаемых слоёв и анимаций Lottie |
 | `@galacean/svg2ir` | SVG → IR / GE / статические слои | Импорт векторов, сцены и слои изображений/текста |
 | `@galacean/ge-ir` | GE ↔ IR | Разбор и создание Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | Редактируемое представление, валидация и восстановление |
@@ -46,6 +46,8 @@ console.info(result.scene, result.diagnostics);
 ```
 
 Вывод GE — JSONScene для совместимого Galacean Effects-плеера. Полный процесс см. в [редактировании с сохранением](../fidelity-editing/).
+
+[Пример с подарочной коробкой в KiwiBeat](../kiwi-beat/) показывает, как экспортировать один и тот же DSL в Lottie и GE.
 
 ## HTML / CSS в Figma
 

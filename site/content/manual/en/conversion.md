@@ -8,7 +8,7 @@ Choose a path by input and destination; not every source needs to pass through A
 | Package | Direction | Purpose |
 | --- | --- | --- |
 | `@galacean/animation-ir` | Source-neutral 2D animation model | Types, keyframes, and validation; the source of truth for IR |
-| `@galacean/lottie-ir` | Lottie JSON / ZIP → IR | Import supported Lottie layers and animation |
+| `@galacean/lottie-ir` | JSON / ZIP → IR → JSON | Import and export supported Lottie layers and animations |
 | `@galacean/svg2ir` | SVG → IR / GE / static layers | Vector input, scene output, and text/image layers |
 | `@galacean/ge-ir` | GE ↔ IR | Parse and generate Galacean Effects JSONScene |
 | `@galacean/dsl-ir` | DSL ↔ IR | Editable representation, validation, and reconstruction |
@@ -49,6 +49,8 @@ console.info(result.scene, result.diagnostics);
 
 The GE output is a JSONScene for a compatible Galacean Effects player. See [fidelity editing](../fidelity-editing/)
 for the complete editing workflow.
+
+The [KiwiBeat gift box example](../kiwi-beat/) shows how to export the same DSL to Lottie and GE.
 
 ## HTML / CSS to Figma
 

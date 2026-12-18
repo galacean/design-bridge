@@ -315,6 +315,41 @@
     }
   },
   {
+    "slug": "kiwi-beat",
+    "title": {
+      "zh-CN": "用 KiwiBeat 生成动效",
+      "en": "Create animations with KiwiBeat",
+      "zh-TW": "用 KiwiBeat 製作動畫",
+      "ja": "KiwiBeat でアニメーションを作成",
+      "ko": "KiwiBeat로 애니메이션 만들기",
+      "de": "Animationen mit KiwiBeat erstellen",
+      "pt": "Criar animações com KiwiBeat",
+      "es": "Crear animaciones con KiwiBeat",
+      "fr": "Créer des animations avec KiwiBeat",
+      "tr": "KiwiBeat ile animasyon oluşturma",
+      "ar": "إنشاء رسوم متحركة باستخدام KiwiBeat",
+      "ru": "Создание анимации в KiwiBeat",
+      "uk": "Створення анімації в KiwiBeat",
+      "th": "สร้างภาพเคลื่อนไหวด้วย KiwiBeat"
+    },
+    "group": {
+      "zh-CN": "实践与排查",
+      "en": "Practice and troubleshooting",
+      "zh-TW": "實踐與排查",
+      "ja": "実践と問題解決",
+      "ko": "실무와 문제 해결",
+      "de": "Praxis und Fehlerbehebung",
+      "pt": "Práticas e solução de problemas",
+      "es": "Prácticas y resolución de problemas",
+      "fr": "Pratique et dépannage",
+      "tr": "Uygulama ve sorun giderme",
+      "ar": "الممارسات واستكشاف الأخطاء",
+      "ru": "Практика и неполадки",
+      "uk": "Практика й несправності",
+      "th": "แนวปฏิบัติและแก้ปัญหา"
+    }
+  },
+  {
     "slug": "best-practices",
     "title": {
       "zh-CN": "最佳实践",

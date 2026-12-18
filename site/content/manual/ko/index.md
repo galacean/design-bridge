@@ -15,6 +15,7 @@
 | Lottie를 Galacean Effects에서 사용 | `lottie-ir` → `ge-ir` | [Lottie와 SVG 가져오기](./import-animation/) |
 | SVG를 애니메이션 장면 또는 정적 레이어로 변환 | `svg2ir` | [Lottie와 SVG 가져오기](./import-animation/) |
 | 코드로 애니메이션 생성·편집 | `animation-ir` | [Animation IR 만들기](./author-animation-ir/) |
+| 텍스트나 이미지로 애니메이션 만들기 | KiwiBeat → DSL → IR | [KiwiBeat로 애니메이션 만들기](./kiwi-beat/) |
 | 사용자·AI가 DSL로 기존 GE 변경 | `ge-ir` + `dsl-ir` | [DSL 편집 가이드](./dsl-editing/), [충실도를 유지하는 편집](./fidelity-editing/) |
 | GLSL 효과를 GE 재질로 사용 | `shader2ge` | [Shader에서 GE로 변환하기](./shader-to-ge/) |
 | 웹 페이지를 편집 가능한 디자인으로 복원 | `html2figma` | [디자인 파일과 웹 페이지 가져오기](./design-to-ge/) |
