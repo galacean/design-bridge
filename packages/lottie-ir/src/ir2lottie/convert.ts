@@ -1,6 +1,7 @@
 import type { IRScene } from '@galacean/animation-ir';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import { LOTTIE_CONVERTER_ERROR_CODES, normalizeToConverterError } from '../common/converter-error';
+import { validateImageDimensionsOption } from '../common/image-dimensions';
 import { isJSONValueEqual, isRecord } from '../common/json-normalization';
 import type { IRToLottieOptions, IRToLottieResult } from '../conversion';
 import { assertLottieToIRPreservedDataMatchesScene, type LottieToIRPreservedData } from '../preserved-data';
@@ -20,6 +21,9 @@ import { assembleLottieAnimation } from './assemble';
 export function convertIRToLottie(irScene: IRScene, options: IRToLottieOptions = {}): IRToLottieResult {
   if (options == null || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('[lottie-ir:ir2lottie] options must be an object.');
+  }
+  if (options.imageDimensions != null) {
+    validateImageDimensionsOption(options.imageDimensions);
   }
 
   try {
@@ -61,7 +65,7 @@ export function convertIRToLottie(irScene: IRScene, options: IRToLottieOptions =
   }
 
   try {
-    return assembleLottieAnimation(irScene, effectivePreservedData);
+    return assembleLottieAnimation(irScene, effectivePreservedData, options.imageDimensions);
   } catch (error) {
     throw normalizeToConverterError(
       error,

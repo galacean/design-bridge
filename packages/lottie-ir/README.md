@@ -114,6 +114,7 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 
 - `irScene`: validated `IRScene`.
 - `options.preservedData`: optional `LottieToIRPreservedData` paired with the imported scene; edited `IRScene` fields are reconciled automatically on export.
+- `options.imageDimensions`: optional map of natural pixel `{ width, height }` keyed by `IRImageAsset.id` or image URL; when available for `sourceRect` / `spriteSheet` assets (or detected from embedded image headers), exported Lottie image assets keep their natural dimensions without `pr: "none"` and scale via inner layer `ks.s`.
 - Returns `{ animation: LottieJSON; layerIndicesByIRId; diagnostics: ConversionDiagnostic[] }`.
 
 ### `extractLottieFromZip(zipData)`
