@@ -1,0 +1,24 @@
+packages/animation-ir/src/schema/layer.ts
+  h_46fe096e0c556c 176-205,210-213
+packages/animation-ir/README-zh_CN.md
+  h_46fe096e0c556c 84
+packages/animation-ir/README.md
+  h_46fe096e0c556c 88
+packages/animation-ir/src/validator/content-validation.ts
+  h_46fe096e0c556c 632-732,747-752
+packages/animation-ir/tests/types/type-contract.type-test.ts
+  h_46fe096e0c556c 3-5,45-52,126-127
+packages/animation-ir/tests/unit/validator/image-content-validation.test.ts
+  h_46fe096e0c556c 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "474ac7b964143cbb825a36a4c8184a5c3fc554d1",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

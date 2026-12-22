@@ -1,0 +1,18 @@
+packages/animation-ir/README-zh_CN.md
+  h_46fe096e0c556c 106-107
+packages/animation-ir/README.md
+  h_46fe096e0c556c 116-118
+packages/animation-ir/src/schema/layer.ts
+  h_46fe096e0c556c 10-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e23127bef9e8b5f1936e742b6743cdccae411cf8",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

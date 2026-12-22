@@ -1,0 +1,78 @@
+packages/ge-ir/src/common/anchor-mapping.ts
+  h_46fe096e0c556c 1-31
+packages/ge-ir/src/common/shape-gradient.ts
+  h_46fe096e0c556c 1-418
+packages/ge-ir/src/ge2ir/mapping.ts
+  h_46fe096e0c556c 2,4,42-58
+packages/ge-ir/src/ge2ir/parser/animation.ts
+  h_46fe096e0c556c 12,90,92-107
+packages/ge-ir/src/ge2ir/parser/build-scene-context.ts
+  h_46fe096e0c556c 7,60
+packages/ge-ir/src/ge2ir/parser/component.ts
+  h_46fe096e0c556c 23-25,29,184,186,188-191,194,311,502-505,597,604,624,659,734-741,743,745-746
+packages/ge-ir/src/ge2ir/parser/parse-item-layer.ts
+  h_46fe096e0c556c 6,8,318,337-338,352-385,387,416-417,539,542-543,562-564
+packages/ge-ir/src/ge2ir/parser/parse-shape-timeline.ts
+  h_46fe096e0c556c 3,11-12,15,18-20,49-58,62,77,369-393,395,558-726,755-763,767,781,838
+packages/ge-ir/src/ir2ge/assemble.ts
+  h_46fe096e0c556c 124,128-131
+packages/ge-ir/src/ir2ge/convert.ts
+  h_46fe096e0c556c 74,78,90-94,152,181-206,233,275-351
+packages/ge-ir/src/ir2ge/converter/bridge-compound-paths.ts
+  h_46fe096e0c556c 1-238
+packages/ge-ir/src/ir2ge/converter/inline-matted-precomps.ts
+  h_46fe096e0c556c 1-528
+packages/ge-ir/src/ir2ge/converter/precomp.ts
+  h_46fe096e0c556c 1,6,14-15,30,34,37-39,74,81,84-86,134,156-159
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  h_46fe096e0c556c 25-29,213,286,296-308,311,380-381,384,387,391,526,531,533-537,577-583,590-591
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  h_46fe096e0c556c 1-4,8,15-16,28-29,384-396,405-406,456-457,524-526,569,601-603,655-707,723,776-782,784-803,840-848
+packages/ge-ir/src/ir2ge/generator/append-shape-timeline-tracks.ts
+  h_46fe096e0c556c 3-4,17-25,36,307-425,430,443-471,601-602,608,613
+packages/ge-ir/src/ir2ge/generator/append-timeline-tracks.ts
+  h_46fe096e0c556c 56-58
+packages/ge-ir/src/ir2ge/generator/build-particle-renderer.ts
+  h_46fe096e0c556c 7,21,156-162
+packages/ge-ir/src/ir2ge/generator/component-preservation.ts
+  h_46fe096e0c556c 93-98
+packages/ge-ir/src/ir2ge/generator/layer-strategy.ts
+  h_46fe096e0c556c 1,37,45,87-89,123-187
+packages/ge-ir/src/ir2ge/mapping.ts
+  h_46fe096e0c556c 15-17,27-34
+packages/ge-ir/src/ir2ge/post-process/matte.ts
+  h_46fe096e0c556c 1,8,15,21-27,32-46
+packages/ge-ir/src/ir2ge/post-process/pipeline.ts
+  h_46fe096e0c556c 1,28,61
+packages/ge-ir/src/ir2ge/types.ts
+  h_46fe096e0c556c 102
+packages/ge-ir/src/update-preserved-data.ts
+  h_46fe096e0c556c 484-493
+packages/ge-ir/tests/ge2ir/mapping.test.ts
+  h_46fe096e0c556c 46-50,56
+packages/ge-ir/tests/ge2ir/round-trip.test.ts
+  h_46fe096e0c556c 5-6,11-12,15,1576-1675,3280-3330
+packages/ge-ir/tests/ir2ge/generate-scene.test.ts
+  h_46fe096e0c556c 4-7,15,18,491,508,3290,3327,3425,3872-4638
+packages/lottie-ir/tests/regression/__snapshots__/lottie-to-ge-scene.test.ts.snap
+  h_46fe096e0c556c 3
+packages/svg2ir/README-zh_CN.md
+  h_46fe096e0c556c 72-73
+packages/svg2ir/README.md
+  h_46fe096e0c556c 66-67
+packages/svg2ir/src/svg2ir/converter/paint/resolve-gradient.ts
+  h_46fe096e0c556c 16-18,190,211-233,237-238,286-287,301,336-339,341
+packages/svg2ir/tests/unit/parser/parse-gradient.test.ts
+  h_46fe096e0c556c 5,8-10,25,35-39,42,44,49-50,69,79-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba12059c70e3b78b6663741df65e26664bef48ec",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
