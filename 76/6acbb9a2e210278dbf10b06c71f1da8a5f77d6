@@ -1,0 +1,16 @@
+README-zh_CN.md
+  h_46fe096e0c556c 15,70-76
+README.md
+  h_46fe096e0c556c 15,72-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "766acbb9a2e210278dbf10b06c71f1da8a5f77d6",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

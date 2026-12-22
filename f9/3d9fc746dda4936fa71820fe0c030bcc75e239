@@ -1,0 +1,235 @@
+site/content/manual/ru/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/src/i18n/messages/ar.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/i18n/messages/fr.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/th/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_692f8072df1fcf 51
+site/src/i18n/messages/en.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/pt/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/src/i18n/messages/th.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/pages/home/home-page.tsx
+  s_afb1dc93db7db0::t_07f5668a3d885f 35
+  s_afb1dc93db7db0::t_2aec2cd68ea420 84
+site/content/manual/tr/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/tests/home-page.test.ts
+  s_afb1dc93db7db0::t_a4337d72e0fe88 6,24-25,32-39
+  s_afb1dc93db7db0::t_270ae297c0ce26 23
+  s_afb1dc93db7db0::t_a80e79030c6dc9 40
+README.md
+  s_a7a8fa640fde57::t_284f62d975d835 74-76
+  s_a7a8fa640fde57::t_e36fe186568b51 72-73
+  s_a7a8fa640fde57::t_b4c33fcf60679b 77
+site/content/manual/ko/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_21618499431836 51
+site/src/i18n/messages/ko.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/ko/kiwi-beat.md
+  s_afb1dc93db7db0::t_9252325cfd26ba 10-28
+  s_afb1dc93db7db0::t_2436b34f438787 1-9,29-32
+site/content/manual/de/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/zh-CN/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/ar/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/pt/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/pt/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_61285e4ce4358b 51
+site/content/manual/en/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 85-86
+site/src/i18n/messages/zh-CN.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/pages/home/home-conversion-map.ts
+  s_afb1dc93db7db0::t_2aec2cd68ea420 18-19,39
+site/content/manual/zh-CN/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_6f04e069404779 51
+site/src/i18n/messages/zh-TW.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/uk/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/ja/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/ar/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_db2bd0b60ed6a4 51
+site/content/manual/en/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 53
+  s_afb1dc93db7db0::t_5e247b297e45b0 54
+site/content/manual/es/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/es/index.md
+  s_afb1dc93db7db0::t_73fc753fd65257 18
+site/content/manual/ja/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/src/i18n/messages/ja.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/fr/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/de/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_34a9a4d4e5eb58 51
+site/content/manual/ko/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/th/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/ja/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_2025487ab647ea 51
+site/content/manual/zh-CN/kiwi-beat.md
+  s_afb1dc93db7db0::t_cf60ce3beaea84 1-30
+site/content/manual/th/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/src/i18n/messages/tr.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/ko/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/ar/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/en/index.md
+  s_afb1dc93db7db0::t_970c9ec5a3fefd 20
+site/content/manual/fr/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_3e99564be13575 51
+site/content/manual/zh-TW/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/src/i18n/messages/es.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/i18n/messages/uk.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/i18n/messages/de.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/ru/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_cd9c87faecbfbd 51
+site/content/manual/fr/index.md
+  s_afb1dc93db7db0::t_73fc753fd65257 18
+site/content/manual/es/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_811143e86de566 51
+site/src/i18n/messages/ru.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/src/pages/home/draw-hero-artwork.ts
+  s_afb1dc93db7db0::t_ad29ecd93185f7 29-33
+  s_afb1dc93db7db0::t_2aec2cd68ea420 40,94,96-98,103-105,172,175,177-179,184-186,226-238
+site/content/manual/tr/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/zh-CN/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+README-zh_CN.md
+  s_a7a8fa640fde57::t_284f62d975d835 74
+  s_a7a8fa640fde57::t_c7cf3c8be1d09e 71-73
+  s_a7a8fa640fde57::t_1c26fb4ba023e8 75
+site/content/manual/ru/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/de/dsl-editing.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 81-82
+site/content/manual/navigation.json
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 318-351
+  s_afb1dc93db7db0::t_a61e4ee983d56b 317
+site/content/manual/uk/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/uk/conversion.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_4f8b9867232225 51
+site/src/i18n/messages/pt.json
+  s_afb1dc93db7db0::t_73fc753fd65257 15-17
+site/content/manual/zh-TW/index.md
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 18
+site/content/manual/zh-TW/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_91a844971468d2 51
+site/content/manual/tr/conversion.md
+  s_afb1dc93db7db0::t_73fc753fd65257 11
+  s_afb1dc93db7db0::t_ac4f35511b0e5b 50
+  s_afb1dc93db7db0::t_970146b6dd0888 51
+site/content/manual/ar/kiwi-beat.md
+  s_afb1dc93db7db0::t_56cd5441b3a614 1-37
+site/content/manual/de/kiwi-beat.md
+  s_afb1dc93db7db0::t_6fd1fcd0d13878 1-41
+site/content/manual/en/kiwi-beat.md
+  s_afb1dc93db7db0::t_5c98fe8e9a23b5 1-37
+site/content/manual/es/kiwi-beat.md
+  s_afb1dc93db7db0::t_d4555914d3409d 1-40
+site/content/manual/fr/kiwi-beat.md
+  s_afb1dc93db7db0::t_8493a0c9422e35 1-40
+site/content/manual/ja/kiwi-beat.md
+  s_afb1dc93db7db0::t_cac1ea0a20f78a 1-32
+site/content/manual/pt/kiwi-beat.md
+  s_afb1dc93db7db0::t_0d1c9f40cfd91a 1-39
+site/content/manual/ru/kiwi-beat.md
+  s_afb1dc93db7db0::t_32174d573c6d70 1-39
+site/content/manual/th/kiwi-beat.md
+  s_afb1dc93db7db0::t_5a44d2fe22ecce 1-38
+site/content/manual/tr/kiwi-beat.md
+  s_afb1dc93db7db0::t_b80dd125541c82 1-38
+site/content/manual/uk/kiwi-beat.md
+  s_afb1dc93db7db0::t_12f30b89a4fc2b 1-41
+site/content/manual/zh-TW/kiwi-beat.md
+  s_afb1dc93db7db0::t_7800f686808ea0 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f93d9fc746dda4936fa71820fe0c030bcc75e239",
+  "prompts": {},
+  "sessions": {
+    "s_a7a8fa640fde57": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "700f5b24-dbd4-473f-b228-1b5815762031",
+        "model": "mai-code-2-flash"
+      },
+      "human_author": "yiiqii <yfj5tzl2005@sina.com>"
+    },
+    "s_afb1dc93db7db0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2870d-a35b-7dc0-abff-341de1a4dfca",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "yiiqii <yfj5tzl2005@sina.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07f5668a3d885f": 2,
+    "t_270ae297c0ce26": 3,
+    "t_2aec2cd68ea420": 2,
+    "t_4a7967865fc963": 1,
+    "t_507147fa455f3a": 1,
+    "t_73fc753fd65257": 2,
+    "t_82118fd0cbd77d": 3,
+    "t_9252325cfd26ba": 2,
+    "t_970c9ec5a3fefd": 2,
+    "t_a4337d72e0fe88": 2,
+    "t_ac4f35511b0e5b": 2,
+    "t_ad29ecd93185f7": 2,
+    "t_be66b5c6eb9545": 1,
+    "t_cf60ce3beaea84": 2,
+    "t_db600659a686cb": 2,
+    "t_f9a07f513f39bb": 1
+  }
+}

@@ -1,0 +1,32 @@
+packages/lottie-ir/README-zh_CN.md
+  h_46fe096e0c556c 117
+packages/lottie-ir/src/ir2lottie/types.ts
+  h_46fe096e0c556c 4,39
+packages/lottie-ir/src/ir2lottie/assemble.ts
+  h_46fe096e0c556c 6,29,90
+packages/lottie-ir/src/common/image-dimensions.ts
+  h_46fe096e0c556c 1-292
+packages/lottie-ir/README.md
+  h_46fe096e0c556c 117
+packages/lottie-ir/src/index.ts
+  h_46fe096e0c556c 8
+packages/lottie-ir/tests/unit/ir2lottie/convert-ir-sprite-sheet.test.ts
+  h_46fe096e0c556c 1-263
+packages/lottie-ir/src/conversion.ts
+  h_46fe096e0c556c 47-52,57-63
+packages/lottie-ir/src/ir2lottie/convert.ts
+  h_46fe096e0c556c 4,25-27,68
+packages/lottie-ir/src/ir2lottie/converter/convert-ir-sprite-sheet.ts
+  h_46fe096e0c556c 4,46,49,53-57,60-62,68-80,102-103,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "0617b52d910857a80e8220caf2417c70bb035d59",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
