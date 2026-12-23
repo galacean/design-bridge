@@ -114,6 +114,7 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 
 - `irScene`：合法的 `IRScene` 对象。
 - `options.preservedData`：可选同源 `LottieToIRPreservedData`；若传入的 `irScene` 发生过编辑，导出时会自动比对内置快照并清理冲突的保留字段。
+- `options.imageDimensions`：可选的 `{ width, height }` 映射（按 `IRImageAsset.id` 或图片 URL 索引）；当 `sourceRect` / `spriteSheet` 图片具备真实像素尺寸（通过该参数传入、从内嵌图片文件头自动解析或来自 `preservedData`）时，导出资产保留真实宽高、不再写入 `pr: "none"`，改由内层 `ks.s` 缩放，保证 SVG / Canvas / Native 全端对齐一致。
 - 返回 `{ animation: LottieJSON; layerIndicesByIRId; diagnostics: ConversionDiagnostic[] }`。
 
 ### `extractLottieFromZip(zipData)`

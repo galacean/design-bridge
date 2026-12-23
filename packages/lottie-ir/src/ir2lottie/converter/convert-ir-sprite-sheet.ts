@@ -1,6 +1,7 @@
 import { IREndBehavior, type IRImageLayer } from '@galacean/animation-ir';
 import type { AnimatedProperty, Layer } from '@lottie-animation-community/lottie-types';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
+import { resolveImageAssetNaturalDimensions } from '../../common/image-dimensions';
 import { roundLottieNumber } from './convert-ir-keyframe';
 import { acquireLottieImageAssetRef, allocateUniqueAssetId } from '../generator/build-lottie-assets';
 import type { CompositionExportContext, LottiePrecompAssetEntry } from '../types';
@@ -42,22 +43,40 @@ export function buildSpriteSheetPrecompAsset(
   const uprightSheetWidth = columns * viewportWidth;
   const uprightSheetHeight = rows * viewportHeight;
 
-  const imageAssetWidth = rotated
+  const virtualAssetWidth = rotated
     ? uprightSheetHeight / rectW
     : uprightSheetWidth / rectW;
-  const imageAssetHeight = rotated
+  const virtualAssetHeight = rotated
     ? uprightSheetWidth / rectH
     : uprightSheetHeight / rectH;
 
+  const irAsset = ctx.assetPool.imageAssetByIRId.get(layer.content.assetId);
+  const naturalDimensions = irAsset != null
+    ? resolveImageAssetNaturalDimensions(irAsset, ctx.imageDimensions, ctx.preservedData)
+    : undefined;
+
   const imageAssetRef = acquireLottieImageAssetRef({
     irAssetId: layer.content.assetId,
-    width: imageAssetWidth,
-    height: imageAssetHeight,
-    preserveAspectRatio: 'none',
+    width: naturalDimensions?.width ?? virtualAssetWidth,
+    height: naturalDimensions?.height ?? virtualAssetHeight,
+    ...(naturalDimensions == null && { preserveAspectRatio: 'none' }),
     allowPreservedDimensions: false,
     assetPool: ctx.assetPool,
     preservedData: ctx.preservedData,
   });
+
+  const scaleX = naturalDimensions != null
+    ? roundLottieNumber((virtualAssetWidth / imageAssetRef.width) * 100)
+    : 100;
+  const scaleY = naturalDimensions != null
+    ? roundLottieNumber((virtualAssetHeight / imageAssetRef.height) * 100)
+    : 100;
+  const effectiveAssetWidth = naturalDimensions != null
+    ? imageAssetRef.width * (scaleX / 100)
+    : imageAssetRef.width;
+  const effectiveAssetHeight = naturalDimensions != null
+    ? imageAssetRef.height * (scaleY / 100)
+    : imageAssetRef.height;
 
   const visibleDuration = Math.max(1, effectiveOp - layer.time.inFrame);
   const localDuration = layer.endBehavior === IREndBehavior.Continue
@@ -80,8 +99,8 @@ export function buildSpriteSheetPrecompAsset(
     }
 
     return [
-      roundLottieNumber(-(u * imageAssetRef.width + colIndex * viewportWidth)),
-      roundLottieNumber(-(v * imageAssetRef.height + rowIndex * viewportHeight)),
+      roundLottieNumber(-(u * effectiveAssetWidth + colIndex * viewportWidth)),
+      roundLottieNumber(-(v * effectiveAssetHeight + rowIndex * viewportHeight)),
       0,
     ];
   };
@@ -127,7 +146,7 @@ export function buildSpriteSheetPrecompAsset(
       r: { a: 0, k: rotationValue },
       p: positionProperty,
       a: anchor,
-      s: { a: 0, k: [100, 100, 100] },
+      s: { a: 0, k: [scaleX, scaleY, 100] },
     },
     ao: 0,
     ip: 0,

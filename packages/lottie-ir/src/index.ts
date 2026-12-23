@@ -5,7 +5,7 @@ export { LottieConverterError, LOTTIE_CONVERTER_ERROR_CODES } from './common/con
 
 export type { LottieConverterErrorCode } from './common/converter-error';
 export type {
-  IRToLottieOptions, IRToLottieResult, LottieJSON, LottieToIROptions, LottieToIRResult,
+  IRToLottieImageDimensions, IRToLottieOptions, IRToLottieResult, LottieJSON, LottieToIROptions, LottieToIRResult,
   LottieZipResources,
 } from './conversion';
 export type { LottieToIRPreservedData } from './preserved-data';
