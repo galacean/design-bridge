@@ -9,8 +9,7 @@ import type {
   RGBAColorValue,
   TimelineAssetData,
 } from '@galacean/effects-specification';
-import { DataType, EndBehavior, JSONSceneVersion } from '@galacean/effects-specification';
-import { DEFAULT_CAMERA_FOV, DEFAULT_CAMERA_Z, DEFAULT_CLIP_MODE } from '../common/coordinate-mapping';
+import { DataType, EndBehavior, ItemType, JSONSceneVersion } from '@galacean/effects-specification';
 import { toDataPath } from '../common/data-path';
 import { createId } from '../common/id';
 import { normalizeJSONValue } from '../common/json-normalization';
@@ -40,19 +39,34 @@ export function assembleGEScene(
   const sourceCompositionById = new Map(irScene.compositions.map(comp => [comp.id, comp] as const));
   const compositions: Array<CompositionData & Record<string, unknown>> = [];
 
-  for (const { id, ir, itemBindings, items } of generatedCompositions) {
+  for (const { id, ir, camera, itemBindings, items } of generatedCompositions) {
     const itemById = new Map(items.map(item => [item.id, item]));
+    const layerById = new Map(ir.layers.map(layer => [layer.id, layer] as const));
     const children: DataPath[] = [];
     const sourceInPoint = sourceCompositionById.get(ir.id)?.inPoint ?? ir.inPoint;
     const inPointShiftSeconds = (ir.inPoint - sourceInPoint) / ir.frameRate;
 
     for (const binding of itemBindings) {
+      if (binding.isTopologyEpoch === true) {
+        continue;
+      }
+      const layer = binding.layerId == null ? undefined : layerById.get(binding.layerId);
       const item = itemById.get(binding.itemId);
       const timing = binding.layerId == null ? undefined
         : preservedData?.compositionBindings[ir.id]?.layerDataById[binding.layerId]?.itemTiming;
 
       if (item != null && timing != null) {
-        item.duration = timing.duration;
+        if (layer?.type === 'particle') {
+          if (item.type === ItemType.particle) {
+            const expectedFrames = layer.content.duration ?? (layer.time.outFrame - layer.time.inFrame);
+
+            if (Math.abs(timing.duration * ir.frameRate - expectedFrames) <= 1e-3) {
+              item.duration = timing.duration;
+            }
+          }
+        } else {
+          item.duration = timing.duration;
+        }
         item.delay = roundNumber(timing.delay - inPointShiftSeconds, 4);
       }
     }
@@ -83,10 +97,16 @@ export function assembleGEScene(
     collector.miscs.push(timelineAsset);
 
     const compositionComponentId = createId();
-    const sceneBindings = timelineBindings.map(binding => ({
-      key: toDataPath(binding.objectBindingTrackId),
-      value: toDataPath(binding.itemId),
-    }));
+    const sceneBindings = timelineBindings.flatMap(binding => [
+      {
+        key: toDataPath(binding.objectBindingTrackId),
+        value: toDataPath(binding.itemId),
+      },
+      ...(binding.componentBindings ?? []).map(componentBinding => ({
+        key: toDataPath(componentBinding.objectBindingTrackId),
+        value: toDataPath(componentBinding.componentId),
+      })),
+    ]);
 
     sceneBindings.push(...restoreComponentTimelines(
       collector, ir, itemBindings, preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
@@ -101,22 +121,17 @@ export function assembleGEScene(
 
     collector.components.push(compositionComponent);
 
+    const isEntryComposition = id === irScene.entryCompositionId;
     const composition: CompositionData & Record<string, unknown> = {
       id,
       name: ir.name ?? ir.id,
-      duration: id === irScene.entryCompositionId && duration != null ? duration : deriveDuration(ir),
-      startTime: ir.inPoint / ir.frameRate,
+      duration: isEntryComposition && duration != null ? duration : deriveDuration(ir),
+      // Entry composition items and timeline clips are shifted relative to ir.inPoint ([0, duration]);
+      // effects-core evaluates the root timeline at [startTime, startTime + duration], so entry startTime must be 0.
+      startTime: isEntryComposition ? 0 : ir.inPoint / ir.frameRate,
       endBehavior: mapCompositionEndBehavior(ir.endBehavior),
       previewSize: [ir.width, ir.height],
-      camera: {
-        fov: DEFAULT_CAMERA_FOV,
-        far: 40,
-        near: 0.1,
-        clipMode: DEFAULT_CLIP_MODE,
-        position: [0, 0, DEFAULT_CAMERA_Z],
-        rotation: [0, 0, 0],
-        ...preservedData?.compositionBindings[ir.id]?.camera,
-      },
+      camera,
       components: [toDataPath(compositionComponentId)],
       children,
     };

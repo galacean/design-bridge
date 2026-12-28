@@ -8,8 +8,15 @@ import type {
   IRVec3,
 } from '@galacean/animation-ir';
 import { ValueType } from '@galacean/effects-specification';
-import { convert3dTo2dPoint } from '../../common/coordinate-mapping';
-import { parseBezierKeyframes, parsePositionTimingKeyframes } from './keyframe';
+import { convert3dTo2dPoint, negateIRScalarProperty, normalizeZero } from '../../common/coordinate-mapping';
+import { clampUnit } from '../../common/math';
+import {
+  parseBezierKeyframes,
+  parseHermiteKeyframes,
+  parseLinearKeyframes,
+  parsePositionTimingKeyframes,
+} from './keyframe';
+import { resolveSharedSchedule } from './parse-property-track-curves';
 import type { GESceneContext } from '../types';
 
 const POSITION_EPSILON = 1e-6;
@@ -80,8 +87,24 @@ export function parseOpacityAnimation(
   }
 
   const opacity = colorOverLifetime['opacity'] as unknown[] | undefined;
+  const parsed = parseScalarChannel(opacity, startFrame, endFrame);
 
-  return parseScalarChannel(opacity, startFrame, endFrame);
+  return parsed == null ? undefined : clampUnitScalarProperty(parsed);
+}
+
+function clampUnitScalarProperty(property: IRAnimatedProperty<number>): IRAnimatedProperty<number> {
+  if (property.type === 'static') {
+    return { type: 'static', value: clampUnit(property.value) };
+  }
+
+  return {
+    type: 'keyframed',
+    keyframes: property.keyframes.map(keyframe => ({
+      ...keyframe,
+      value: clampUnit(keyframe.value),
+      ...(keyframe.endValue != null && { endValue: clampUnit(keyframe.endValue) }),
+    })),
+  };
 }
 
 function parsePositionAnimation(
@@ -121,6 +144,8 @@ function parsePositionAnimation(
         baseWorldPosition[2] + (typeof point[2] === 'number' ? point[2] : 0),
         ctx.width,
         ctx.height,
+        ctx.ratio,
+        ctx.cameraOffset,
       ),
     };
   }
@@ -169,6 +194,8 @@ function parsePositionAnimation(
       baseWorldPosition[2] + (pathPoint[2] ?? 0),
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      ctx.cameraOffset,
     );
 
     let outgoingSpatialTangent: IRSpatialTangent | undefined;
@@ -190,6 +217,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (startPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const endPathPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + endPathPoint[0],
@@ -197,6 +226,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (endPathPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const firstControlPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + firstControlPoint[0],
@@ -204,6 +235,8 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (firstControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
         const secondControlPoint2d = convert3dTo2dPoint(
           baseWorldPosition[0] + secondControlPoint[0],
@@ -211,16 +244,18 @@ function parsePositionAnimation(
           baseWorldPosition[2] + (secondControlPoint[2] ?? 0),
           ctx.width,
           ctx.height,
+          ctx.ratio,
+          ctx.cameraOffset,
         );
+        const outDx = normalizeZero(firstControlPoint2d[0] - startPathPoint2d[0]);
+        const outDy = normalizeZero(firstControlPoint2d[1] - startPathPoint2d[1]);
+        const outDz = normalizeZero(firstControlPoint2d[2] - startPathPoint2d[2]);
+        const inDx = normalizeZero(secondControlPoint2d[0] - endPathPoint2d[0]);
+        const inDy = normalizeZero(secondControlPoint2d[1] - endPathPoint2d[1]);
+        const inDz = normalizeZero(secondControlPoint2d[2] - endPathPoint2d[2]);
 
-        outgoingSpatialTangent = [
-          firstControlPoint2d[0] - startPathPoint2d[0],
-          firstControlPoint2d[1] - startPathPoint2d[1],
-        ];
-        nextIncomingSpatialTangent = [
-          secondControlPoint2d[0] - endPathPoint2d[0],
-          secondControlPoint2d[1] - endPathPoint2d[1],
-        ];
+        outgoingSpatialTangent = Math.abs(outDz) > POSITION_EPSILON ? [outDx, outDy, outDz] : [outDx, outDy];
+        nextIncomingSpatialTangent = Math.abs(inDz) > POSITION_EPSILON ? [inDx, inDy, inDz] : [inDx, inDy];
       }
     }
 
@@ -374,7 +409,7 @@ function parseRotationAnimation(
   const xData = rotationOverLifetime['x'] as unknown[] | undefined;
   const yData = rotationOverLifetime['y'] as unknown[] | undefined;
   const zData = rotationOverLifetime['z'] as unknown[] | undefined;
-  const x = separateAxes ? parseScalarChannel(xData, startFrame, endFrame) : undefined;
+  const x = separateAxes ? negateIRScalarProperty(parseScalarChannel(xData, startFrame, endFrame)) : undefined;
   const y = separateAxes ? parseScalarChannel(yData, startFrame, endFrame) : undefined;
   const z = parseScalarChannel(zData, startFrame, endFrame);
 
@@ -422,31 +457,26 @@ function parseScaleAnimation(
   if (!animatedAxes.every(animation => scalarAnimationIsContinuous(animation))) {
     return undefined;
   }
-  if (!scaleAnimationFramesAreAligned(animatedAxes)) {
+  const resolved = resolveSharedSchedule(
+    animatedAxes.map(animation => animation.keyframes),
+    0.002,
+  );
+
+  if (resolved == null) {
     return undefined;
   }
 
-  const template = animatedAxes[0];
-  const segmentHandles: ScaleSegmentHandles[] = [];
-
-  for (let index = 0; index < template.keyframes.length - 1; index++) {
-    const handles = resolveScaleSegmentHandles(animatedAxes, index);
-
-    if (handles == null) {
-      return undefined;
-    }
-    segmentHandles.push(handles);
-  }
-
-  const keyframes: IRKeyframe<IRVec3>[] = template.keyframes.map((keyframe, index) => ({
-    frame: keyframe.frame,
-    value: [readScaleAxisValue(axes[0], index), readScaleAxisValue(axes[1], index), readScaleAxisValue(axes[2], index)],
-    ...(segmentHandles[index - 1]?.inTangent != null && {
-      inTangent: segmentHandles[index - 1].inTangent,
-    }),
-    ...(segmentHandles[index]?.outTangent != null && {
-      outTangent: segmentHandles[index].outTangent,
-    }),
+  let cursor = 0;
+  const alignedAxes = axes.map(axis => (axis.animation != null ? resolved.alignedLists[cursor++] : undefined));
+  const keyframes: IRKeyframe<IRVec3>[] = resolved.schedule.map((refKf, index) => ({
+    frame: refKf.frame,
+    value: [
+      alignedAxes[0]?.[index].value ?? axes[0].staticValue,
+      alignedAxes[1]?.[index].value ?? axes[1].staticValue,
+      alignedAxes[2]?.[index].value ?? axes[2].staticValue,
+    ],
+    ...(refKf.inTangent != null && { inTangent: refKf.inTangent }),
+    ...(refKf.outTangent != null && { outTangent: refKf.outTangent }),
   }));
 
   return { type: 'keyframed', keyframes };
@@ -457,11 +487,6 @@ type ScalarKeyframedProperty = Extract<IRAnimatedProperty<number>, { type: 'keyf
 interface ScaleAxis {
   staticValue: number;
   animation?: ScalarKeyframedProperty;
-}
-
-interface ScaleSegmentHandles {
-  outTangent?: IRBezierHandle;
-  inTangent?: IRBezierHandle;
 }
 
 function parseLinearMovementPositionAnimation(
@@ -493,42 +518,39 @@ function parseLinearMovementPositionAnimation(
         baseWorldPosition[2] + axes[2].staticValue,
         ctx.width,
         ctx.height,
+        ctx.ratio,
+        ctx.cameraOffset,
       ),
     };
   }
 
-  if (!animatedAxes.every(animation => scalarAnimationIsContinuous(animation)) ||
-    !scaleAnimationFramesAreAligned(animatedAxes)) {
+  if (!animatedAxes.every(animation => scalarAnimationIsContinuous(animation))) {
+    return undefined;
+  }
+  const resolved = resolveSharedSchedule(
+    animatedAxes.map(animation => animation.keyframes),
+    Math.max(1.5e-4, 0.25 * ctx.ratio),
+  );
+
+  if (resolved == null) {
     return undefined;
   }
 
-  const template = animatedAxes[0];
-  const segmentHandles: ScaleSegmentHandles[] = [];
-
-  for (let index = 0; index < template.keyframes.length - 1; index++) {
-    const handles = resolveScaleSegmentHandles(animatedAxes, index);
-
-    if (handles == null) {
-      return undefined;
-    }
-    segmentHandles.push(handles);
-  }
-
-  const keyframes: IRKeyframe<IRVec3>[] = template.keyframes.map((keyframe, index) => ({
-    frame: keyframe.frame,
+  let cursor = 0;
+  const alignedAxes = axes.map(axis => (axis.animation != null ? resolved.alignedLists[cursor++] : undefined));
+  const keyframes: IRKeyframe<IRVec3>[] = resolved.schedule.map((refKf, index) => ({
+    frame: refKf.frame,
     value: convert3dTo2dPoint(
-      baseWorldPosition[0] + readScaleAxisValue(axes[0], index),
-      baseWorldPosition[1] + readScaleAxisValue(axes[1], index),
-      baseWorldPosition[2] + readScaleAxisValue(axes[2], index),
+      baseWorldPosition[0] + (alignedAxes[0]?.[index].value ?? axes[0].staticValue),
+      baseWorldPosition[1] + (alignedAxes[1]?.[index].value ?? axes[1].staticValue),
+      baseWorldPosition[2] + (alignedAxes[2]?.[index].value ?? axes[2].staticValue),
       ctx.width,
       ctx.height,
+      ctx.ratio,
+      ctx.cameraOffset,
     ),
-    ...(segmentHandles[index - 1]?.inTangent != null && {
-      inTangent: segmentHandles[index - 1].inTangent,
-    }),
-    ...(segmentHandles[index]?.outTangent != null && {
-      outTangent: segmentHandles[index].outTangent,
-    }),
+    ...(refKf.inTangent != null && { inTangent: refKf.inTangent }),
+    ...(refKf.outTangent != null && { outTangent: refKf.outTangent }),
   }));
 
   return { type: 'keyframed', keyframes };
@@ -561,71 +583,6 @@ function scalarAnimationIsContinuous(animation: ScalarKeyframedProperty): boolea
   });
 }
 
-function scaleAnimationFramesAreAligned(animations: ScalarKeyframedProperty[]): boolean {
-  const template = animations[0];
-
-  return animations.every(
-    animation =>
-      animation.keyframes.length === template.keyframes.length &&
-      animation.keyframes.every((keyframe, index) => Math.abs(keyframe.frame - template.keyframes[index].frame) < 1e-6),
-  );
-}
-
-function resolveScaleSegmentHandles(
-  animations: ScalarKeyframedProperty[],
-  index: number,
-): ScaleSegmentHandles | undefined {
-  let selected: ScaleSegmentHandles | undefined;
-
-  for (const animation of animations) {
-    const keyframe = animation.keyframes[index];
-    const next = animation.keyframes[index + 1];
-    const endValue = keyframe.endValue ?? next.value;
-
-    if (scalarValuesEqual(keyframe.value, endValue)) {
-      continue;
-    }
-
-    const candidate: ScaleSegmentHandles = {
-      ...(keyframe.outTangent != null && { outTangent: keyframe.outTangent }),
-      ...(next.inTangent != null && { inTangent: next.inTangent }),
-    };
-
-    if (selected != null && !scaleSegmentHandlesEqual(selected, candidate)) {
-      return undefined;
-    }
-    selected = candidate;
-  }
-
-  if (selected != null) {
-    return selected;
-  }
-
-  const keyframe = animations[0].keyframes[index];
-  const next = animations[0].keyframes[index + 1];
-
-  return {
-    ...(keyframe.outTangent != null && { outTangent: keyframe.outTangent }),
-    ...(next.inTangent != null && { inTangent: next.inTangent }),
-  };
-}
-
-function scaleSegmentHandlesEqual(left: ScaleSegmentHandles, right: ScaleSegmentHandles): boolean {
-  return bezierHandlesEqual(left.outTangent, right.outTangent) && bezierHandlesEqual(left.inTangent, right.inTangent);
-}
-
-function bezierHandlesEqual(left: IRBezierHandle | undefined, right: IRBezierHandle | undefined): boolean {
-  if (left == null || right == null) {
-    return left === right;
-  }
-
-  return Math.abs(left.x - right.x) < 1e-6 && Math.abs(left.y - right.y) < 1e-6;
-}
-
-function readScaleAxisValue(axis: ScaleAxis, index: number): number {
-  return axis.animation?.keyframes[index]?.value ?? axis.staticValue;
-}
-
 function scalarValuesEqual(left: number, right: number): boolean {
   return Math.abs(left - right) < 1e-6;
 }
@@ -635,6 +592,9 @@ function parseScalarChannel(
   startFrame: number,
   endFrame: number,
 ): IRAnimatedProperty<number> | undefined {
+  if (typeof data === 'number' && Number.isFinite(data)) {
+    return { type: 'static', value: data };
+  }
   if (data == null || !Array.isArray(data) || data.length < 2) {
     return undefined;
   }
@@ -647,19 +607,28 @@ function parseScalarChannel(
     return typeof value === 'number' && Number.isFinite(value) ? { type: 'static', value } : undefined;
   }
 
-  if (valueType === ValueType.BEZIER_CURVE) {
-    const curves = data[1];
+  const payload = data[1];
 
-    if (!Array.isArray(curves)) {
-      return undefined;
-    }
-
-    const keyframes = parseBezierKeyframes(curves, startFrame, endFrame);
-
-    if (keyframes.length >= 2) {
-      return { type: 'keyframed', keyframes };
-    }
+  if (!Array.isArray(payload)) {
+    return undefined;
   }
 
-  return undefined;
+  let keyframes: IRKeyframe<number>[] | undefined;
+
+  if (valueType === ValueType.BEZIER_CURVE) {
+    keyframes = parseBezierKeyframes(payload, startFrame, endFrame);
+  } else if (valueType === ValueType.LINE) {
+    keyframes = parseLinearKeyframes(payload, startFrame, endFrame);
+  } else if (valueType === ValueType.CURVE) {
+    keyframes = parseHermiteKeyframes(payload, startFrame, endFrame);
+  }
+
+  if (keyframes == null || keyframes.length === 0) {
+    return undefined;
+  }
+  if (keyframes.length === 1) {
+    return { type: 'static', value: keyframes[0].value };
+  }
+
+  return { type: 'keyframed', keyframes };
 }

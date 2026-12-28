@@ -35,7 +35,7 @@ documentation frontend. Package READMEs describe public APIs and runtime require
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Start the conversion workbench at `http://localhost:8080` |
+| `pnpm dev` | Start the conversion workbench at port 8080, trying successive ports if occupied |
 | `pnpm dev:site` | Start the documentation site at `http://localhost:8081` |
 
 The documentation site runs independently of conversion package builds.
@@ -62,11 +62,17 @@ pnpm --filter @galacean/dsl-ir exec vitest run tests/dsl2ir/convert.test.ts
 | `pnpm lint` | Repository ESLint checks |
 | `pnpm check:ts` | Root TypeScript configuration, including package, frontend, and test sources |
 | `pnpm test` | Recursively run every child workspace's `test` script |
+| `pnpm test:frame` | Open and run the three frame comparisons in parallel |
 | `pnpm --filter site check` | Type-check the site with its own TypeScript configuration |
 
 The root TypeScript check uses `tsconfig.check.json`, not each package's build configuration. It excludes `dist/`,
 `node_modules/`, `site/data/`, and `tmp/`; JavaScript checking is not enabled. The site's separate check can require
 built package declarations because its TypeScript configuration resolves public package entries.
+
+`pnpm test:frame` starts a Vite server and opens the three frame comparison pages in parallel, exiting once all three
+finish. `pnpm test:frame --max=1` limits each frame suite to its first input.
+Frame tests require access to the configured manifest URLs and Mocha/Chai.
+See the [workbench README](../web-packages/README.md#run-locally) for browser lifecycle details.
 
 Documentation-only changes normally need link, anchor, and formatting checks rather than tests or builds.
 Changes to exports, bundling, dependencies, or published resources require the affected package build and its

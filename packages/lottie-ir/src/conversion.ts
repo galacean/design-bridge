@@ -44,10 +44,23 @@ export interface LottieToIRResult {
   diagnostics: ConversionDiagnostic[];
 }
 
+/** Natural pixel dimensions for an `IRImageAsset`. */
+export interface IRToLottieImageDimensions {
+  width: number;
+  height: number;
+}
+
 /** Export settings for lowering an Animation IR Scene to Lottie JSON. */
 export interface IRToLottieOptions {
   /** Paired Lottie data; reconcile it with `updateLottieToIRPreservedData` after editing the imported IR. */
   preservedData?: LottieToIRPreservedData;
+  /**
+   * Optional natural pixel dimensions keyed by `IRImageAsset.id` or image resource URL.
+   * When available for a `sourceRect` or `spriteSheet` asset (via this map, embedded image headers,
+   * or preserved Lottie dimensions), the exported Lottie `Asset.Image` preserves its natural `w`/`h`
+   * without `pr: "none"` and scales via the inner layer's `ks.s` for consistent cross-renderer alignment.
+   */
+  imageDimensions?: Readonly<Record<string, IRToLottieImageDimensions>>;
 }
 
 /** Result of lowering a normalized Animation IR Scene to a Lottie JSON object. */

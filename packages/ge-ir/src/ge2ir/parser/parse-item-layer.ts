@@ -3,18 +3,20 @@ import type {
   IRRotation, IRShapeLayer, IRSolidLayer, IRTextLayer, IRTransform, IRVec3,
 } from '@galacean/animation-ir';
 import { isIRId } from '@galacean/animation-ir/validator';
-import {
-  ItemType, type EndBehavior,
-} from '@galacean/effects-specification';
-import { DEFAULT_CAMERA_Z, get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
-import { rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
+import { BlendingMode, ItemType, type EndBehavior } from '@galacean/effects-specification';
+import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { resolveGETextRuntimeBounds, rotateAnchorOffsetForParentedVisual } from '../../common/anchor-mapping';
 import { createId } from '../../common/id';
 import { resolveDataPathId } from '../../common/data-path';
 import { isRecord, normalizeJSONValue } from '../../common/json-normalization';
+import {
+  hasPreservedCustomVertexTrack, hasPreservedShapeTransformTrack,
+} from '../../common/shape-timeline-paths';
 import { mapEndBehaviorToIR, mapLayerTimingToIR } from '../mapping';
 import type { GESceneContext } from '../types';
 import { parseOpacityAnimation, parseTransformAnimation } from './animation';
 import { parseComponent, parseItemMaskComponent } from './component';
+import { parseShapeComponentTimeline } from './parse-shape-timeline';
 import { parseComponentTimeline, parseTimeline } from './timeline';
 import { parseStaticTransform } from './transform';
 import type { EffectsLayerPreservedData } from '../../preserved-data';
@@ -22,6 +24,7 @@ import type { EffectsLayerPreservedData } from '../../preserved-data';
 export interface ParsedItemLayer {
   layer: IRLayer;
   preservedData: EffectsLayerPreservedData;
+  placementBounds?: IRLayer['localBounds'];
 }
 
 /** Parse one GE item and its referenced component data into an IR layer. */
@@ -40,7 +43,11 @@ export function parseItemToLayer(
 
   const time = mapLayerTimingToIR(delay, duration, ctx.frameRate, ctx.inPoint);
 
-  const componentData = parseComponent(item, ctx);
+  const componentData = parseComponent(
+    item,
+    ctx,
+    time.outFrame - time.inFrame,
+  );
   const visible = (item['visible'] as boolean | undefined) !== false && (componentData?.enabled ?? true);
   const topLevelRefId = typeof item['refId'] === 'string' ? item['refId'] : undefined;
   let type: IRLayerType | undefined;
@@ -69,8 +76,6 @@ export function parseItemToLayer(
   if (type === 'particle' && componentData?.particle == null) {
     return undefined;
   }
-  const precompContent =
-    type === 'precomp' && isRecord(item['content']) ? item['content'] : undefined;
   const precompCompositionId = typeof topLevelRefId === 'string'
     ? ctx.compositionIdBySourceId.get(topLevelRefId)
     : undefined;
@@ -104,6 +109,7 @@ export function parseItemToLayer(
       : type === 'particle'
       ? { x: 0, y: 0, width: ctx.width, height: ctx.height }
       : undefined);
+  let resolvedLocalBounds = localBounds;
 
   if (type === 'particle' && itemSize == null) {
     ctx.diagnostics.push({
@@ -116,9 +122,11 @@ export function parseItemToLayer(
       message: 'Particle item has no display size; Composition bounds were used as source-neutral authoring bounds.',
     });
   }
-  const precompReferencedRatio = type === 'precomp' && localBounds != null &&
-    localBounds.width > 0 && localBounds.height > 0
-    ? get2dTo3dRatio(localBounds.width, localBounds.height)
+  const precompReferencedRatio = type === 'precomp'
+    ? (precompReferencedSize?.ratio ??
+      (localBounds != null && localBounds.width > 0 && localBounds.height > 0
+        ? get2dTo3dRatio(localBounds.width, localBounds.height)
+        : ctx.ratio))
     : ctx.ratio;
   const precompIntrinsicScale = type === 'precomp' && precompReferencedRatio > 0
     ? ctx.ratio / precompReferencedRatio
@@ -284,7 +292,7 @@ export function parseItemToLayer(
     }
   }
 
-  if (itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
+  if (type !== 'particle' && itemSize != null && (itemSize.x < 0 || itemSize.y < 0)) {
     const signs = [Math.sign(itemSize.x), Math.sign(itemSize.y), 1];
     const scale = transform?.scale ?? { type: 'static' as const, value: [1, 1, 1] as [number, number, number] };
     const reflect = (value: [number, number, number]): [number, number, number] =>
@@ -306,7 +314,7 @@ export function parseItemToLayer(
 
   let rawColorOverLifetime: Record<string, unknown> | undefined;
 
-  if (type !== 'particle' && timeline?.spriteColorAsset != null) {
+  if (type !== 'particle' && type !== 'shape' && timeline?.spriteColorAsset != null) {
     const opacity = parseOpacityAnimation(timeline.spriteColorAsset, time.inFrame, time.outFrame);
 
     if (opacity != null) {
@@ -325,6 +333,8 @@ export function parseItemToLayer(
 
   // Renderer anchor metadata preserves the IR anchor relative to normalized local bounds.
   // Item position carries GE's bounds-center compensation for every visual layer, including Text.
+  let visualPlacementBounds = localBounds;
+
   if (type === 'precomp' && localBounds != null) {
     const anchorX = localBounds.x + localBounds.width / 2 + precompLocalAnchor[0] / precompReferencedRatio;
     const anchorY = localBounds.y + localBounds.height / 2 - precompLocalAnchor[1] / precompReferencedRatio;
@@ -337,11 +347,52 @@ export function parseItemToLayer(
       type: 'static',
       value: [anchorX, anchorY, 0],
     };
-  } else if (type !== 'null' && localBounds != null) {
-    const layerWidth = localBounds.width;
-    const layerHeight = localBounds.height;
+  } else if (type !== 'null' && type !== 'particle' && localBounds != null) {
+    const textFontStyle = type === 'text' && componentData?.text != null
+      ? ctx.fontAssetById.get(componentData.text.fontAssetId)?.style
+      : undefined;
+    let placementBounds = localBounds;
+
+    if (type === 'text' && componentData?.text != null) {
+      const runtimeFromTextBounds = textBounds != null
+        ? resolveGETextRuntimeBounds(textBounds, componentData.text, textFontStyle)
+        : undefined;
+      const fontOffset = runtimeFromTextBounds != null && textBounds != null
+        ? runtimeFromTextBounds.width - textBounds.width
+        : 0;
+      // Native GE scenes may serialize `item.transform.size.x` already including italic `fontOffset`;
+      // avoid adding `fontOffset` a second time and restore unpadded `textBounds.width` on `layer.localBounds`.
+      const sizeAlreadyIncludesFontOffset =
+        itemSize != null &&
+        textBounds != null &&
+        runtimeFromTextBounds != null &&
+        fontOffset > 1e-3 &&
+        Math.abs(localBounds.width - runtimeFromTextBounds.width) <= Math.min(0.5, fontOffset * 0.5) &&
+        Math.abs(localBounds.width - runtimeFromTextBounds.width) < Math.abs(localBounds.width - textBounds.width);
+
+      if (sizeAlreadyIncludesFontOffset && textBounds != null) {
+        resolvedLocalBounds = { ...localBounds, width: textBounds.width };
+      }
+
+      placementBounds = sizeAlreadyIncludesFontOffset && textBounds != null
+        ? {
+            x: localBounds.x,
+            y: localBounds.y,
+            width: localBounds.width,
+            height: Math.max(localBounds.height, textBounds.height),
+          }
+        : resolveGETextRuntimeBounds(
+            localBounds,
+            componentData.text,
+            textFontStyle,
+            textBounds?.height ?? localBounds.height,
+          );
+    }
+    visualPlacementBounds = placementBounds;
+    const layerWidth = placementBounds.width;
+    const layerHeight = placementBounds.height;
     const anchorScale = componentData?.anchorScale ?? [0.5, 0.5];
-    const anchorInfo = deriveAnchorFromScale(anchorScale, localBounds);
+    const anchorInfo = deriveAnchorFromScale(anchorScale, placementBounds);
     const { anchorX, anchorY } = anchorInfo;
     const [anchorOffsetX, anchorOffsetY] = rotateAnchorOffsetForParentedVisual(
       type,
@@ -370,8 +421,8 @@ export function parseItemToLayer(
           : [1, 1, 1];
       const scaleX = scale[0] ?? 1;
       const scaleY = scale[1] ?? 1;
-      const anchorDiffX = anchorX - (localBounds.x + layerWidth / 2);
-      const anchorDiffY = anchorY - (localBounds.y + layerHeight / 2);
+      const anchorDiffX = anchorX - (placementBounds.x + layerWidth / 2);
+      const anchorDiffY = anchorY - (placementBounds.y + layerHeight / 2);
       const anchorOffCenter = Math.abs(anchorDiffX) > 0.5 || Math.abs(anchorDiffY) > 0.5;
       const hasStaticScale = !(scaleX === 1 && scaleY === 1);
 
@@ -383,12 +434,11 @@ export function parseItemToLayer(
         scaleAdjustY = anchorDiffY * (1 - scaleY);
       }
 
+      const totalX = anchorOffsetX + scaleAdjustX;
+      const totalY = anchorOffsetY + scaleAdjustY;
+
       if (rawTransformPreservedData?.transformBasePosition != null) {
         const basePos = rawTransformPreservedData.transformBasePosition;
-        const depthScale = (DEFAULT_CAMERA_Z - basePos[2]) / DEFAULT_CAMERA_Z;
-        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
 
         if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
           rawTransformPreservedData.transformBasePosition = [
@@ -400,33 +450,19 @@ export function parseItemToLayer(
       }
 
       if (position.type === 'static') {
-        // Scale compensation is a world-space offset, outside perspective projection.
-        const depthScale = (DEFAULT_CAMERA_Z - position.value[2]) / DEFAULT_CAMERA_Z;
-        const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-        const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-        const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
-
         if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
           transform.position = subtractStaticPositionOffset(position, totalX, totalY);
         }
-      } else if (Math.abs(anchorOffsetX) > 1e-6 || Math.abs(anchorOffsetY) > 1e-6 ||
-        Math.abs(scaleAdjustX) > 1e-6 || Math.abs(scaleAdjustY) > 1e-6) {
+      } else if (Math.abs(totalX) > 1e-6 || Math.abs(totalY) > 1e-6) {
         transform.position = {
           type: 'keyframed',
-          keyframes: position.keyframes.map(kf => {
-            const depthScale = (DEFAULT_CAMERA_Z - kf.value[2]) / DEFAULT_CAMERA_Z;
-            const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-            const totalX = anchorOffsetX + scaleAdjustX / effectiveDepthScale;
-            const totalY = anchorOffsetY + scaleAdjustY / effectiveDepthScale;
-
-            return {
-              ...kf,
-              value: [kf.value[0] - totalX, kf.value[1] - totalY, kf.value[2]],
-              ...(kf.endValue != null && {
-                endValue: [kf.endValue[0] - totalX, kf.endValue[1] - totalY, kf.endValue[2]] as IRVec3,
-              }),
-            };
-          }),
+          keyframes: position.keyframes.map(kf => ({
+            ...kf,
+            value: [kf.value[0] - totalX, kf.value[1] - totalY, kf.value[2]],
+            ...(kf.endValue != null && {
+              endValue: [kf.endValue[0] - totalX, kf.endValue[1] - totalY, kf.endValue[2]] as IRVec3,
+            }),
+          })),
         };
       }
     }
@@ -444,7 +480,7 @@ export function parseItemToLayer(
     ...(layerEndBehavior != null && { endBehavior: layerEndBehavior }),
     visible,
     transform,
-    localBounds,
+    localBounds: resolvedLocalBounds,
   } as IRLayer;
 
   if (type === 'image' && componentData?.imageAssetId != null) {
@@ -477,8 +513,30 @@ export function parseItemToLayer(
   if (type === 'text' && text != null) {
     (layer as IRTextLayer).content = text;
   }
+  const GEComponentId = componentData?.GEComponentId;
+  const sourceComponent = GEComponentId == null ? undefined : ctx.componentById.get(GEComponentId);
+  let consumedShapeTrackIds: ReadonlySet<string> | undefined;
+
   if (type === 'shape') {
-    (layer as IRShapeLayer).content = { shapes: componentData?.shapes ?? [] };
+    const rawShapes = componentData?.shapes ?? [];
+
+    if (rawShapes.length === 1 && GEComponentId != null && sourceComponent != null) {
+      const applied = parseShapeComponentTimeline({
+        shape: rawShapes[0],
+        component: sourceComponent,
+        componentId: GEComponentId,
+        inFrame: time.inFrame,
+        outFrame: time.outFrame,
+        fillIndexMap: componentData?.shapeFillIndexMap,
+        strokeIndexMap: componentData?.shapeStrokeIndexMap,
+        ctx,
+      });
+
+      (layer as IRShapeLayer).content = { shapes: [applied.shape] };
+      consumedShapeTrackIds = applied.consumedTrackIds;
+    } else {
+      (layer as IRShapeLayer).content = { shapes: rawShapes };
+    }
   }
   if (type === 'particle' && componentData?.particle != null) {
     (layer as IRParticleLayer).content = componentData.particle;
@@ -486,10 +544,11 @@ export function parseItemToLayer(
   if (componentData?.blendMode != null) {
     layer.blendMode = componentData.blendMode;
   }
-  const maskOrigin: [number, number] = type === 'shape'
+  const maskOriginBounds = type === 'text' ? visualPlacementBounds : localBounds;
+  const maskOrigin: [number, number] = type === 'shape' || type === 'particle'
     ? [0, 0]
-    : localBounds != null
-      ? [localBounds.x + localBounds.width / 2, localBounds.y + localBounds.height / 2]
+    : maskOriginBounds != null
+      ? [maskOriginBounds.x + maskOriginBounds.width / 2, maskOriginBounds.y + maskOriginBounds.height / 2]
       : [0, 0];
   const maskRatio = type === 'precomp'
     ? precompReferencedRatio
@@ -502,15 +561,15 @@ export function parseItemToLayer(
     layer.masks = parsedMaskComponent.masks;
   }
   const normalizedMaskIdSet = new Set(parsedMaskComponent.normalizedComponentIds);
-  const GEComponentId = componentData?.GEComponentId;
   const rawMask = componentData?.rawMask;
-  const sourceComponent = GEComponentId == null ? undefined : ctx.componentById.get(GEComponentId);
-  const sourceRenderer = sourceComponent?.['renderer'];
+  const sourceRenderer = type !== 'particle' ? sourceComponent?.['renderer'] : undefined;
   const renderer = isRecord(sourceRenderer) ? normalizeJSONValue(sourceRenderer) : undefined;
 
   if (renderer != null) {
     delete renderer['anchor'];
-    delete renderer['blending'];
+    if (componentData?.blendMode != null || renderer['blending'] === BlendingMode.ALPHA) {
+      delete renderer['blending'];
+    }
     delete renderer['texture'];
   }
   const geometry = sourceComponent?.['geometry'];
@@ -519,7 +578,30 @@ export function parseItemToLayer(
 
     return id != null && id !== GEComponentId && !normalizedMaskIdSet.has(id) && ctx.componentById.has(id) ? [id] : [];
   }) : [];
-  const componentTimeline = GEComponentId == null ? undefined : parseComponentTimeline(GEComponentId, ctx);
+  const componentTimeline = GEComponentId == null
+    ? undefined
+    : parseComponentTimeline(GEComponentId, ctx, consumedShapeTrackIds);
+  const customShapeGeometry =
+    hasPreservedCustomVertexTrack(componentTimeline) &&
+    sourceComponent != null &&
+    Array.isArray(sourceComponent['points']) &&
+    Array.isArray(sourceComponent['shapes'])
+      ? normalizeJSONValue({
+          points: sourceComponent['points'],
+          ...(Array.isArray(sourceComponent['easingIns']) && { easingIns: sourceComponent['easingIns'] }),
+          ...(Array.isArray(sourceComponent['easingOuts']) && { easingOuts: sourceComponent['easingOuts'] }),
+          shapes: sourceComponent['shapes'],
+        })
+      : undefined;
+  const shapeTransform = hasPreservedShapeTransformTrack(componentTimeline)
+    ? (isRecord(sourceComponent?.['transform'])
+        ? normalizeJSONValue(sourceComponent['transform'])
+        : {
+            position: { x: 0, y: 0, z: 0 },
+            eulerHint: { x: 0, y: 0, z: 0 },
+            scale: { x: 1, y: 1, z: 1 },
+          })
+    : undefined;
 
   if (type === 'precomp' && precompCompositionId != null) {
     const referencedStartFrame = typeof topLevelRefId === 'string'
@@ -551,6 +633,8 @@ export function parseItemToLayer(
     ) && { itemTiming: { duration: item['duration'], delay: typeof item['delay'] === 'number' ? item['delay'] : 0 } }),
     ...(renderer != null && { renderer }),
     ...(isRecord(geometry) && { geometry: normalizeJSONValue(geometry) }),
+    ...(customShapeGeometry != null && { customShapeGeometry }),
+    ...(shapeTransform != null && { shapeTransform }),
     ...(componentTimeline != null && { componentTimeline }),
     sourceItemIds: [itemId],
     ...(itemAnchor != null && { itemAnchorById: { [itemId]: itemAnchor } }),
@@ -567,12 +651,8 @@ export function parseItemToLayer(
     ...(componentData?.textureSheetAnimation != null && {
       textureSheetAnimation: componentData.textureSheetAnimation,
     }),
-    ...(componentData?.textSizeMode != null && componentData.textSizeMode !== 'fixed' && {
-      textSizeMode: componentData.textSizeMode,
-    }),
     ...(GEComponentId != null && { sourceComponentId: GEComponentId }),
     ...(rawMask != null && { mask: rawMask }),
-    ...(precompContent != null && { precompContent: normalizeJSONValue(precompContent) }),
     ...(componentData?.rawParticleContent != null && {
       particleContent: componentData.rawParticleContent,
     }),
@@ -581,7 +661,11 @@ export function parseItemToLayer(
     }),
   };
 
-  return { layer, preservedData };
+  return {
+    layer,
+    preservedData,
+    ...(visualPlacementBounds != null && { placementBounds: visualPlacementBounds }),
+  };
 }
 
 interface DerivedAnchorInfo {

@@ -3,12 +3,13 @@ import { getIRSceneEntryComposition, type ConversionDiagnostic } from '@galacean
 import type { Asset, Layer, Text } from '@lottie-animation-community/lottie-types';
 import { formatIRColorToHex } from '../common/color';
 import { isJSONValueEqual } from '../common/json-normalization';
-import type { IRToLottieResult, LottieJSON } from '../conversion';
+import type { IRToLottieImageDimensions, IRToLottieResult, LottieJSON } from '../conversion';
 import type { LottieToIRPreservedData } from '../preserved-data';
 import { roundLottieNumber } from './converter/convert-ir-keyframe';
 import { allocateUniqueAssetId, createLottieAssetPool } from './generator/build-lottie-assets';
 import { collectExportedLottieFonts, createLottieFontPool } from './generator/build-lottie-fonts';
 import { buildLottieLayer } from './generator/build-lottie-layer';
+import { applyNormalizedTrackMattes } from './post-process/apply-track-mattes';
 import {
   allocateCompositionLayerIndices,
   applyPreservedDocumentFields,
@@ -25,6 +26,7 @@ const DEFAULT_LOTTIE_VERSION = '5.7.15';
 export function assembleLottieAnimation(
   scene: IRScene,
   preservedData?: LottieToIRPreservedData,
+  imageDimensions?: Readonly<Record<string, IRToLottieImageDimensions>>,
 ): IRToLottieResult {
   const entryComposition = getIRSceneEntryComposition(scene);
   const compositionById = new Map(scene.compositions.map(comp => [comp.id, comp] as const));
@@ -85,6 +87,7 @@ export function assembleLottieAnimation(
       fontPool,
       allowPreservedChars: canRestoreDocumentChars,
       preservedData,
+      imageDimensions,
       compositionBinding: binding,
       parentReferencedLayerIds,
       elidedHelperIds,
@@ -128,6 +131,15 @@ export function assembleLottieAnimation(
     const orderedLayers = assembleOrderedCompositionLayers(composition, builtLayerByIRId, binding);
 
     synchronizeExportedTrackMattes(composition, orderedLayers, builtLayerByIRId, layerIndByIRId, binding);
+    applyNormalizedTrackMattes(
+      composition,
+      compositionPath,
+      orderedLayers,
+      builtLayerByIRId,
+      layerIndByIRId,
+      binding,
+      diagnostics,
+    );
     const compWidth = Math.max(1, Math.round(composition.width));
     const compHeight = Math.max(1, Math.round(composition.height));
 

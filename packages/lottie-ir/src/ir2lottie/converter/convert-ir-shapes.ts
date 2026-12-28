@@ -1,7 +1,7 @@
 import {
-  IRShapePrimitiveType,
+  IRShapePrimitiveType, IRTrimPathMode,
   type IRCustomShape, type IREllipseShape, type IRPolygonShape,
-  type IRRectangleShape, type IRShape, type IRStarShape,
+  type IRRectangleShape, type IRShape, type IRShapeTrimPath, type IRStarShape,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { AnimatedProperty, Shape } from '@lottie-animation-community/lottie-types';
@@ -178,6 +178,33 @@ function buildPrimitiveGeometry(
   }
 }
 
+function buildTrimModifier(
+  trimPath: IRShapeTrimPath,
+  shapePath: string,
+  layerId: string,
+  diagnostics: ConversionDiagnostic[],
+): Shape.Trim {
+  return {
+    ty: 'tm',
+    s: convertIRScalarProperty(trimPath.start, 0, 100, {
+      path: `${shapePath}.trimPath.start`,
+      sourceId: layerId,
+      diagnostics,
+    }),
+    e: convertIRScalarProperty(trimPath.end, 1, 100, {
+      path: `${shapePath}.trimPath.end`,
+      sourceId: layerId,
+      diagnostics,
+    }),
+    o: convertIRScalarProperty(trimPath.offset, 0, 360, {
+      path: `${shapePath}.trimPath.offset`,
+      sourceId: layerId,
+      diagnostics,
+    }),
+    m: trimPath.mode === IRTrimPathMode.Sequential ? 2 : 1,
+  };
+}
+
 function buildShapeGroupTransform(
   position: AnimatedProperty.Position,
   opacity: AnimatedProperty.Value,
@@ -212,6 +239,9 @@ export function convertIRShapesToLottie(options: ConvertIRShapesOptions): Shape.
       continue;
     }
 
+    const trimModifier = shape.trimPath != null
+      ? buildTrimModifier(shape.trimPath, shapePath, layerId, diagnostics)
+      : undefined;
     const groupPosition = convertIRVec2Property(shape.position, [0, 0], {
       path: `${shapePath}.position`,
       sourceId: layerId,
@@ -225,7 +255,7 @@ export function convertIRShapesToLottie(options: ConvertIRShapesOptions): Shape.
       groups.push({
         ty: 'gr',
         nm: `shape-${index}`,
-        it: [geometry, ...styles, groupTransform],
+        it: [geometry, ...(trimModifier != null ? [trimModifier] : []), ...styles, groupTransform],
       });
       continue;
     }
@@ -235,6 +265,9 @@ export function convertIRShapesToLottie(options: ConvertIRShapesOptions): Shape.
     for (let epochIndex = 0; epochIndex < epochs.length; epochIndex++) {
       const epoch = epochs[epochIndex];
       const geometries = buildEpochPathGeometries(epoch, shapePath, layerId, diagnostics);
+      const epochTrim = trimModifier == null || epochs.length === 1
+        ? trimModifier
+        : normalizeJSONValue(trimModifier);
       const epochStyles = epochs.length === 1 ? styles : normalizeJSONValue(styles);
       const epochPosition = epochs.length === 1 ? groupPosition : normalizeJSONValue(groupPosition);
       const epochOpacity = buildEpochVisibilityOpacity(epoch.startFrame, epoch.endFrame);
@@ -243,7 +276,7 @@ export function convertIRShapesToLottie(options: ConvertIRShapesOptions): Shape.
       groups.push({
         ty: 'gr',
         nm: epochs.length === 1 ? `shape-${index}` : `shape-${index}-epoch-${epochIndex}`,
-        it: [...geometries, ...epochStyles, groupTransform],
+        it: [...geometries, ...(epochTrim != null ? [epochTrim] : []), ...epochStyles, groupTransform],
       });
     }
   }

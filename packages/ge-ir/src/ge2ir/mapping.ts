@@ -1,6 +1,7 @@
 // Value-level mappings used by the GE-to-IR conversion pipeline.
-import { IRBlendMode, IREndBehavior, type IRLayerTime } from '@galacean/animation-ir';
+import { IRBlendMode, IREndBehavior, type IRColor, type IRLayerTime } from '@galacean/animation-ir';
 import { BlendingMode, EndBehavior } from '@galacean/effects-specification';
+import { clampUnit } from '../common/math';
 
 const IR_BLEND_MODE_BY_GE: Record<number, IRBlendMode> = {
   [BlendingMode.ADD]: IRBlendMode.Add,
@@ -8,7 +9,6 @@ const IR_BLEND_MODE_BY_GE: Record<number, IRBlendMode> = {
   [BlendingMode.BRIGHTNESS]: IRBlendMode.Lighten,
   [BlendingMode.SUBTRACTION]: IRBlendMode.Difference,
   [BlendingMode.STRONG_LIGHT]: IRBlendMode.HardLight,
-  [BlendingMode.WEAK_LIGHT]: IRBlendMode.SoftLight,
   [BlendingMode.SUPERPOSITION]: IRBlendMode.Overlay,
 };
 
@@ -37,6 +37,23 @@ export function mapEndBehaviorToIR(GEBehavior: EndBehavior | undefined): IREndBe
     default:
       return undefined;
   }
+}
+
+export function parseClampedIRColor(raw: unknown): IRColor | undefined {
+  if (
+    !Array.isArray(raw) ||
+    raw.length < 4 ||
+    !raw.slice(0, 4).every(channel => typeof channel === 'number' && Number.isFinite(channel))
+  ) {
+    return undefined;
+  }
+
+  return [
+    clampUnit(raw[0] as number),
+    clampUnit(raw[1] as number),
+    clampUnit(raw[2] as number),
+    clampUnit(raw[3] as number),
+  ];
 }
 
 export function mapLayerTimingToIR(

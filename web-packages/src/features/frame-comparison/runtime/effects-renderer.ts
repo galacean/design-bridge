@@ -49,6 +49,17 @@ export class EffectsRenderer {
 
     const assetManager = new AssetManager({ timeout: 10000 });
     const scene = await assetManager.loadScene(sceneData, player.renderer);
+    const shaderLibrary = player.renderer.getShaderLibrary();
+
+    if (shaderLibrary != null) {
+      const compileAllShaders = shaderLibrary.compileAllShaders.bind(shaderLibrary);
+
+      // Background capture cannot wait for RAF-based asynchronous shader compilation.
+      shaderLibrary.compileAllShaders = callback => {
+        compileAllShaders();
+        if (callback != null) { compileAllShaders(callback); }
+      };
+    }
 
     await player.loadScene(scene, {
       autoplay: false,

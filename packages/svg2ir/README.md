@@ -63,8 +63,8 @@ const { data, warnings } = convertSVGToGE(
 );
 ```
 
-`convertSVGToGE` uses `@galacean/ge-ir` to build the base scene. Passing the sidecar enables SVG-specific rich-text,
-paint-animation, and gradient-UV post-processing. Passing the `SVGConversionContext` returned by `splitSVG` reuses its
+`convertSVGToGE` uses `@galacean/ge-ir` to build the base scene (including normalized shape gradient UV mapping).
+Passing the sidecar enables SVG-specific rich-text and paint-animation post-processing. Passing the `SVGConversionContext` returned by `splitSVG` reuses its
 parsed IR and preserved data without parsing the SVG again. Passing an SVG string keeps source-specific post-processing
 disabled unless `preservedData` is supplied separately. Pass parse options such as `frameRate`, `durationSeconds`, and
 `measureText` to `splitSVG`; options passed to `convertSVGToGE` apply to GE output and diagnostics. Font definitions are

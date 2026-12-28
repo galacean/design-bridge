@@ -486,9 +486,18 @@ function updateIRFrameRate(
     reframeAnimatedProperty(layer.transform?.rotation?.z, frameRateScale);
     reframeAnimatedProperty(layer.transform?.opacity, frameRateScale);
     if (layer.type === 'particle') {
-      layer.content.startLifetime = mapIRParticleScalarValues(
-        layer.content.startLifetime, frames => frames / previousFrameRate * targetFrameRate,
-      );
+      const scaleFrames = (frames: number): number => frames / previousFrameRate * targetFrameRate;
+
+      if (layer.content.duration != null) {
+        layer.content.duration *= frameRateScale;
+      }
+      layer.content.startLifetime = mapIRParticleScalarValues(layer.content.startLifetime, scaleFrames);
+      if (layer.content.startDelay != null) {
+        layer.content.startDelay = mapIRParticleScalarValues(layer.content.startDelay, scaleFrames);
+      }
+      if (layer.content.trails != null) {
+        layer.content.trails.lifetime = mapIRParticleScalarValues(layer.content.trails.lifetime, scaleFrames);
+      }
       for (const burst of layer.content.emission.bursts ?? []) {
         burst.frameOffset *= frameRateScale;
         burst.repeatIntervalFrames *= frameRateScale;

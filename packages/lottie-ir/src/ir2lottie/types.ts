@@ -1,6 +1,7 @@
 import type { IRComposition, IRImageAsset, IRScene } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { Asset, Text } from '@lottie-animation-community/lottie-types';
+import type { IRToLottieImageDimensions } from '../conversion';
 import type { LottieCompositionSourceBinding, LottieToIRPreservedData } from '../preserved-data';
 
 export type LottieImageAssetEntry = Asset.Image & { pr?: string };
@@ -35,6 +36,7 @@ export interface CompositionExportContext {
   fontPool: LottieFontPool;
   allowPreservedChars: boolean;
   preservedData?: LottieToIRPreservedData;
+  imageDimensions?: Readonly<Record<string, IRToLottieImageDimensions>>;
   compositionBinding?: LottieCompositionSourceBinding;
   parentReferencedLayerIds: ReadonlySet<string>;
   elidedHelperIds: ReadonlySet<string>;

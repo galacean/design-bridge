@@ -27,8 +27,11 @@ export function buildColorAnimation(
   layer: IRLayer,
   ctx: LayerGenerationContext,
   inheritedOpacity?: IRAnimatedProperty<number>,
+  options?: { ignorePreservedColor?: boolean },
 ): GEAnimationPayload<ColorOverLifetime> | undefined {
-  const preservedColor = ctx.layerDataById[layer.id]?.colorOverLifetime;
+  const preservedColor = options?.ignorePreservedColor === true
+    ? undefined
+    : ctx.layerDataById[layer.id]?.colorOverLifetime;
 
   if (inheritedOpacity == null) {
     return preservedColor ?? buildNormalizedColorAnimation(layer);

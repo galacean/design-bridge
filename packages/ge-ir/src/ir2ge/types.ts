@@ -1,6 +1,7 @@
 import type { IRAnimatedProperty, IRComposition, IRFontAsset, IRImageAsset } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type {
+  CameraOptions,
   ColorOverLifetime,
   ComponentData,
   DataPath,
@@ -45,10 +46,17 @@ export interface ECSCollector {
 export interface GeneratedCompositionData {
   id: string;
   ir: IRComposition;
+  camera: CameraOptions & Record<string, unknown>;
   itemBindings: GeneratedItemBinding[];
   items: GeneratedVFXItemData[];
   precompOutputIdByLayerId: ReadonlyMap<string, string>;
   inheritedHidden?: boolean;
+}
+
+/** Links a generated component and its binding track under an owning Item track. */
+export interface GeneratedComponentBinding {
+  componentId: string;
+  objectBindingTrackId: string;
 }
 
 /** Links a generated item and its binding track to the originating IR layer. */
@@ -56,6 +64,9 @@ export interface GeneratedItemBinding {
   itemId: string;
   objectBindingTrackId?: string;
   layerId?: string;
+  componentBindings?: GeneratedComponentBinding[];
+  /** Marks one topology-epoch slice generated from a multi-epoch IRCustomShape. */
+  isTopologyEpoch?: boolean;
 }
 
 /** Specification-defined GE animation data or an opaque preserved payload. */
@@ -73,7 +84,10 @@ export interface TransformAnimation {
 export interface LayerGenerationContext {
   /** IR Composition used for normalized semantics. */
   ir: IRComposition;
+  sourceScene?: Readonly<Record<string, unknown>>;
   layerDataById: Readonly<Record<string, EffectsLayerPreservedData>>;
+  ratioByCompositionId?: ReadonlyMap<string, number>;
+  threeDCompositionIds?: ReadonlySet<string>;
   compositionById: ReadonlyMap<string, IRComposition>;
   inheritedOpacity?: IRAnimatedProperty<number>;
   inheritedHidden?: boolean;
@@ -85,8 +99,10 @@ export interface LayerGenerationContext {
   textureCache: Map<string, DataPath>;
   imageAssetById: ReadonlyMap<string, IRImageAsset>;
   fontAssetById: ReadonlyMap<string, IRFontAsset>;
+  fontFamilyByAssetId?: ReadonlyMap<string, string>;
   parentLayerIdSet: Set<string>;
   ratio: number;
+  cameraOffset: [number, number];
   width: number;
   height: number;
   frameRate: number;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BezierKeyframeType, type NumberExpression, ValueType,
 } from '@galacean/effects-specification';
+import { parseGEParticleGradient255, parseGEParticleStartColor } from '../src/common/particle-color';
 import {
   convertIRParticleScalarExpressionToGE, parseGEParticleScalarExpression, restoreGEParticleScalarExpression,
 } from '../src/common/particle-expression';
@@ -118,6 +119,39 @@ describe('particle scalar expression mapping', () => {
     expect(parseGEParticleScalarExpression([ValueType.LINE, [[2, 1], [-1, 2]]])).toEqual({
       type: 'curve', keyframes: [{ progress: 2, value: 1 }, { progress: -1, value: 2 }],
     });
+  });
+
+  it('supports BezierKeyframeType.AUTO/LINE_OUT and deduplicates non-decreasing step timestamps', () => {
+    expect(parseGEParticleScalarExpression([
+      ValueType.BEZIER_CURVE,
+      [
+        [BezierKeyframeType.AUTO, [-0.1, 0, 0, 1, 0.2, 1.5], BezierKeyframeType.AUTO],
+        [BezierKeyframeType.LINE_OUT, [1, 3], BezierKeyframeType.LINE_OUT],
+      ],
+    ])).toEqual({
+      type: 'curve',
+      keyframes: [
+        { progress: 0, value: 1, inControl: { progress: -0.1, value: 0 }, outControl: { progress: 0.2, value: 1.5 } },
+        { progress: 1, value: 3 },
+      ],
+    });
+
+    expect(parseGEParticleScalarExpression([
+      ValueType.LINE,
+      [[0, 0], [0.5, 0], [0.5, 1], [1, 1]],
+    ])).toEqual({
+      type: 'curve',
+      keyframes: [
+        { progress: 0, value: 0, hold: true },
+        { progress: 0.5, value: 1 },
+        { progress: 1, value: 1 },
+      ],
+    });
+
+    // 4-tuple colors reject non-finite alpha instead of leaking NaN into IRColor.
+    expect(parseGEParticleStartColor([1, 0, 0, Number.NaN])).toBeUndefined();
+    expect(parseGEParticleStartColor([ValueType.RGBA_COLOR, [1, 0, 0, Number.POSITIVE_INFINITY]])).toBeUndefined();
+    expect(parseGEParticleGradient255([ValueType.RGBA_COLOR, [255, 0, 0, Number.NaN]])).toBeUndefined();
   });
 
   it('maps GE HOLD sides to the corresponding IR outgoing segment', () => {

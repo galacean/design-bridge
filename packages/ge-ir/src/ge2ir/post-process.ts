@@ -1,9 +1,9 @@
 // Restore cross-item layer structures after individual GE items are parsed.
-import type { IRLayer } from '@galacean/animation-ir';
+import type { IRLayer, IRVec3 } from '@galacean/animation-ir';
 import { DataType, EndBehavior, ItemType } from '@galacean/effects-specification';
 import type { GESceneContext } from './types';
 import type { EffectsLayerPreservedData } from '../preserved-data';
-import { DEFAULT_CAMERA_Z, TEXT_WORLD_UNITS_PER_PIXEL } from '../common/coordinate-mapping';
+import { get2dTo3dRatio, normalizeZero, TEXT_WORLD_UNITS_PER_PIXEL } from '../common/coordinate-mapping';
 import { resolveDataPathId } from '../common/data-path';
 import { isRecord } from '../common/json-normalization';
 import { readItemSize } from './parser/parse-item-layer';
@@ -14,6 +14,7 @@ export interface RawLayerDescriptor {
   item: Record<string, unknown>;
   layer: IRLayer;
   preservedData: EffectsLayerPreservedData;
+  placementBounds?: IRLayer['localBounds'];
 }
 
 export function mergeNullVisualPairs(descriptors: RawLayerDescriptor[], ctx: GESceneContext): RawLayerDescriptor[] {
@@ -59,11 +60,17 @@ export function mergeNullVisualPairs(descriptors: RawLayerDescriptor[], ctx: GES
         childType === ItemType.particle;
       const sameName = (child.item['name'] as string) === (descriptor.item['name'] as string);
       const childTransform = isRecord(child.item['transform']) ? child.item['transform'] : undefined;
+      const hasDisplayBounds =
+        readItemSize(childTransform) != null ||
+        (childType === ItemType.text &&
+          child.layer.localBounds != null &&
+          child.layer.localBounds.width > 0 &&
+          child.layer.localBounds.height > 0);
 
       return (
         isVisual &&
         sameName &&
-        readItemSize(childTransform) != null &&
+        hasDisplayBounds &&
         hasVisualComponent(child, ctx) &&
         hasSplitPairTiming(descriptor, child, ctx) &&
         hasNoIndependentChildTransform(child, ctx)
@@ -247,7 +254,12 @@ function mergeNullAndVisual(
     ...(childLayer.masks != null && { masks: childLayer.masks }),
   } as IRLayer;
 
-  if (childLayer.type === 'image' || childLayer.type === 'solid' || childLayer.type === 'particle') {
+  if (
+    childLayer.type === 'image' ||
+    childLayer.type === 'solid' ||
+    childLayer.type === 'text' ||
+    childLayer.type === 'particle'
+  ) {
     // Display bounds belong to the visual child, never to its pivot Null parent.
     merged.localBounds = childLayer.localBounds;
   }
@@ -266,22 +278,55 @@ function mergeNullAndVisual(
   const childPosition = childTransform?.['position'] as { x: number; y: number; z: number } | undefined;
   const childSize = readItemSize(childTransform);
 
-  if (childPosition != null && childSize != null) {
+  if (childLayer.type === 'particle') {
+    if (childPosition != null) {
+      const anchorX = normalizeZero(-childPosition.x / ctx.ratio);
+      const anchorY = normalizeZero(childPosition.y / ctx.ratio);
+      const anchorZ = normalizeZero((childPosition.z ?? 0) / ctx.ratio);
+
+      if (Math.abs(anchorX) > 1e-6 || Math.abs(anchorY) > 1e-6 || Math.abs(anchorZ) > 1e-6) {
+        if (merged.transform == null) {
+          merged.transform = {};
+        }
+        merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, anchorZ] };
+      }
+    }
+    if (childSize != null) {
+      merged.localBounds = {
+        x: 0,
+        y: 0,
+        width: Math.abs(childSize.x) / ctx.ratio,
+        height: Math.abs(childSize.y) / ctx.ratio,
+      };
+    }
+  } else if (childPosition != null) {
     const sizeRatio = childLayer.type === 'text'
       ? TEXT_WORLD_UNITS_PER_PIXEL
       : ctx.ratio;
-    const layerWidth = childSize.x / sizeRatio;
-    const layerHeight = childSize.y / sizeRatio;
+    const bounds = childLayer.type === 'text' && childLayer.localBounds != null
+      ? childLayer.localBounds
+      : childSize != null
+        ? {
+            x: 0,
+            y: 0,
+            width: Math.abs(childSize.x) / sizeRatio,
+            height: Math.abs(childSize.y) / sizeRatio,
+          }
+        : childLayer.localBounds;
+    const placementBounds = childDescriptor.placementBounds ?? bounds;
 
-    const anchorX = -childPosition.x / ctx.ratio + layerWidth / 2;
-    const anchorY = childPosition.y / ctx.ratio + layerHeight / 2;
+    if (bounds != null && placementBounds != null) {
+      const anchorX = -childPosition.x / ctx.ratio + placementBounds.x + placementBounds.width / 2;
+      const anchorY = childPosition.y / ctx.ratio + placementBounds.y + placementBounds.height / 2;
+      const anchorZ = normalizeZero((childPosition.z ?? 0) / ctx.ratio);
 
-    if (merged.transform == null) {
-      merged.transform = {};
+      if (merged.transform == null) {
+        merged.transform = {};
+      }
+
+      merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, anchorZ] };
+      merged.localBounds = bounds;
     }
-
-    merged.transform.anchor = { type: 'static', value: [anchorX, anchorY, 0] };
-    merged.localBounds = { x: 0, y: 0, width: layerWidth, height: layerHeight };
   }
 
   if (childDescriptor.layer.transform?.opacity != null) {
@@ -336,63 +381,61 @@ export function resolveHierarchy(descriptors: RawLayerDescriptor[], ctx: GEScene
     descriptor.layer.parentId = parentLayerId;
 
     const parentAnchor = getDescriptorAnchor(parentDescriptor);
+    const ratio = ctx.ratio ?? get2dTo3dRatio(ctx.width, ctx.height);
+    const cameraOffset = ctx.cameraOffset ?? [0, 0];
+    const offsetX = parentAnchor[0] - ctx.width / 2 + cameraOffset[0] / ratio;
+    const offsetY = parentAnchor[1] - ctx.height / 2 - cameraOffset[1] / ratio;
+    const offsetZ = parentAnchor[2];
     const basePos = descriptor.preservedData.transformBasePosition;
 
     if (basePos != null) {
-      const depthScale = (DEFAULT_CAMERA_Z - (basePos[2] ?? 0)) / DEFAULT_CAMERA_Z;
-      const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-
       descriptor.preservedData.transformBasePosition = [
-        basePos[0] + (parentAnchor[0] - ctx.width / 2) / effectiveDepthScale,
-        basePos[1] + (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale,
-        basePos[2] ?? 0,
+        normalizeZero(basePos[0] + offsetX),
+        normalizeZero(basePos[1] + offsetY),
+        normalizeZero((basePos[2] ?? 0) + offsetZ),
       ];
     }
 
     const position = descriptor.layer.transform?.position;
 
-    if (position != null && position.type === 'static' && position.value != null) {
-      const position2d = position.value;
-      // Parenting offsets are world-space translations, outside the child perspective projection.
-      const depthScale = (DEFAULT_CAMERA_Z - (position2d[2] ?? 0)) / DEFAULT_CAMERA_Z;
-      const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
+    if (position != null) {
+      if (position.type === 'static') {
+        const current = position.value;
 
-      descriptor.layer.transform!.position = {
-        type: 'static',
-        value: [
-          position2d[0] + (parentAnchor[0] - ctx.width / 2) / effectiveDepthScale,
-          position2d[1] + (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale,
-          position2d[2] ?? 0,
-        ],
-      };
-    } else if (position != null && position.type === 'keyframed') {
-      descriptor.layer.transform!.position = {
-        type: 'keyframed',
-        keyframes: position.keyframes.map(kf => {
-          const depthScale = (DEFAULT_CAMERA_Z - (kf.value[2] ?? 0)) / DEFAULT_CAMERA_Z;
-          const effectiveDepthScale = Math.abs(depthScale) > 1e-10 ? depthScale : 1;
-          const shiftX = (parentAnchor[0] - ctx.width / 2) / effectiveDepthScale;
-          const shiftY = (parentAnchor[1] - ctx.height / 2) / effectiveDepthScale;
+        descriptor.layer.transform!.position = {
+          type: 'static',
+          value: [
+            normalizeZero(current[0] + offsetX),
+            normalizeZero(current[1] + offsetY),
+            normalizeZero((current[2] ?? 0) + offsetZ),
+          ],
+        };
+      } else {
+        const shiftPoint = (pt: IRVec3): IRVec3 => [
+          normalizeZero(pt[0] + offsetX),
+          normalizeZero(pt[1] + offsetY),
+          normalizeZero(pt[2] + offsetZ),
+        ];
 
-          return {
-            ...kf,
-            value: [kf.value[0] + shiftX, kf.value[1] + shiftY, kf.value[2] ?? 0],
-            ...(kf.endValue != null && {
-              endValue: [kf.endValue[0] + shiftX, kf.endValue[1] + shiftY, kf.endValue[2] ?? 0] as [number, number, number],
-            }),
-          };
-        }),
-      };
+        descriptor.layer.transform!.position = {
+          type: 'keyframed',
+          keyframes: position.keyframes.map(keyframe => ({
+            ...keyframe,
+            value: shiftPoint(keyframe.value),
+            ...(keyframe.endValue != null && { endValue: shiftPoint(keyframe.endValue) }),
+          })),
+        };
+      }
     }
   }
 }
 
-function getDescriptorAnchor(descriptor: RawLayerDescriptor): [number, number] {
+function getDescriptorAnchor(descriptor: RawLayerDescriptor): [number, number, number] {
   const anchor = descriptor.layer.transform?.anchor;
 
   if (anchor != null && anchor.type === 'static' && Array.isArray(anchor.value) && anchor.value.length >= 2) {
-    return [anchor.value[0], anchor.value[1]];
+    return [anchor.value[0], anchor.value[1], anchor.value[2] ?? 0];
   }
 
-  return [0, 0];
+  return [0, 0, 0];
 }

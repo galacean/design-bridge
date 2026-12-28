@@ -143,7 +143,9 @@ export function particleSampler(value: unknown, random: () => number, fallback =
   const points = particleArray(payload).map(entry => {
     const frame = particleArray(entry);
     const values = kind === 21 ? particleArray(frame[1]) : frame;
-    const offset = kind === 21 && (frame[0] === 1 || frame[0] === 2) ? 2 : 0;
+    const offset = kind === 21 && (
+      frame[0] === 0 || frame[0] === 1 || frame[0] === 2 || (frame[0] === 5 && frame[2] === 2)
+    ) ? 2 : 0;
 
     return [particleNumber(values[offset]), particleNumber(values[offset + 1])];
   }).sort((left, right) => left[0] - right[0]);

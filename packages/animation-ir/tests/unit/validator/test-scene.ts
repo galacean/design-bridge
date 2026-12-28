@@ -1,4 +1,6 @@
-import { IREndBehavior, type IRComposition, type IRLayer, type IRScene } from '@galacean/animation-ir';
+import {
+  ANIMATION_IR_SCHEMA_VERSION, IREndBehavior, type IRComposition, type IRLayer, type IRScene,
+} from '@galacean/animation-ir';
 import { createIRScene } from '@galacean/animation-ir/adapter';
 import { isIRId, validateIRScene, type IRValidationResult } from '@galacean/animation-ir/validator';
 
@@ -63,7 +65,7 @@ function wrapCompositionInput(input: unknown): unknown {
 function createValidationScene(entryCompositionId: string, composition: unknown): unknown {
   return {
     format: 'animation-ir',
-    schemaVersion: '1.0.0',
+    schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
     entryCompositionId,
     compositions: [composition],
     assets: [{

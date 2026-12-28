@@ -30,7 +30,7 @@ pnpm add @galacean/animation-ir
 | 导入路径 | 用途 |
 | --- | --- |
 | `@galacean/animation-ir` | 场景类型与运行时常量，如 `IRScene`、`IRLayerType` |
-| `@galacean/animation-ir/adapter` | 创建场景、解析资源地址、换算粒子参数 |
+| `@galacean/animation-ir/adapter` | 创建场景、求解透视投影、解析资源地址、换算粒子参数 |
 | `@galacean/animation-ir/validator` | 校验未知输入，返回诊断或抛出异常 |
 
 ## 创建场景
@@ -84,8 +84,8 @@ assertIRScene(scene);
 | `image` | `content.assetId` 引用图片资源，可选 `sourceRect` 图集裁剪与 `spriteSheet` 序列帧 | 必填，定义显示尺寸 |
 | `text` | 文本、字体、样式及文本块布局 | 固定宽高或自动高度模式必需；其他模式可选 |
 | `shape` | `content.shapes` 保存矢量图形、填充和描边 | 可选 |
-| `particle` | `content` 保存粒子数量上限、寿命和发射参数 | 必填，定义编辑区域 |
-| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪 | 可选 |
+| `particle` | `content` 保存自包含的 2D/3D 出生、发射、几何形状、渲染、生命周期、序列帧与拖尾参数 | 必填，定义编辑区域 |
+| `precomp` | `content.compositionId` 引用源合成，`clipToBounds` 控制画布裁剪，`preserve3D` 控制向最近二维压平祖先穿透三维变换（要求 `normal` 混合且不含 `clipToBounds`、`masks`、`matte`） | 可选 |
 | `null` | 可作为一组图层的变换父节点 | 可选 |
 
 `layers[0]` 位于最底层，最后一项位于最顶层。`parentId` 让子图层继承同一合成中父图层的变换。子图层的绘制顺序、可见性和活动区间各自独立。
@@ -201,6 +201,7 @@ Stroke。支持的图元包括 Custom、Rectangle、Ellipse、Polygon 和 Star�
 | Ellipse 的 `xRadius`、`yRadius`；Polygon 的 `radius`；Star 的 `innerRadius`、`outerRadius` | 非负局部像素 |
 | Polygon 的 `roundness`；Star 的 `innerRoundness`、`outerRoundness` | 可选 `0..100` 百分比，默认 `0` |
 | Custom 的 `customPaths` | 非空 `IRBezierPath[]`，由 `fillRule` 确定组合填充区域 |
+| Shape 的 `trimPath`（`start`、`end`、`offset`） | 可选 `0..1` 起止比例与以圈为单位的相位 `offset` |
 
 Paint opacity 与颜色、色标或纹理自身的 alpha 相乘，并与 Layer opacity 独立保存。
 描边 cap/join、Paint 类型、纹理资源与缩放模式、图元类型、Polygon/Star 的 pointCount 保持静态。
@@ -215,7 +216,15 @@ Texture Paint 通过 `assetId` 引用 Image Asset。`scaleMode` 支持 `fill`、
 按索引对应，顶点和相对贝塞尔控制柄逐分量插值，不隐式重采样。
 结构一致性比较的是 `current.value` 与 `current.endValue ?? next.value`；`hold` 允许切换色标数量或
 路径拓扑，显式 `endValue` 也允许在下一关键帧发生跳变。
-Shape 不表示 trim path、repeater 或任意 Fill/Stroke 交错；转换器应通过诊断说明无法进入核心模型的部分。
+Shape 不表示 repeater 或任意 Fill/Stroke 交错；转换器应通过诊断说明无法进入核心模型的部分。
+
+#### 路径裁剪
+
+`Shape.trimPath` 按归一化弧长对同一 Shape 的填充与描边同步裁剪（`start` 默认 `0`，`end` 默认 `1`，
+`offset` 默认 `0`，以圈为单位，`1` 表示偏移一整周弧长）。若采样时 `start > end`，先交换起止端点再叠加折算后的相位偏移。
+`mode` 默认为 `simultaneous`（各子路径各自按 `[0, 1]` 并行裁剪），设为 `sequential` 时按子路径顺序在总弧长上依次裁剪。
+对于原生参数化图元（`rectangle`、`ellipse`、`polygon`、`star`），裁剪零点起点与绕向依目标运行时约定；
+跨格式需要严格对齐起点与方向时，转换器应将带裁剪的参数图元降级为 `custom` 贝塞尔路径。
 
 #### 填充规则
 
@@ -261,46 +270,65 @@ Shape 的所有子路径共同参与判定。开放子路径仅在填充时隐�
 
 ### 坐标与关键帧
 
-坐标原点在左上角，X 向右、Y 向下。`anchor` 是图层局部像素坐标，`position` 指定该锚点在父坐标系中的位置。
+场景采用右手等比例像素三维空间：原点在左上角，X 向右、Y 向下、Z 指向屏幕深处（远离观众），三轴均以像素为单位。
+局部齐次列向量按 `local = T(position) * Rx(rotation.x) * Ry(rotation.y) * Rz(rotation.z) * S(scale) * T(-anchor)` 合成。
+合成可通过 `perspective`（`distance`、`vanishingPoint`、`near`、`orthographic`）配置投影；省略时默认以画布中心为灭点、
+按 60° 水平视场角取像素焦距 `distance`、近裁剪面 `near = distance / 80`（可通过 `@galacean/animation-ir/adapter` 的
+`resolveIRPerspective` 与 `projectIRPoint` 求解），对 `z >= -distance + near` 按 `distance / (distance + z)` 透视缩放，穿越近平面的多边形在投影前执行 Sutherland–Hodgman 裁剪。
 
 | 变换属性 | 单位 | 默认值 |
 | --- | --- | --- |
-| `position`、`anchor` | 像素 | `[0, 0, 0]` |
+| `position`、`anchor` | 像素（`[x, y, z]`） | `[0, 0, 0]` |
 | `scale` | 倍率 | `[1, 1, 1]` |
-| `rotation.x/y/z` | 度，正 Z 旋转在屏幕上呈顺时针 | 各轴 `0` |
+| `rotation.x/y/z` | 度（`Rx * Ry * Rz`），遵循右手定则，正 Z 旋转在屏幕上呈顺时针 | 各轴 `0` |
 | `opacity` | `0..1` | `1` |
 
-`anchor` 取静态值。其余变换支持 `static` 和 `keyframed`，关键帧按 `frame` 严格递增。若图层从第 10 帧开始，第 15 帧的关键帧就在图层出现 5 帧后生效。
+`anchor` 取静态值。其余变换支持 `static` 和 `keyframed`，关键帧按 `frame` 严格递增；首尾关键帧之外恒取边界值，
+连续段覆盖左闭右开 `[A.frame, B.frame)`（`freeze` 采样区间末端的左极限）。
 
 - **线性插值**是默认行为。起始关键帧设置 `hold: true` 时，在该片段保持起始值。
-- **贝塞尔缓动**使用起点的 `outTangent` 和终点的 `inTangent`，控制值随时间变化的速度。
-- **位置路径**使用 `spatialOut` 和 `spatialIn`。这两个手柄以像素表示相对各自端点的偏移。
+- **贝塞尔缓动**使用起点的 `outTangent` 和终点的 `inTangent`（单侧省略时补 `{ x: 0, y: 0 }` 或 `{ x: 1, y: 1 }`）。
+- **位置路径**使用 `spatialOut` 和 `spatialIn`（相对端点的像素偏移），按归一化弧长重参数化采样，时间超调时沿端点单位切线线性外推。
 
 ## 粒子
 
-`startLifetime` 是粒子出生时取样的寿命，单位是所属合成的帧，允许小数。下面的发射器在 30 fps 合成中生成寿命为 0.25 至 0.5 秒的粒子。
+粒子图层与普通图层共享同一右手等比例像素三维空间：空间量（`startSize`、发射器 `shape` 尺寸与 `offset`、爆发 `offset`、`startSpeed`、`linear`、`orbital.center`/`radial`、`gravity`、拖尾最小间距与宽度）统一使用像素（`px`、`px/s`、`px/s²`），`rateOverDistance` 使用 `particles/px`，时长量（`duration`、`startLifetime`、`startDelay`、`trails.lifetime`）统一使用所属合成的帧数。
 
 ```ts
 import type { IRParticleContent } from '@galacean/animation-ir';
 
 const particles: IRParticleContent = {
   maxParticles: 100,
+  duration: 60,
+  looping: true,
   startLifetime: { type: 'randomBetweenConstants', min: 7.5, max: 15 },
+  startSpeed: { type: 'constant', value: 180 },
+  startSize: { type: 'constant', value: 16 },
+  startRotation: { type: 'randomBetweenConstants', min: 0, max: 360 },
+  startColor: { type: 'randomBetweenColors', min: [1, 0.8, 0.2, 1], max: [1, 0.3, 0.1, 1] },
+  randomSeed: 42,
   emission: {
     rateOverTime: { type: 'constant', value: 12 },
-    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15 }],
+    bursts: [{ frameOffset: 5, count: 8, cycleCount: 2, repeatIntervalFrames: 15, probability: 1, offset: [0, -8, 0] }],
+  },
+  shape: { type: 'cone', angle: 25, radius: 32, arc: 360, alignToDirection: true, spread: 10 },
+  renderer: { assetId: 'spark', renderMode: 'billboard', blendMode: 'add' },
+  velocityOverLifetime: {
+    gravity: [0, 600, 0],
+    gravityModifier: { type: 'curve', keyframes: [{ progress: 0, value: 0 }, { progress: 1, value: 1 }] },
   },
 };
 ```
 
-| 示例参数 | 播放效果 |
+| 模块 / 字段 | 规范契约 |
 | --- | --- |
-| `maxParticles: 100` | 同时存活的粒子最多 100 个 |
-| `startLifetime` | 每个粒子的寿命在 7.5 至 15 帧之间均匀随机取值 |
-| `emission.rateOverTime` | 持续发射，每秒 12 个粒子 |
-| `emission.bursts` | 相对图层起点，第 5 帧和第 20 帧各发射 8 个粒子 |
+| 系统与出生选项 | `maxParticles`、`duration`、`looping`、`startDelay`、`startLifetime`、`startSpeed`、`startSize`（标量或 `{ x, y, z? }`）、`startRotation`（标量 Z 简写或 `{ x?, y?, z? }`）、`startColor`、`randomSeed` |
+| `emission` | `rateOverTime`（每秒粒子数）、可选 `rateOverDistance`（每像素位移粒子数）与 `bursts`（支持 `probability` 与像素三维 `offset`） |
+| `shape` | `point`、`line`、`circle`、`rectangle`、`sphere`、`hemisphere`、`cone`、`torus`、`points`（共享 `offset`、`rotation`、`arcMode`、`alignToDirection`、`upDirection`、`spread`，有界几何统一用 `0..1` `thickness` 控制体/壳分布；`0..360` `arc` 在局部 XY 平面从 `+X` 向 `-Y` 逆时针扫掠） |
+| `renderer` | 可选 `assetId`（省略时渲染为纯白 `[1, 1, 1, 1]` 方形面片）、`sourceRect`、`renderMode`、`blendMode`、`pivot`、`side` |
+| 生命周期与拖尾 | `velocityOverLifetime`（`linear`、`orbital` + `radial`、`speedModifier`、`gravity` + `gravityModifier`）、`sizeOverLifetime`、`rotationOverLifetime`（`deg/s` 角速度）、`colorOverLifetime`、`textureSheetAnimation`、`trails` |
 
-寿命和持续发射率都支持常量、随机区间和曲线。曲线横轴 `progress` 是发射周期内的归一化进度（`0..1`），纵轴 `value` 使用对应参数的单位。
+出生阶段曲线以发射器周期归一化 `progress`（`0..1`）为横轴；`*OverLifetime` 曲线以粒子个体归一化寿命（`0..1`）为横轴。
 
 **迁移按秒保存的粒子寿命**
 
@@ -309,7 +337,7 @@ const particles: IRParticleContent = {
 
 ## 资源
 
-图片图层和形状纹理通过 `assetId` 共享图片，文字图层通过 `fontAssetId` 选择字体。
+图片图层、形状纹理以及粒子的渲染器、拖尾和 `points` 发射形状通过 `assetId` 共享图片，文字图层通过 `fontAssetId` 选择字体。
 
 | `source.kind` | 数据 | 适用资源 |
 | --- | --- | --- |

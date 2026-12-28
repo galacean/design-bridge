@@ -157,4 +157,46 @@ describe('shape geometry animation contract', () => {
       type: 'keyframed', keyframes: [{ frame: 0, value: [makePath()], spatialOut: [1, 0] }],
     }).errors).toContainEqual(expect.objectContaining({ code: 'IR_KEYFRAME_INVALID' }));
   });
+
+  it('validates Shape trimPath bounds, multi-turn offsets, and contour modes', () => {
+    expect(validateShape({
+      primitiveType: 'custom',
+      customPaths: { type: 'static', value: [makePath(), makePath()] },
+      trimPath: {
+        start: { type: 'static', value: 0.25 },
+        end: { type: 'keyframed', keyframes: [{ frame: 0, value: 0 }, { frame: 30, value: 1 }] },
+        offset: { type: 'keyframed', keyframes: [{ frame: 0, value: -1.5 }, { frame: 30, value: 2.5 }] },
+        mode: 'sequential',
+      },
+    }).errors).toEqual([]);
+
+    expect(validateShape({
+      primitiveType: 'ellipse', xRadius: animatedSize, yRadius: animatedSize, trimPath: 'invalid',
+    }).errors).toContainEqual(expect.objectContaining({
+      code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].trimPath',
+    }));
+
+    expect(validateShape({
+      primitiveType: 'ellipse', xRadius: animatedSize, yRadius: animatedSize,
+      trimPath: {
+        start: { type: 'static', value: -0.1 },
+        end: { type: 'static', value: 1.1 },
+        offset: { type: 'static', value: Number.POSITIVE_INFINITY },
+        mode: 'parallel',
+      },
+    }).errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].trimPath.start.value',
+      }),
+      expect.objectContaining({
+        code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].trimPath.end.value',
+      }),
+      expect.objectContaining({
+        code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].trimPath.offset.value',
+      }),
+      expect.objectContaining({
+        code: 'IR_SHAPE_DATA_INVALID', path: 'layers[0].content.shapes[0].trimPath.mode',
+      }),
+    ]));
+  });
 });

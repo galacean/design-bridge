@@ -73,6 +73,23 @@ function createLegacyScene(options: LegacySceneOptions): Record<string, unknown>
 }
 
 describe('migrateGEScene', () => {
+  it.each(['3.4', '3.3', '3.4.0', '2.0', '2', 2, 2.0, 3.0, 3.4])('rejects GE JSONScene version %j below 3.5', version => {
+    const source = createLegacyScene({
+      version: '3.6',
+      items: [{
+        id: 'particle-item', name: 'particle-item', type: ItemType.particle, delay: 0, duration: 2,
+        components: [],
+      }],
+    });
+
+    source['version'] = version;
+    const expectedText = String(version).replaceAll('.', '\\.');
+
+    expect(() => migrateGEScene(source)).toThrow(RangeError);
+    expect(() => migrateGEScene(source)).toThrow(new RegExp(`'${expectedText}'.*below 3\\.5`));
+    expect(() => convertGEToIR(source, { frameRate: 30 })).toThrow(RangeError);
+  });
+
   it('migrates 3.5 scenes step-by-step to LATEST_GE_SCENE_VERSION without mutating input', () => {
     const source = createLegacyScene({
       version: '3.5',

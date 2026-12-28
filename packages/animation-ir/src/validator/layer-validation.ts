@@ -290,6 +290,48 @@ function validateLayer(
           layerId,
         );
       }
+      if (content['preserve3D'] !== undefined && typeof content['preserve3D'] !== 'boolean') {
+        ctx.error(
+          'IR_LAYER_PRECOMP_CONTENT_INVALID',
+          `${path}.content.preserve3D`,
+          'must be boolean when present',
+          layerId,
+        );
+      }
+      if (content['preserve3D'] === true) {
+        if (content['clipToBounds'] === true) {
+          ctx.error(
+            'IR_LAYER_PRECOMP_CONTENT_INVALID',
+            `${path}.content.clipToBounds`,
+            'must be false when preserve3D is true',
+            layerId,
+          );
+        }
+        if (Array.isArray(value['masks']) && value['masks'].length > 0) {
+          ctx.error(
+            'IR_LAYER_PRECOMP_CONTENT_INVALID',
+            `${path}.masks`,
+            'must be empty or omitted when preserve3D is true',
+            layerId,
+          );
+        }
+        if (value['matte'] !== undefined) {
+          ctx.error(
+            'IR_LAYER_PRECOMP_CONTENT_INVALID',
+            `${path}.matte`,
+            'must be omitted when preserve3D is true',
+            layerId,
+          );
+        }
+        if (value['blendMode'] !== undefined && value['blendMode'] !== IRBlendMode.Normal) {
+          ctx.error(
+            'IR_LAYER_PRECOMP_CONTENT_INVALID',
+            `${path}.blendMode`,
+            "must be 'normal' or omitted when preserve3D is true",
+            layerId,
+          );
+        }
+      }
       if (content['endBehavior'] !== undefined && !isOneOfConst(content['endBehavior'], IREndBehavior)) {
         ctx.error(
           'IR_LAYER_PRECOMP_CONTENT_INVALID',

@@ -125,6 +125,27 @@ export const IRShapePrimitiveType = {
 /** Discriminant used to narrow IRShape to the matching geometry contract. */
 export type IRShapePrimitiveType = (typeof IRShapePrimitiveType)[keyof typeof IRShapePrimitiveType];
 
+/** Multi-contour trimming policies: trim every subpath in parallel or across combined arc length. */
+export const IRTrimPathMode = {
+  Simultaneous: 'simultaneous',
+  Sequential: 'sequential',
+} as const;
+
+/** Controls whether trim fractions apply to each subpath in parallel or sequentially across all subpaths. */
+export type IRTrimPathMode = (typeof IRTrimPathMode)[keyof typeof IRTrimPathMode];
+
+/** Arc-length path trimming shared synchronously by a Shape's fills and strokes. */
+export interface IRShapeTrimPath {
+  /** Normalized start fraction in 0..1; defaults to 0. */
+  start?: IRAnimatedProperty<number>;
+  /** Normalized end fraction in 0..1; defaults to 1. */
+  end?: IRAnimatedProperty<number>;
+  /** Phase offset in revolutions (1 = one full contour cycle); defaults to 0. */
+  offset?: IRAnimatedProperty<number>;
+  /** Multi-contour trimming mode; defaults to simultaneous. */
+  mode?: IRTrimPathMode;
+}
+
 /** Independently animated geometry and paints, positioned in Layer-local pixels. */
 export interface IRShapeStyle {
   /** Bottom-to-top; every fill is painted before every stroke. */
@@ -133,6 +154,8 @@ export interface IRShapeStyle {
   strokes: IRShapeStroke[];
   /** Defaults to nonzero; applies to the combined fill coverage of all subpaths, independently of strokes. */
   fillRule?: IRFillRule;
+  /** Optional arc-length trimming applied synchronously to both fills and strokes. */
+  trimPath?: IRShapeTrimPath;
   position: IRAnimatedProperty<IRVec2>;
 }
 

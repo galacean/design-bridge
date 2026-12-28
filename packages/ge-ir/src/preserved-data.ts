@@ -1,7 +1,7 @@
 import type { IRColor, IRScene } from '@galacean/animation-ir';
 import { DataType, EndBehavior } from '@galacean/effects-specification';
 
-export const GE_PRESERVED_DATA_VERSION = '1.0.0';
+export const GE_PRESERVED_DATA_VERSION = '1.1.0';
 
 export type EffectsSpriteSplit = [sourceX: number, sourceY: number, width: number, height: number, flip: 0 | 1];
 
@@ -12,8 +12,6 @@ export interface EffectsTextureSheetAnimation {
   animate: boolean;
   loop?: boolean;
 }
-
-export type EffectsTextSizeMode = 'auto-width' | 'auto-height' | 'fixed';
 
 export type GEParticleAuthoringBounds = [x: number, y: number, width: number, height: number];
 interface GEParticleEffectGroupSourceData {
@@ -48,10 +46,13 @@ export interface EffectsLayerPreservedData {
   spriteTexture?: { image: Record<string, unknown>; texture: Record<string, unknown> };
   renderer?: Record<string, unknown>;
   geometry?: Record<string, unknown>;
+  /** Raw GE CustomShape pools and contour descriptors retained when vertex tracks stay in `componentTimeline`. */
+  customShapeGeometry?: Record<string, unknown>;
+  /** Raw GE ShapeComponent local transform retained when `shape.transform.*` tracks stay in `componentTimeline`. */
+  shapeTransform?: Record<string, unknown>;
   componentTimeline?: { root: { id: string }; objects: Record<string, unknown>[] };
   spriteSplits?: EffectsSpriteSplit[];
   textureSheetAnimation?: EffectsTextureSheetAnimation;
-  textSizeMode?: EffectsTextSizeMode;
   sourceItemIds?: string[];
   itemAnchorById?: Record<string, [x: number, y: number]>;
   itemEulerHintById?: Record<string, [x: number, y: number, z: number]>;
@@ -61,7 +62,6 @@ export interface EffectsLayerPreservedData {
   /** Parent outside the editable IR graph. */
   runtimeParentId?: string;
   mask?: Record<string, unknown>;
-  precompContent?: Record<string, unknown>;
   /** GE ParticleSystem payload excluding identity and generic mask fields; normalized IR fields override it on export. */
   particleContent?: Record<string, unknown>;
   /** Activation clip behavior retained independently from the normalized GE Item behavior. */
@@ -298,7 +298,8 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
 
   for (const field of [
     'positionOverLifetime', 'rotationOverLifetime', 'sizeOverLifetime', 'colorOverLifetime', 'mask',
-    'precompContent', 'particleContent', 'renderer', 'geometry', 'componentTimeline', 'spriteTexture', 'itemTiming',
+    'particleContent', 'renderer', 'geometry', 'customShapeGeometry', 'shapeTransform',
+    'componentTimeline', 'spriteTexture', 'itemTiming',
   ]) {
     if (value[field] !== undefined && !isRecord(value[field])) {
       throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.${field}' must be an object.`);
@@ -398,14 +399,6 @@ function assertEffectsLayerPreservedData(value: unknown, compositionId: string, 
     value['sourceHierarchy'] !== 'null-sprite-pair'
   ) {
     throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.sourceHierarchy' is invalid.`);
-  }
-  if (
-    value['textSizeMode'] !== undefined &&
-    value['textSizeMode'] !== 'auto-width' &&
-    value['textSizeMode'] !== 'auto-height' &&
-    value['textSizeMode'] !== 'fixed'
-  ) {
-    throw new TypeError(`[ge-ir:preserved-data] Layer data '${path}.textSizeMode' is invalid.`);
   }
 }
 

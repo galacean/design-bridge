@@ -2,24 +2,29 @@ import {
   IRFillRule, IRLineCap, IRLineJoin, IRPaintType,
   type IRAffineTransform, type IRAnimatedProperty, type IRColor,
   type IRGradientColorStop, type IRGradientPaint,
-  type IRPropertyValue, type IRShapePaint, type IRShapeStroke, type IRSolidPaint, type IRVec2,
+  type IRShapePaint, type IRShapeStroke, type IRSolidPaint, type IRVec2,
 } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { AnimatedProperty, FillRule, LineCap, LineJoin, Shape } from '@lottie-animation-community/lottie-types';
 import { createIRToLottieDiagnostic } from '../../common/conversion-diagnostic';
 import {
+  collectSortedKeyframeFrames,
+  fitCubicScalarSubInterval,
+  isPropertyHoldOnSubInterval,
+  sampleIRScalarAtFrame,
+  sampleIRScalarOnSubInterval,
+  sampleIRVec2AtFrame,
+  sampleIRVec2OnSubInterval,
+  subdivideAdaptivePieces,
+} from '../../common/ir-property-sampling';
+import {
   appendPreBoundaryHoldStep,
   buildMappedKeyframeSequence,
   clampUnit,
-  collectSortedKeyframeFrames,
   convertIRScalarProperty,
   convertIRVec2Property,
   hasPropertyDiscontinuityAtFrame,
   roundLottieNumber,
-  sampleIRScalarOnSubInterval,
-  sampleIRScalarPropertyAtFrame,
-  sampleIRVec2AtFrame,
-  sampleIRVec2OnSubInterval,
   type KeyframeConversionMeta,
 } from './convert-ir-keyframe';
 
@@ -55,45 +60,8 @@ function mapIRLineJoinToLottie(join: IRLineJoin): LineJoin.Value {
   }
 }
 
-function isPropertyHoldOnSubInterval<T extends IRPropertyValue>(
-  property: IRAnimatedProperty<T> | undefined,
-  startFrame: number,
-  endFrame: number,
-): boolean {
-  if (property == null || property.type === 'static') {
-    return true;
-  }
-  const keyframes = property.keyframes;
-
-  if (keyframes.length <= 1 || endFrame <= keyframes[0].frame + 1e-6) {
-    return true;
-  }
-  if (startFrame >= keyframes[keyframes.length - 1].frame - 1e-6) {
-    return true;
-  }
-
-  const midFrame = 0.5 * (startFrame + endFrame);
-
-  for (let index = 0; index < keyframes.length - 1; index++) {
-    if (midFrame >= keyframes[index].frame && midFrame < keyframes[index + 1].frame) {
-      return keyframes[index].hold === true;
-    }
-  }
-
-  return false;
-}
-
 const FIT_CHECKPOINTS = [0.05, 0.15, 0.25, 0.5, 0.75, 0.85, 0.95] as const;
 const MAX_ADAPTIVE_SEGMENTS_PER_SPAN = 512;
-
-interface AdaptiveSubInterval<TPayload> {
-  tauA: number;
-  tauB: number;
-  frameA: number;
-  frameB: number;
-  errorRatio: number;
-  payload: TPayload;
-}
 
 function subdivideIntervalByMaxError<TPayload>(
   t0: number,
@@ -103,46 +71,19 @@ function subdivideIntervalByMaxError<TPayload>(
     payload: TPayload;
   },
 ): { payloads: TPayload[]; exceededTolerance: boolean } {
-  const makeSegment = (tauA: number, tauB: number): AdaptiveSubInterval<TPayload> => {
-    const frameA = roundLottieNumber(t0 + (t1 - t0) * tauA);
-    const frameB = roundLottieNumber(t0 + (t1 - t0) * tauB);
-    const { errorRatio, payload } = evaluateSubInterval(tauA, tauB, frameA, frameB);
+  const segments = subdivideAdaptivePieces(
+    t0,
+    t1,
+    MAX_ADAPTIVE_SEGMENTS_PER_SPAN,
+    (tauA, tauB) => {
+      const frameA = roundLottieNumber(t0 + (t1 - t0) * tauA);
+      const frameB = roundLottieNumber(t0 + (t1 - t0) * tauB);
+      const { errorRatio, payload } = evaluateSubInterval(tauA, tauB, frameA, frameB);
 
-    return { tauA, tauB, frameA, frameB, errorRatio, payload };
-  };
-
-  const segments: AdaptiveSubInterval<TPayload>[] = [makeSegment(0, 1)];
-
-  while (segments.length < MAX_ADAPTIVE_SEGMENTS_PER_SPAN) {
-    let worstIndex = -1;
-    let worstRatio = 1;
-
-    for (let index = 0; index < segments.length; index++) {
-      const seg = segments[index];
-
-      if (seg.errorRatio <= worstRatio) {
-        continue;
-      }
-      const tauMid = 0.5 * (seg.tauA + seg.tauB);
-      const frameMid = roundLottieNumber(t0 + (t1 - t0) * tauMid);
-
-      if (frameMid > seg.frameA + 1e-5 && seg.frameB > frameMid + 1e-5) {
-        worstRatio = seg.errorRatio;
-        worstIndex = index;
-      }
-    }
-
-    if (worstIndex === -1) {
-      break;
-    }
-
-    const target = segments[worstIndex];
-    const tauMid = 0.5 * (target.tauA + target.tauB);
-
-    segments.splice(worstIndex, 1, makeSegment(target.tauA, tauMid), makeSegment(tauMid, target.tauB));
-  }
-
-  segments.sort((left, right) => left.tauA - right.tauA);
+      return { tauA, tauB, frameA, frameB, errorRatio, payload };
+    },
+    roundLottieNumber,
+  );
 
   return {
     payloads: segments.map(seg => seg.payload),
@@ -152,57 +93,36 @@ function subdivideIntervalByMaxError<TPayload>(
 
 function fitCubicOpacitySubSegment(
   evalProduct: (tau: number) => number,
+  t0: number,
+  t1: number,
   tauA: number,
   tauB: number,
-  frameA: number,
 ): { errorRatio: number; payload: AnimatedProperty.Keyframe } {
-  const tolerance = 0.05;
-  const y0 = evalProduct(tauA);
-  const y1 = evalProduct(tauB);
-  const dy = y1 - y0;
+  const fitted = fitCubicScalarSubInterval(evalProduct, t0, t1, tauA, tauB, 0.05, {
+    checkpoints: FIT_CHECKPOINTS,
+    flatDeltaEpsilon: 1e-6,
+    roundFrame: roundLottieNumber,
+  });
 
-  if (Math.abs(dy) <= 1e-6) {
-    let maxFlatErr = 0;
-
-    for (const sigma of FIT_CHECKPOINTS) {
-      maxFlatErr = Math.max(maxFlatErr, Math.abs(evalProduct(tauA + (tauB - tauA) * sigma) - y0));
-    }
-
+  if (fitted.outTangent == null || fitted.inTangent == null) {
     return {
-      errorRatio: maxFlatErr / tolerance,
+      errorRatio: fitted.errorRatio,
       payload: {
-        t: frameA,
-        s: [roundLottieNumber(y0)],
+        t: fitted.frameA,
+        s: [roundLottieNumber(fitted.startVal)],
         o: { x: [0], y: [0] },
         i: { x: [1], y: [1] },
       },
     };
   }
 
-  const y13 = evalProduct(tauA + (tauB - tauA) / 3);
-  const y23 = evalProduct(tauA + (2 * (tauB - tauA)) / 3);
-  const g1 = (y13 - y0) / dy;
-  const g2 = (y23 - y0) / dy;
-  const oy = 3 * g1 - 1.5 * g2 + 1 / 3;
-  const iy = -1.5 * g1 + 3 * g2 - 5 / 6;
-  let maxErr = 0;
-
-  for (const sigma of FIT_CHECKPOINTS) {
-    const inv = 1 - sigma;
-    const fittedNorm = 3 * oy * sigma * inv * inv + 3 * iy * sigma * sigma * inv + sigma * sigma * sigma;
-    const fittedVal = y0 + dy * fittedNorm;
-    const exactVal = evalProduct(tauA + (tauB - tauA) * sigma);
-
-    maxErr = Math.max(maxErr, Math.abs(fittedVal - exactVal));
-  }
-
   return {
-    errorRatio: maxErr / tolerance,
+    errorRatio: fitted.errorRatio,
     payload: {
-      t: frameA,
-      s: [roundLottieNumber(y0)],
-      o: { x: [roundLottieNumber(1 / 3)], y: [roundLottieNumber(oy)] },
-      i: { x: [roundLottieNumber(2 / 3)], y: [roundLottieNumber(iy)] },
+      t: fitted.frameA,
+      s: [roundLottieNumber(fitted.startVal)],
+      o: { x: [roundLottieNumber(fitted.outTangent.x)], y: [roundLottieNumber(fitted.outTangent.y)] },
+      i: { x: [roundLottieNumber(fitted.inTangent.x)], y: [roundLottieNumber(fitted.inTangent.y)] },
     },
   };
 }
@@ -212,7 +132,7 @@ function buildCombinedOpacityProductProperty(
   opacityProp: IRAnimatedProperty<number>,
   meta: KeyframeConversionMeta,
 ): AnimatedProperty.Value {
-  const sortedFrames = collectSortedKeyframeFrames(alphaProperty, opacityProp);
+  const sortedFrames = collectSortedKeyframeFrames([alphaProperty, opacityProp], roundLottieNumber);
   const keyframes: AnimatedProperty.Keyframe[] = [];
   let reportedDiscontinuity = false;
   let reportedApproximation = false;
@@ -238,7 +158,7 @@ function buildCombinedOpacityProductProperty(
     const { payloads, exceededTolerance } = subdivideIntervalByMaxError(
       t0,
       t1,
-      (tauA, tauB, frameA) => fitCubicOpacitySubSegment(evalProduct, tauA, tauB, frameA),
+      (tauA, tauB) => fitCubicOpacitySubSegment(evalProduct, t0, t1, tauA, tauB),
     );
 
     keyframes.push(...payloads);
@@ -260,8 +180,8 @@ function buildCombinedOpacityProductProperty(
     if (jumpAlpha.jumped || jumpOpacity.jumped) {
       const endLeft = roundLottieNumber(evalProduct(1));
       const nextStart = roundLottieNumber(
-        clampUnit(sampleIRScalarPropertyAtFrame(alphaProperty, 1, t1)) *
-        clampUnit(sampleIRScalarPropertyAtFrame(opacityProp, 1, t1)) *
+        clampUnit(sampleIRScalarAtFrame(alphaProperty, 1, t1)) *
+        clampUnit(sampleIRScalarAtFrame(opacityProp, 1, t1)) *
         100,
       );
 
@@ -281,8 +201,8 @@ function buildCombinedOpacityProductProperty(
 
   const lastFrame = sortedFrames[sortedFrames.length - 1];
   const finalOpacity = roundLottieNumber(
-    clampUnit(sampleIRScalarPropertyAtFrame(alphaProperty, 1, lastFrame)) *
-    clampUnit(sampleIRScalarPropertyAtFrame(opacityProp, 1, lastFrame)) *
+    clampUnit(sampleIRScalarAtFrame(alphaProperty, 1, lastFrame)) *
+    clampUnit(sampleIRScalarAtFrame(opacityProp, 1, lastFrame)) *
     100,
   );
 
@@ -373,7 +293,7 @@ function convertSolidColorAndOpacity(
     const baseAlpha = colorProp.type === 'static'
       ? colorProp.value[3]
       : (colorProp.keyframes[0]?.value[3] ?? 1);
-    const baseOpacity = sampleIRScalarPropertyAtFrame(opacityProp, 1, 0);
+    const baseOpacity = sampleIRScalarAtFrame(opacityProp, 1, 0);
 
     return {
       color,
@@ -393,7 +313,7 @@ function convertSolidColorAndOpacity(
   }
 
   if (colorAlphaAnimated && !paintOpacityAnimated) {
-    const baseOpacity = clampUnit(sampleIRScalarPropertyAtFrame(opacityProp, 1, 0));
+    const baseOpacity = clampUnit(sampleIRScalarAtFrame(opacityProp, 1, 0));
     const colorKeyframes = colorProp.keyframes;
 
     return {
@@ -533,7 +453,7 @@ function buildAdaptiveGradientEndProperty(
   mapEndpoints: (startPt: IRVec2, endPt: IRVec2) => [number, number],
   meta: KeyframeConversionMeta,
 ): AnimatedProperty.Position {
-  const sortedFrames = collectSortedKeyframeFrames(startProp, endProp);
+  const sortedFrames = collectSortedKeyframeFrames([startProp, endProp], roundLottieNumber);
   const keyframes: AnimatedProperty.PositionKeyframe[] = [];
   let reportedDiscontinuity = false;
   let reportedApproximation = false;

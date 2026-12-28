@@ -77,9 +77,9 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | 预合成时间 | 部分支持 | 映射起始时间和 stretch；无效 stretch 使用 `1` 并告警。 |
 | 变换关键帧 | 部分支持 | 位置、旋转、缩放和透明度；动画 anchor 使用首个值。 |
 | 分离位置通道 | 部分支持 | 分轴时间不兼容时按合并后的关键帧时间采样并告警。 |
-| 形状几何与 paint | 部分支持 | 嵌套组、组变换、静态/关键帧路径、矩形、椭圆、星形、多边形、填充和描边（轴对齐图元上的组旋转/斜切会输出诊断）。 |
+| 形状几何与 paint | 部分支持 | 嵌套组、共用填充/描边作用域下的多子形状归并、组变换、静态/关键帧路径、矩形、椭圆、星形、多边形、填充和描边（独立轴对齐图元上的组旋转/斜切会输出诊断）。 |
 | 动画渐变 | 部分支持 | 只保留首个关键帧，并返回 warning。 |
-| 形状修饰器 | 不支持 | trim、repeater、merge 等不支持的运算被丢弃并告警。 |
+| 形状修饰器 | 部分支持 | 支持静态与关键帧路径裁剪（`tm`，含并行与顺序模式；带裁剪的参数图形会转为源轮廓以保持起点与方向，非保角或非等比子组缩放时在局部空间先行裁剪以保持弧长比例；多层有效裁剪叠加时保留最内层并告警）；repeater、merge 等不支持的运算被丢弃并告警。 |
 | 原生 mask | 部分支持 | 有序闭合静态路径栈、完全不透明、add / subtract / intersect 和反转。 |
 | Track matte | 部分支持 | alpha / luminance 及反转可进入 IR；GE 导出不支持 luminance matte。 |
 | 文字 | 部分支持 | 点文本与段落框（含离散 `t.d.k` 关键帧）的内嵌字形转为矢量形状；字体文字转换首个 Text Document，并注册全部关键帧引用的字体。 |
@@ -94,11 +94,12 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Null、纯色、图片图层 | 支持 | 支持父子层级（`ind`/`parent`）、混合模式（`0..16`）、可见性及 URL / 内嵌 Data URL 图片资产。 |
 | 2D 与 3D 基础变换动画 | 支持 | 支持静态与关键帧 `position`（时间与空间贝塞尔切线、`hold`、阶跃 `endValue`）、`scale`、`opacity`、2D `r` 及 3D `rx`/`ry`/`rz`（`ddd: 1`）。 |
 | 序列帧与雪碧图 | 支持 | 多图逐帧图层直接导出为分时图片层；`IRImageContent.sourceRect` 与 `spriteSheet` 纯同步导出为裁剪预合成与 `Hold` 阶梯位移动画。 |
-| 矢量图形层（`ty: 4`） | 支持 | 支持静态与关键帧 `rectangle`、`ellipse`、`polygon`、`star` 及复合 `custom` 贝塞尔路径；支持纯色、线性渐变、径向渐变填充与描边（含 `fillRule`、`cap`/`join` 与 `gradientTransform` 仿射映射，`angular-gradient` 与 `texture` 画笔输出 `IR_TO_LOTTIE_UNSUPPORTED_PAINT` 诊断）。 |
+| 矢量图形层（`ty: 4`） | 支持 | 支持静态与关键帧 `rectangle`、`ellipse`、`polygon`、`star`、复合 `custom` 贝塞尔路径及 `trimPath`（`tm`）；支持纯色、线性渐变、径向渐变填充与描边（含 `fillRule`、`cap`/`join` 与 `gradientTransform` 仿射映射，`angular-gradient` 与 `texture` 画笔输出 `IR_TO_LOTTIE_UNSUPPORTED_PAINT` 诊断）。 |
 | 文本与字体导出（`ty: 5`、`fonts`） | 支持 | 支持系统、URL 与内嵌 Data URL `IRFontAsset` 导出至 `fonts.list`；支持点文本与自动换行固定文本框（`sz`/`ps`）、基线与对齐锚点保持、字距（`tr`）、行高（`lh`）、基线偏移（`ls`）、描边与绘制顺序（`sc`/`sw`/`of`）及 `styleRanges` 区间选择器映射（`decoration` 与无法重排的布局属性输出结构化诊断）。 |
 | 同源保真恢复 | 支持 | 通过 `options.preservedData` 还原未编辑的 Lottie 表达式、分轴位置、形状、文字、蒙版、遮罩、滤镜及文档元数据。 |
 | 图层路径蒙版（`masksProperties`） | 支持 | 有序 `IRMask` 路径栈导出为 `add`/`subtract`/`intersect` 模式、反转（`inv`）及边界量化坐标对齐。 |
-| 纯 IR 遮罩、粒子 | 暂不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_*` 结构化诊断；若不支持图层被作为 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
+| 图层轨道遮罩（`tt`/`tp`/`td`） | 支持 | 纯 IR 的 `alpha`/`geometry`（Alpha 遮罩 `1`/`2`）与 `luminance`（亮度遮罩 `3`/`4`）导出为标准轨道遮罩，支持反转、显式 `tp` 引用与隐藏来源（`td: 1`）处理。 |
+| 粒子图层 | 不支持 | 输出 `IR_TO_LOTTIE_UNSUPPORTED_LAYER_TYPE` 诊断；若被其他图层通过 `parentId` 引用，自动降级为保留变换的 `Null` 节点。 |
 
 ## API
 
@@ -113,6 +114,7 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 
 - `irScene`：合法的 `IRScene` 对象。
 - `options.preservedData`：可选同源 `LottieToIRPreservedData`；若传入的 `irScene` 发生过编辑，导出时会自动比对内置快照并清理冲突的保留字段。
+- `options.imageDimensions`：可选的 `{ width, height }` 映射（按 `IRImageAsset.id` 或图片 URL 索引）；当 `sourceRect` / `spriteSheet` 图片具备真实像素尺寸（通过该参数传入、从内嵌图片文件头自动解析或来自 `preservedData`）时，导出资产保留真实宽高、不再写入 `pr: "none"`，改由内层 `ks.s` 缩放，保证 SVG / Canvas / Native 全端对齐一致。
 - 返回 `{ animation: LottieJSON; layerIndicesByIRId; diagnostics: ConversionDiagnostic[] }`。
 
 ### `extractLottieFromZip(zipData)`

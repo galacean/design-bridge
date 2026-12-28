@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { IRComposition, IRKeyframe, IRLayer, IRScene, IRVec3 } from '@galacean/animation-ir';
+import {
+  ANIMATION_IR_SCHEMA_VERSION,
+  type IRComposition, type IRKeyframe, type IRLayer, type IRScene, type IRVec3,
+} from '@galacean/animation-ir';
 import { convertDSLToIR, convertIRToDSL, validateDSL, type DSLToIRChange } from '../src';
 
 function nullLayer(id: string): IRLayer {
@@ -12,7 +15,7 @@ function composition(id: string, layers: IRLayer[]): IRComposition {
 
 function scene(layers: IRLayer[], children: IRLayer[] = []): IRScene {
   return {
-    format: 'animation-ir', schemaVersion: '1.0.0', entryCompositionId: 'root', assets: [],
+    format: 'animation-ir', schemaVersion: ANIMATION_IR_SCHEMA_VERSION, entryCompositionId: 'root', assets: [],
     compositions: [composition('root', layers), composition('child', children)],
   };
 }

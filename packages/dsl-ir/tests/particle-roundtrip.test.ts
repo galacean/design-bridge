@@ -252,6 +252,29 @@ describe('particle DSL preservation', () => {
       convertDSLToIR(converted.dsl, { preservedData: converted.preservedData }).scene,
     ).layers[0]).toEqual(layer);
   });
+
+  it('normalizes zero or omitted repeat interval to 1 second in IR for repeated bursts', () => {
+    const converted = convertIRToDSL(makeParticleScene());
+    const dsl = structuredClone(converted.dsl);
+    const particle = dsl.layers[0].particle;
+
+    if (particle == null) {
+      throw new Error('Expected particle DSL data.');
+    }
+    particle.emission.bursts = [
+      { time: 0, count: 10, cycles: 0, interval: 0 },
+      { time: 0.5, count: 5, cycles: 2 },
+      { time: 1, count: 8, cycles: 1, interval: 0 },
+    ];
+
+    const irLayer = getIRSceneEntryComposition(convertDSLToIR(dsl).scene).layers[0];
+
+    expect(irLayer.type === 'particle' ? irLayer.content.emission.bursts : undefined).toEqual([
+      { frameOffset: 0, count: 10, cycleCount: 'infinite', repeatIntervalFrames: 30 },
+      { frameOffset: 15, count: 5, cycleCount: 2, repeatIntervalFrames: 30 },
+      { frameOffset: 30, count: 8, cycleCount: 1, repeatIntervalFrames: 0 },
+    ]);
+  });
 });
 
 describe('complete DSL with particle source instances', () => {
@@ -419,6 +442,97 @@ describe('complete DSL with particle source instances', () => {
     editable.dsl.layers[0].parent = 'placed';
 
     expect(() => convertDSLToIR(editable.dsl, options)).toThrow(/root particle leaf/);
+  });
+
+  it('clones shared image assets on image edit, rescales new particle frame fields on fps edit, and preserves burst extras', () => {
+    const scene = makeParticleScene();
+    const particleLayer = scene.compositions[0].layers[0];
+
+    if (particleLayer.type !== 'particle') {
+      throw new Error('Expected particle layer.');
+    }
+    scene.assets = [{
+      id: 'shared-tex',
+      type: 'image',
+      source: { kind: 'url', url: 'https://example.com/shared.png' },
+    }];
+    particleLayer.content.duration = 45;
+    particleLayer.content.startDelay = { type: 'randomBetweenConstants', min: 3, max: 6 };
+    particleLayer.content.renderer = { assetId: 'shared-tex' };
+    particleLayer.content.trails = {
+      lifetime: { type: 'constant', value: 15 },
+      widthOverTrail: { type: 'constant', value: 8 },
+      assetId: 'shared-tex',
+    };
+    particleLayer.content.emission.bursts = [{
+      frameOffset: 15,
+      count: 20,
+      cycleCount: 2,
+      repeatIntervalFrames: 6,
+      probability: 0.6,
+      offset: [12, -8, 4],
+    }];
+    scene.compositions[0].layers.push({
+      id: 'bg-image',
+      name: 'Background',
+      type: 'image',
+      visible: true,
+      time: { inFrame: 0, outFrame: 60 },
+      localBounds: { x: 0, y: 0, width: 64, height: 64 },
+      content: { assetId: 'shared-tex' },
+    });
+
+    const exported = convertIRToDSL(scene);
+    const editedDsl = structuredClone(exported.dsl);
+    const editedImage = editedDsl.layers.find(layer => layer.id === 'bg-image');
+    const editedParticle = editedDsl.layers.find(layer => layer.id === 'particle');
+
+    editedDsl.meta.fps = 60;
+    if (editedImage != null) {
+      editedImage.asset = { source: 'user', url: 'https://example.com/replaced.png', prompt: '' };
+    }
+    if (editedParticle?.particle != null) {
+      editedParticle.particle.emission.bursts = [{
+        time: 0.5,
+        count: 35,
+        cycles: 2,
+        interval: 0.2,
+      }];
+    }
+
+    const recombined = convertDSLToIR(editedDsl, { preservedData: exported.preservedData });
+    const recombinedComp = getIRSceneEntryComposition(recombined.scene);
+    const recombinedParticle = recombinedComp.layers.find(layer => layer.id === 'particle');
+    const recombinedImage = recombinedComp.layers.find(layer => layer.id === 'bg-image');
+
+    expect(recombinedParticle?.type).toBe('particle');
+    expect(recombinedImage?.type).toBe('image');
+    if (recombinedParticle?.type !== 'particle' || recombinedImage?.type !== 'image') {
+      return;
+    }
+
+    // Image asset was cloned instead of mutating the particle's shared texture.
+    expect(recombinedImage.content.assetId).not.toBe('shared-tex');
+    expect(recombinedParticle.content.renderer?.assetId).toBe('shared-tex');
+    expect(recombinedParticle.content.trails?.assetId).toBe('shared-tex');
+    expect(recombined.scene.assets.find(asset => asset.id === 'shared-tex')).toMatchObject({
+      source: { kind: 'url', url: 'https://example.com/shared.png' },
+    });
+
+    // All particle frame-unit fields rescaled 30fps -> 60fps (2x).
+    expect(recombinedParticle.content.duration).toBe(90);
+    expect(recombinedParticle.content.startDelay).toEqual({ type: 'randomBetweenConstants', min: 6, max: 12 });
+    expect(recombinedParticle.content.trails?.lifetime).toEqual({ type: 'constant', value: 30 });
+
+    // Burst edit preserved IR-only probability & offset while applying updated count.
+    expect(recombinedParticle.content.emission.bursts).toEqual([{
+      frameOffset: 30,
+      count: 35,
+      cycleCount: 2,
+      repeatIntervalFrames: 12,
+      probability: 0.6,
+      offset: [12, -8, 4],
+    }]);
   });
 
 });

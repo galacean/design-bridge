@@ -10,7 +10,8 @@ import {
   type PathMaskData,
 } from '@galacean/effects-specification';
 import { toDataPath } from '../../common/data-path';
-import { get2dTo3dRatio, TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
+import { resolveIRCameraExport } from '../../common/camera-mapping';
+import { TEXT_WORLD_UNITS_PER_PIXEL } from '../../common/coordinate-mapping';
 import { createId } from '../../common/id';
 import { roundNumber } from '../../common/math';
 import { getLayerLocalBounds, getStaticAnchor } from '../converter/transform';
@@ -34,6 +35,7 @@ export function applyMasks(
   ratio: number,
   lookup: MaskLayerLookup,
   compositionById: ReadonlyMap<string, IRComposition> = new Map([[ir.id, ir]]),
+  ratioByCompositionId?: ReadonlyMap<string, number>,
 ): void {
   const itemById = new Map<string, GeneratedVFXItemData>();
 
@@ -47,13 +49,20 @@ export function applyMasks(
   }
 
   for (const layer of ir.layers) {
-    const resolvedMasks = resolveLayerMasks(layer, compositionById, ratio);
+    const resolvedMasks = resolveLayerMasks(layer, compositionById, ratio, ratioByCompositionId);
 
     if (resolvedMasks.length === 0) {
       continue;
     }
 
-    const targets = resolveLayerMaskTargets(layer, lookup, itemById, compositionById, ratio);
+    const targets = resolveLayerMaskTargets(
+      layer,
+      lookup,
+      itemById,
+      compositionById,
+      ratio,
+      ratioByCompositionId,
+    );
 
     for (const target of targets) {
       const targetItem = itemById.get(target.itemId);
@@ -79,6 +88,7 @@ function resolveLayerMaskTargets(
   itemById: ReadonlyMap<string, GeneratedVFXItemData>,
   compositionById: ReadonlyMap<string, IRComposition>,
   fallbackRatio: number,
+  ratioByCompositionId?: ReadonlyMap<string, number>,
 ): readonly MaskTargetItemBinding[] {
   const explicit = lookup.getMaskTargets?.(layer.id);
 
@@ -94,7 +104,7 @@ function resolveLayerMaskTargets(
   return [{
     itemId,
     origin: resolveFallbackMaskOrigin(layer, compositionById),
-    ratio: resolveFallbackMaskRatio(layer, compositionById, fallbackRatio),
+    ratio: resolveFallbackMaskRatio(layer, compositionById, fallbackRatio, ratioByCompositionId),
   }];
 }
 
@@ -123,12 +133,21 @@ function resolveFallbackMaskRatio(
   layer: IRLayer,
   compositionById: ReadonlyMap<string, IRComposition>,
   fallbackRatio: number,
+  ratioByCompositionId?: ReadonlyMap<string, number>,
 ): number {
   if (layer.type === 'precomp') {
+    const precomputed = ratioByCompositionId?.get(layer.content.compositionId);
+
+    if (precomputed != null) {
+      return precomputed;
+    }
     const referenced = compositionById.get(layer.content.compositionId);
 
     if (referenced != null && referenced.width > 0 && referenced.height > 0) {
-      return get2dTo3dRatio(referenced.width, referenced.height);
+      // A Precomp mask is expressed in the referenced canvas' local pixels and inherits
+      // the Precomp item's intrinsicScale (parentRatio / referencedRatio), so use the
+      // exact camera ratio of the referenced Composition.
+      return resolveIRCameraExport(referenced).ratio;
     }
   }
   if (layer.type === 'text') {
@@ -142,6 +161,7 @@ function resolveLayerMasks(
   layer: IRLayer,
   compositionById: ReadonlyMap<string, IRComposition>,
   fallbackRatio: number,
+  ratioByCompositionId?: ReadonlyMap<string, number>,
 ): IRMask[] {
   const resolved = [...(layer.masks ?? [])];
 
@@ -153,7 +173,7 @@ function resolveLayerMasks(
     if (width != null && height != null && width > 0 && height > 0) {
       const clipMask = buildClipMask(width, height, resolved.length > 0 ? IRMaskMode.Intersect : IRMaskMode.Add);
       const origin = resolveFallbackMaskOrigin(layer, compositionById);
-      const maskRatio = resolveFallbackMaskRatio(layer, compositionById, fallbackRatio);
+      const maskRatio = resolveFallbackMaskRatio(layer, compositionById, fallbackRatio, ratioByCompositionId);
 
       if (!isClipMaskRedundant(resolved, clipMask, maskRatio, origin)) {
         resolved.push(clipMask);

@@ -1,14 +1,14 @@
 import { IRMaskMode } from '../schema/layer.js';
 import {
   IRFillRule, IRPaintType, IRLineCap, IRLineJoin, IRShapePrimitiveType,
-  IRTextureScaleMode,
+  IRTextureScaleMode, IRTrimPathMode,
 } from '../schema/shape.js';
 import type { IRValidationErrorCode } from './contract.js';
 import type { ValidationContext } from './context.js';
 import { validateAnimatedProperty, validateStaticProperty } from './property-validation.js';
 import {
-  isFiniteNumber, isIRId, isNormalizedNumber, isNumberTuple, isOneOfConst,
-  isRecord, validateColor,
+  isFiniteNumber, isIRId, isNumberTuple, isOneOfConst, isRecord,
+  validateColor, validateGradientColorStops, validateSourceRect, validateSpriteSheetGrid,
 } from './value-validation.js';
 
 function validateTextStroke(
@@ -304,7 +304,7 @@ function validateShapePaint(ctx: ValidationContext, value: unknown, path: string
     case IRPaintType.AngularGradient: {
       validateAnimatedProperty(
         ctx, value['gradientStops'],
-        (stops, stopsPath) => validateGradientStops(ctx, stops, stopsPath, layerId),
+        (stops, stopsPath) => validateGradientColorStops(ctx, stops, 'IR_SHAPE_PAINT_INVALID', stopsPath, layerId),
         `${path}.gradientStops`, layerId,
         {
           required: true,
@@ -352,31 +352,6 @@ function validateGradientTransform(
       ctx.error('IR_SHAPE_PAINT_INVALID', matrixPath, 'must have a finite nonzero determinant', layerId);
     }
   }, path, layerId);
-}
-
-function validateGradientStops(ctx: ValidationContext, value: unknown, path: string, layerId?: string): void {
-  if (!Array.isArray(value) || value.length === 0) {
-    ctx.error('IR_SHAPE_PAINT_INVALID', path, 'must be a non-empty array', layerId);
-
-    return;
-  }
-  let previousPosition = Number.NEGATIVE_INFINITY;
-
-  for (const [index, stop] of value.entries()) {
-    const stopPath = `${path}[${index}]`;
-
-    if (!isNumberTuple(stop, 5)) {
-      ctx.error('IR_SHAPE_PAINT_INVALID', stopPath, 'must be [position, r, g, b, a]', layerId);
-      continue;
-    }
-    if (!stop.every(isNormalizedNumber)) {
-      ctx.error('IR_SHAPE_PAINT_INVALID', stopPath, 'must contain values in the 0..1 range', layerId);
-    }
-    if (stop[0] < previousPosition) {
-      ctx.error('IR_SHAPE_PAINT_INVALID', `${stopPath}[0]`, 'positions must be sorted in ascending order', layerId);
-    }
-    previousPosition = stop[0];
-  }
 }
 
 function validateShapeStroke(ctx: ValidationContext, value: unknown, path: string, layerId: string | undefined): void {
@@ -507,6 +482,29 @@ function validatePathTopology(
   }
 }
 
+function validateShapeTrimPath(
+  ctx: ValidationContext,
+  value: unknown,
+  path: string,
+  layerId: string | undefined,
+): void {
+  if (!isRecord(value)) {
+    ctx.error('IR_SHAPE_DATA_INVALID', path, 'must be an object', layerId);
+
+    return;
+  }
+  validateShapeNumber(ctx, value['start'], `${path}.start`, layerId, 1);
+  validateShapeNumber(ctx, value['end'], `${path}.end`, layerId, 1);
+  validateAnimatedProperty(ctx, value['offset'], (sample, samplePath) => {
+    if (!isFiniteNumber(sample)) {
+      ctx.error('IR_SHAPE_DATA_INVALID', samplePath, 'must be a finite number', layerId);
+    }
+  }, `${path}.offset`, layerId);
+  if (value['mode'] !== undefined && !isOneOfConst(value['mode'], IRTrimPathMode)) {
+    ctx.error('IR_SHAPE_DATA_INVALID', `${path}.mode`, 'must be simultaneous or sequential', layerId);
+  }
+}
+
 export function validateShapeData(ctx: ValidationContext, value: unknown, path: string, layerId: string | undefined): void {
   if (!isRecord(value)) {
     ctx.error('IR_SHAPE_DATA_INVALID', path, 'must be an object', layerId);
@@ -518,6 +516,9 @@ export function validateShapeData(ctx: ValidationContext, value: unknown, path: 
   }
   if (value['fillRule'] !== undefined && !isOneOfConst(value['fillRule'], IRFillRule)) {
     ctx.error('IR_SHAPE_DATA_INVALID', `${path}.fillRule`, 'must be nonzero or evenodd', layerId);
+  }
+  if (value['trimPath'] !== undefined) {
+    validateShapeTrimPath(ctx, value['trimPath'], `${path}.trimPath`, layerId);
   }
   validateAnimatedProperty(ctx, value['position'], 2, `${path}.position`, layerId, { required: true });
   const fills = value['fills'];
@@ -629,56 +630,6 @@ export function validateLocalBounds(
   }
 }
 
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
-
-function validateImageSourceRect(
-  ctx: ValidationContext,
-  value: unknown,
-  path: string,
-  layerId?: string,
-): void {
-  if (!isRecord(value)) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', path, 'must be an object', layerId);
-
-    return;
-  }
-
-  const u = value['u'];
-  const v = value['v'];
-  const width = value['width'];
-  const height = value['height'];
-  const rotated = value['rotated'];
-
-  const uValid = isFiniteNumber(u) && u >= 0 && u < 1;
-  const vValid = isFiniteNumber(v) && v >= 0 && v < 1;
-  const widthValid = isFiniteNumber(width) && width > 0 && width <= 1;
-  const heightValid = isFiniteNumber(height) && height > 0 && height <= 1;
-
-  if (!uValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.u`, 'must be a finite number in [0, 1)', layerId);
-  }
-  if (!vValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.v`, 'must be a finite number in [0, 1)', layerId);
-  }
-  if (!widthValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.width`, 'must be a finite number in (0, 1]', layerId);
-  }
-  if (!heightValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.height`, 'must be a finite number in (0, 1]', layerId);
-  }
-  if (uValid && widthValid && u + width > 1 + 1e-6) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.width`, 'u + width must not exceed 1', layerId);
-  }
-  if (vValid && heightValid && v + height > 1 + 1e-6) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.height`, 'v + height must not exceed 1', layerId);
-  }
-  if (rotated !== undefined && typeof rotated !== 'boolean') {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.rotated`, 'must be boolean when present', layerId);
-  }
-}
-
 function validateSpriteSheetAnimation(
   ctx: ValidationContext,
   value: unknown,
@@ -691,34 +642,11 @@ function validateSpriteSheetAnimation(
     return;
   }
 
-  const rows = value['rows'];
-  const columns = value['columns'];
-  const totalFrames = value['totalFrames'];
   const animate = value['animate'];
   const loop = value['loop'];
   const cycleFrames = value['cycleFrames'];
 
-  const rowsValid = isPositiveSafeInteger(rows);
-  const columnsValid = isPositiveSafeInteger(columns);
-
-  if (!rowsValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.rows`, 'must be a positive safe integer', layerId);
-  }
-  if (!columnsValid) {
-    ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.columns`, 'must be a positive safe integer', layerId);
-  }
-  if (totalFrames !== undefined) {
-    if (!isPositiveSafeInteger(totalFrames)) {
-      ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.totalFrames`, 'must be a positive safe integer', layerId);
-    } else if (rowsValid && columnsValid && totalFrames > rows * columns) {
-      ctx.error(
-        'IR_LAYER_IMAGE_CONTENT_INVALID',
-        `${path}.totalFrames`,
-        'must not exceed rows * columns',
-        layerId,
-      );
-    }
-  }
+  validateSpriteSheetGrid(ctx, value, 'IR_LAYER_IMAGE_CONTENT_INVALID', path, layerId);
   if (animate !== undefined && typeof animate !== 'boolean') {
     ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.animate`, 'must be boolean when present', layerId);
   }
@@ -745,7 +673,7 @@ export function validateImageLayerContent(
     ctx.error('IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.assetId`, 'must be a valid Asset ID', layerId);
   }
   if (value['sourceRect'] !== undefined) {
-    validateImageSourceRect(ctx, value['sourceRect'], `${path}.sourceRect`, layerId);
+    validateSourceRect(ctx, value['sourceRect'], 'IR_LAYER_IMAGE_CONTENT_INVALID', `${path}.sourceRect`, layerId);
   }
   if (value['spriteSheet'] !== undefined) {
     validateSpriteSheetAnimation(ctx, value['spriteSheet'], `${path}.spriteSheet`, layerId);

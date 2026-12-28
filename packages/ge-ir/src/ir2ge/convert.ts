@@ -1,12 +1,14 @@
-import type { IRScene, IRFontAsset, IRLayer } from '@galacean/animation-ir';
+import type { IRScene, IRComposition, IRFontAsset, IRLayer } from '@galacean/animation-ir';
 import {
   getIRResourceSourceUrl, type ConversionDiagnostic,
 } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import type { DataPath } from '@galacean/effects-specification';
-import { get2dTo3dRatio } from '../common/coordinate-mapping';
+import { resolveIRCameraExport } from '../common/camera-mapping';
+import { compositionHas3DContent } from '../common/spatial-analysis';
 import { assembleSourcePreservedData } from './assemble-source-preserved-data';
 import { assembleGEScene } from './assemble';
+import { estimateMaxCompositionPositiveDepthPx } from './converter/estimate-composition-depth';
 import { buildCompositionGenerationPlan, collectPrecompExportDiagnostics } from './converter/precomp';
 import { appendNullLayer, appendParentLayer, appendPrecompLayer, appendVisualLayer } from './generator/append-layer-items';
 import { applyPostProcess } from './post-process/pipeline';
@@ -25,7 +27,8 @@ import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from 
  * Convert the entry Composition of an IR Scene to a GE JSONScene.
  *
  * `options.preservedData` restores compatible GE-owned data; reconcile it after IR edits before exporting.
- * Particle Layers require retained GE data for renderer and resource bindings. Inspect diagnostics for fidelity limits.
+ * Pure IR Particle Layers synthesize playable GE ParticleSystem components directly; inspect diagnostics for
+ * source-only or engine-specific approximations.
  * `options.duration` overrides the entry duration in seconds, otherwise derived from the IR frame bounds.
  *
  * @example
@@ -34,12 +37,11 @@ import { assertGEToIRPreservedDataMatchesScene, type GEToIRPreservedData } from 
  * ```
  *
  * @param irScene - Source-neutral Animation IR scene.
- * @param options - Duration, preservation, and optional particle source settings.
+ * @param options - Duration, optional preservation sidecar, and optional particle source settings.
  * @returns The GE scene, item-to-layer IDs, and conversion diagnostics.
  *
  * @throws IRValidationError when the input Scene fails Animation IR validation.
- * @throws TypeError when preserved data is invalid or incompatible with its Scene, or a particle layer lacks
- * trusted GE data.
+ * @throws TypeError when preserved data is invalid or incompatible with its Scene.
  */
 export function convertIRToGE(irScene: IRScene, options: IRToGEOptions = {}): IRToGEResult {
   if (options == null || typeof options !== 'object' || Array.isArray(options)) {
@@ -70,14 +72,11 @@ function convertIRToGEInternal(
 ): IRToGEResult {
   const itemLayerIds = new Map<string, string>();
   const fontAssets = irScene.assets.filter((asset): asset is IRFontAsset => asset.type === 'font');
+  const { fonts, fontFamilyByAssetId } = buildCustomFontRegistry(fontAssets);
 
   const collector: ECSCollector = {
     images: [],
-    fonts: fontAssets.flatMap(asset =>
-      asset.source.kind !== 'system'
-        ? [{ fontFamily: asset.family, fontURL: getIRResourceSourceUrl(asset.source) }]
-        : [],
-    ),
+    fonts,
     components: [],
     items: [],
     textures: [],
@@ -89,7 +88,37 @@ function convertIRToGEInternal(
   );
   const fontAssetById = new Map(fontAssets.map(asset => [asset.id, asset] as const));
   const diagnostics: ConversionDiagnostic[] = [];
-  const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(irScene, diagnostics);
+  const { compositionById, requests: generationRequests } = buildCompositionGenerationPlan(
+    irScene,
+    diagnostics,
+    preservedData?.compositionBindings,
+  );
+  const compositions = Array.from(compositionById.values());
+  const expandedCompositionById = new Map<string, IRComposition>(compositionById);
+  const directExpandedIds = new Set(
+    generationRequests.filter(request => request.id === request.ir.id).map(request => request.id),
+  );
+
+  for (const request of generationRequests) {
+    if (request.id === request.ir.id || !directExpandedIds.has(request.ir.id)) {
+      expandedCompositionById.set(request.ir.id, request.ir);
+    }
+  }
+  const threeDCompositionIds = new Set(
+    compositions
+      .filter(composition => {
+        const expanded = expandedCompositionById.get(composition.id) ?? composition;
+
+        return compositionHas3DContent(expanded, expandedCompositionById, preservedData?.compositionBindings);
+      })
+      .map(composition => composition.id),
+  );
+  const ratioByCompositionId = new Map(
+    compositions.map(composition => [
+      composition.id,
+      resolveIRCameraExport(composition, preservedData?.compositionBindings[composition.id]?.camera).ratio,
+    ] as const),
+  );
   const generatedCompositions: GeneratedCompositionData[] = [];
   const diagnosedCompositionIds = new Set<string>();
 
@@ -97,7 +126,14 @@ function convertIRToGEInternal(
     const { ir } = request;
     const { width, height } = ir;
     const frameRate = ir.frameRate;
-    const ratio = get2dTo3dRatio(width, height);
+    const maxDepthPx = estimateMaxCompositionPositiveDepthPx(ir, expandedCompositionById);
+    const cameraExport = resolveIRCameraExport(
+      ir,
+      preservedData?.compositionBindings[ir.id]?.camera,
+      maxDepthPx,
+    );
+    const ratio = cameraExport.ratio;
+    const cameraOffset = cameraExport.cameraOffset;
     const itemBindings: GeneratedItemBinding[] = [];
     const layerToItemId: Record<string, string> = {};
     const layerToComponentId: Record<string, string> = {};
@@ -113,7 +149,10 @@ function convertIRToGEInternal(
 
     const ctx: LayerGenerationContext = {
       ir,
+      ...(preservedData?.sourceScene != null && { sourceScene: preservedData.sourceScene }),
       layerDataById: preservedData?.compositionBindings[ir.id]?.layerDataById ?? {},
+      ratioByCompositionId,
+      threeDCompositionIds,
       compositionById,
       inheritedOpacity: request.inheritedOpacity,
       inheritedHidden: request.inheritedHidden,
@@ -126,8 +165,10 @@ function convertIRToGEInternal(
       textureCache,
       imageAssetById,
       fontAssetById,
+      fontFamilyByAssetId,
       parentLayerIdSet,
       ratio,
+      cameraOffset,
       width,
       height,
       frameRate,
@@ -137,22 +178,74 @@ function convertIRToGEInternal(
     const collectDiagnostics = !diagnosedCompositionIds.has(ir.id);
 
     diagnosedCompositionIds.add(ir.id);
+    if (collectDiagnostics) {
+      for (const cameraDiagnostic of cameraExport.diagnostics) {
+        diagnostics.push({
+          code: cameraDiagnostic.code,
+          severity: 'warning',
+          action: 'approximated',
+          path: `$.compositions[id=${JSON.stringify(ir.id)}].${cameraDiagnostic.pathSuffix}`,
+          sourceId: ir.id,
+          feature: 'perspective',
+          message: cameraDiagnostic.message,
+        });
+      }
+    }
 
     for (const layer of layersInLoweringOrder) {
       appendLayer(layer, ctx);
-      if (collectDiagnostics && layer.type === 'precomp') {
-        collectPrecompExportDiagnostics(layer, compositionById, ir, diagnostics);
+    }
+    if (collectDiagnostics) {
+      const sourceIr = compositionById.get(ir.id) ?? ir;
+      const sourceLayerIds = new Set(sourceIr.layers.map(sourceLayer => sourceLayer.id));
+
+      for (const layer of [...sourceIr.layers].reverse()) {
+        if (layer.type === 'precomp') {
+          collectPrecompExportDiagnostics(
+            layer,
+            expandedCompositionById,
+            sourceIr,
+            diagnostics,
+            preservedData?.compositionBindings,
+            request.inlined.inlinedPrecompIds.has(layer.id),
+          );
+        }
+      }
+      for (const nested of request.inlined.inlinedNestedPrecomps) {
+        const nestedOwner = compositionById.get(nested.compositionId) ?? ir;
+
+        collectPrecompExportDiagnostics(
+          nested.layer,
+          expandedCompositionById,
+          nestedOwner,
+          diagnostics,
+          preservedData?.compositionBindings,
+          true,
+        );
+      }
+      for (const layer of layersInLoweringOrder) {
+        if (layer.type === 'precomp' && !sourceLayerIds.has(layer.id)) {
+          collectPrecompExportDiagnostics(
+            layer,
+            expandedCompositionById,
+            ir,
+            diagnostics,
+            preservedData?.compositionBindings,
+            false,
+            request.inlined.sourceLayerByExpandedId.get(layer.id),
+          );
+        }
       }
     }
 
     const geComponentIdToNewId: Record<string, string> = {};
 
     for (const layer of ir.layers) {
-      const GEComponentId = ctx.layerDataById[layer.id]?.sourceComponentId;
+      const preservedComponentId = ctx.layerDataById[layer.id]?.sourceComponentId;
       const newId = layerToComponentId[layer.id];
 
-      if (GEComponentId != null && newId != null) {
-        geComponentIdToNewId[GEComponentId] = newId;
+      if (preservedComponentId != null && newId != null) {
+        geComponentIdToNewId[preservedComponentId] = newId;
       }
     }
 
@@ -167,6 +260,8 @@ function convertIRToGEInternal(
       height,
       geComponentIdToNewId,
       layerDataById: ctx.layerDataById,
+      ratioByCompositionId,
+      inlined: request.inlined,
       diagnostics,
       maskLookup: {
         getItemId: layerId => layerToItemId[layerId],
@@ -185,14 +280,18 @@ function convertIRToGEInternal(
       preservedData?.compositionBindings[ir.id]?.sourceItemOrder,
     );
     for (const binding of itemBindings) {
-      if (binding.layerId != null) {
-        itemLayerIds.set(binding.itemId, binding.layerId);
+      if (binding.layerId == null || request.inlined.syntheticHelperLayerIds.has(binding.layerId)) {
+        continue;
       }
+      const resolvedLayerId = request.inlined.sourceLayerByExpandedId.get(binding.layerId)?.layerId ?? binding.layerId;
+
+      itemLayerIds.set(binding.itemId, resolvedLayerId);
     }
     collector.items.push(...generatedItems);
     generatedCompositions.push({
       id: request.id,
       ir,
+      camera: cameraExport.camera,
       itemBindings,
       items: generatedItems,
       precompOutputIdByLayerId: request.precompOutputIdByLayerId,
@@ -205,6 +304,83 @@ function convertIRToGEInternal(
     scene: assembleGEScene(irScene, collector, generatedCompositions, duration, preservedData),
     diagnostics,
   };
+}
+
+/**
+ * GE AssetManager caches loaded custom FontFaces by `fontFamily` string alone. When multiple
+ * non-system font assets share one family name with different font URLs (e.g. Regular vs Bold Italic),
+ * disambiguate their exported family names so each face loads instead of being skipped.
+ */
+function buildCustomFontRegistry(fontAssets: readonly IRFontAsset[]): {
+  fonts: NonNullable<ECSCollector['fonts']>;
+  fontFamilyByAssetId: Map<string, string>;
+} {
+  const urlsByFamily = new Map<string, Set<string>>();
+
+  for (const asset of fontAssets) {
+    if (asset.source.kind === 'system') {
+      continue;
+    }
+    const url = getIRResourceSourceUrl(asset.source);
+    const urls = urlsByFamily.get(asset.family) ?? new Set<string>();
+
+    urls.add(url);
+    urlsByFamily.set(asset.family, urls);
+  }
+
+  const fonts: NonNullable<ECSCollector['fonts']> = [];
+  const fontFamilyByAssetId = new Map<string, string>();
+  const familyNameByUrlKey = new Map<string, string>();
+  const emittedNonCollidingFamilies = new Set<string>();
+  const usedFamilyNames = new Set<string>();
+
+  // Reserve all non-colliding custom font families first so disambiguated names cannot shadow them.
+  for (const [family, urls] of urlsByFamily.entries()) {
+    if (urls.size === 1) {
+      usedFamilyNames.add(family);
+    }
+  }
+
+  for (const asset of fontAssets) {
+    if (asset.source.kind === 'system') {
+      continue;
+    }
+    const fontURL = getIRResourceSourceUrl(asset.source);
+    const hasCollision = (urlsByFamily.get(asset.family)?.size ?? 0) > 1;
+
+    if (!hasCollision) {
+      fontFamilyByAssetId.set(asset.id, asset.family);
+      if (!emittedNonCollidingFamilies.has(asset.family)) {
+        emittedNonCollidingFamilies.add(asset.family);
+        fonts.push({ fontFamily: asset.family, fontURL });
+      }
+      continue;
+    }
+
+    const urlKey = `${asset.family}\0${fontURL}`;
+    let resolvedFamily = familyNameByUrlKey.get(urlKey);
+
+    if (resolvedFamily == null) {
+      const sanitizedFamily = asset.family.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+      const safePrefix = sanitizedFamily !== '' && !/^[\d.]/.test(sanitizedFamily)
+        ? sanitizedFamily
+        : `font-${sanitizedFamily || 'custom'}`;
+      const baseCandidate = `${safePrefix}-${asset.weight}-${asset.style}`;
+      let candidate = baseCandidate;
+      let suffix = 2;
+
+      while (usedFamilyNames.has(candidate)) {
+        candidate = `${baseCandidate}-${suffix++}`;
+      }
+      resolvedFamily = candidate;
+      familyNameByUrlKey.set(urlKey, resolvedFamily);
+      usedFamilyNames.add(resolvedFamily);
+      fonts.push({ fontFamily: resolvedFamily, fontURL });
+    }
+    fontFamilyByAssetId.set(asset.id, resolvedFamily);
+  }
+
+  return { fonts, fontFamilyByAssetId };
 }
 
 function restorePreservedItemOrder(

@@ -8,6 +8,8 @@ import { migrateLegacyTransformPlayableAssetInPlace } from './legacy-transform-m
 /** Latest canonical Galacean Effects JSONScene version targeted by scene migration. */
 export const LATEST_GE_SCENE_VERSION = JSONSceneVersion.LATEST;
 
+const MIN_SUPPORTED_GE_SCENE_VERSION: ParsedSceneVersion = { major: 3, minor: 5 };
+
 interface ParsedSceneVersion {
   major: number;
   minor: number;
@@ -52,6 +54,18 @@ const SCENE_MIGRATION_STEPS: readonly SceneMigrationStep[] = [
 export function migrateGEScene(rawScene: Record<string, unknown>): Record<string, unknown> {
   let scene = normalizeJSONValue(rawScene);
   const initialVersion = parseSceneVersion(scene['version']);
+
+  if (initialVersion != null && compareVersion(initialVersion, MIN_SUPPORTED_GE_SCENE_VERSION) < 0) {
+    const rawVersion = typeof scene['version'] === 'string'
+      ? scene['version'].trim()
+      : typeof scene['version'] === 'number' && Number.isFinite(scene['version'])
+        ? String(scene['version'])
+        : `${initialVersion.major}.${initialVersion.minor}`;
+
+    throw new RangeError(
+      `[ge2ir] Unsupported GE JSONScene version '${rawVersion}'. Versions below 3.5 are not supported.`,
+    );
+  }
 
   if (initialVersion != null && initialVersion.major === 3 && initialVersion.minor >= 5) {
     for (const step of SCENE_MIGRATION_STEPS) {
@@ -227,14 +241,20 @@ function claimOrClonePlayableAsset(
 }
 
 function parseSceneVersion(version: unknown): ParsedSceneVersion | undefined {
-  const text = typeof version === 'string' && version.trim() !== '' ? version.trim() : JSONSceneVersion['3_6'];
-  const match = /^(\d+)\.(\d+)$/.exec(text);
+  const text = version === undefined || version === null || (typeof version === 'string' && version.trim() === '')
+    ? JSONSceneVersion['3_6']
+    : typeof version === 'string'
+      ? version.trim()
+      : typeof version === 'number' && Number.isFinite(version)
+        ? String(version)
+        : '';
+  const match = /^(\d+)(?:\.(\d+))?(?:\.\d+)?$/.exec(text);
 
   if (match == null) {
     return undefined;
   }
 
-  return { major: Number(match[1]), minor: Number(match[2]) };
+  return { major: Number(match[1]), minor: match[2] == null ? 0 : Number(match[2]) };
 }
 
 function compareVersion(left: ParsedSceneVersion, right: ParsedSceneVersion): number {

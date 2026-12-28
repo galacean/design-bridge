@@ -2,22 +2,23 @@ import { getCompositionItemIds } from '../../src/ge2ir/parser/build-scene-contex
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IRComposition, IRLayer, IRMask, IRScene } from '@galacean/animation-ir';
 import {
-  IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode, IRShapePrimitiveType,
-  IRTextureScaleMode,
+  IRBlendMode, IREndBehavior, IRPaintType, IRMaskMode, IRMatteMode,
+  IRShapePrimitiveType, IRTextureScaleMode,
 } from '@galacean/animation-ir';
 import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
 import { assertIRScene } from '@galacean/animation-ir/validator';
 import {
-  BezierKeyframeType, DataType, EndBehavior, ItemType, TextSizeMode, TexturePaintScaleMode, ValueType,
+  BezierKeyframeType, BlendingMode, DataType, EndBehavior, ItemType,
+  TextOverflow, TextSizeMode, TexturePaintScaleMode, ValueType,
 } from '@galacean/effects-specification';
 import {
-  convertGEToIR as convertGEToIRScene, convertIRToGE as convertIRSceneToGE,
+  convertGEToIR as convertGEToIRScene, convertIRToGE as convertIRSceneToGE, updateGEToIRPreservedData,
   type GEToIRResult, type GEToIRPreservedData,
 } from '../../src';
 import {
   GE_PRESERVED_DATA_VERSION, type EffectsLayerPreservedData, type EffectsSpriteSplit,
 } from '../../src/preserved-data';
-import { convert3dTo2dPoint } from '../../src/common/coordinate-mapping';
+import { convert3dTo2dPoint, get2dTo3dRatio } from '../../src/common/coordinate-mapping';
 import { parseOpacityAnimation, parseTransformAnimation } from '../../src/ge2ir/parser/animation';
 import type { GESceneContext } from '../../src/ge2ir/types';
 import {
@@ -253,7 +254,6 @@ describe('ge2ir round-trip', () => {
     const { scene } = convertGEToIRScene(sourceGE, { frameRate: 30 });
 
     expect(scene.format).toBe('animation-ir');
-    expect(scene.schemaVersion).toBe('1.0.0');
     expect(scene.compositions).toHaveLength(1);
     expect(scene.entryCompositionId).toBe(scene.compositions[0].id);
   });
@@ -687,6 +687,7 @@ describe('ge2ir round-trip', () => {
       textWidth: 200,
       textHeight: 40,
       autoResize: TextSizeMode.fixed,
+      textOverflow: TextOverflow.display,
     });
     expect(fontAsset).toEqual({
       id: fontAssetId,
@@ -706,6 +707,8 @@ describe('ge2ir round-trip', () => {
       textAlign: 'left',
       letterSpacing: 0,
       lineHeight: 28,
+      sizeMode: 'fixed',
+      overflow: 'shrink',
     });
     expect(() => assertIRScene(result.scene)).not.toThrow();
   });
@@ -756,6 +759,57 @@ describe('ge2ir round-trip', () => {
     expect(fontAsset).toMatchObject({ type: 'font', weight: 550, style: 'oblique' });
   });
 
+  it.each([
+    { label: 'omitted textOverflow', textOverflow: undefined, expectedOverflow: TextOverflow.clip, expectedIROverflow: 'clip' },
+    { label: 'TextOverflow.visible', textOverflow: TextOverflow.visible, expectedOverflow: undefined, expectedIROverflow: undefined },
+  ])('preserves native GE fixed-box wrapping across GE -> IR -> GE for $label', ({
+    textOverflow, expectedOverflow, expectedIROverflow,
+  }) => {
+    const sourceGE = createPrecompScene();
+    const textComp = (sourceGE['components'] as Record<string, unknown>[]).find(
+      component => component['id'] === 'sprite-component',
+    );
+    const textItem = (sourceGE['items'] as Record<string, unknown>[]).find(
+      item => item['id'] === 'child-item',
+    );
+
+    if (textComp == null || textItem == null) {
+      throw new Error('expected child GE visual data');
+    }
+    textItem['type'] = ItemType.text;
+    textComp['dataType'] = DataType.TextComponent;
+    textComp['options'] = {
+      text: 'Multi line fixed paragraph',
+      fontFamily: 'sans-serif',
+      fontSize: 24,
+      textColor: [1, 1, 1, 1],
+      textAlign: 0,
+      lineHeight: 30,
+      textWidth: 160,
+      textHeight: 90,
+      autoResize: TextSizeMode.fixed,
+      ...(textOverflow !== undefined && { textOverflow }),
+    };
+    textComp['renderer'] = { renderMode: 1, anchor: [0.5, 0.5] };
+
+    const imported = convertGEToIRScene(sourceGE, { frameRate: 30 });
+    const importedLayer = imported.scene.compositions
+      .find(comp => comp.id === 'child-comp')?.layers[0];
+
+    expect(importedLayer?.type === 'text' ? importedLayer.content : undefined).toMatchObject({
+      sizeMode: 'fixed',
+      wrap: true,
+      ...(expectedIROverflow !== undefined && { overflow: expectedIROverflow }),
+    });
+    const roundTripped = convertIRSceneToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const roundTripOptions = findFirstTextComponent(roundTripped)?.['options'] as Record<string, unknown>;
+
+    expect(roundTripOptions['autoResize']).toBe(TextSizeMode.fixed);
+    expect(roundTripOptions['textOverflow']).toBe(expectedOverflow);
+  });
+
   it('preserves explicit auto-width text inside a Precomp', () => {
     const sourceGE = createPrecompScene();
     const sourceTextComponent = (sourceGE['components'] as Record<string, unknown>[]).find(
@@ -799,9 +853,7 @@ describe('ge2ir round-trip', () => {
       throw new Error('expected imported child text Layer');
     }
 
-    expect(
-      imported.preservedData.compositionBindings[importedComposition.id]?.layerDataById[importedLayer.id],
-    ).toMatchObject({ textSizeMode: 'auto-width' });
+    expect(importedLayer.type === 'text' ? importedLayer.content.sizeMode : undefined).toBe('auto-width');
 
     const roundTripGE = convertIRSceneToGE(imported.scene, {
       preservedData: imported.preservedData,
@@ -1575,6 +1627,106 @@ describe('ge2ir convertGEToIR', () => {
     ).toBeUndefined();
   });
 
+  it('clamps out-of-range GE opacity keyframes and static color channels into IR 0..1', () => {
+    const rawOpacity = [
+      ValueType.BEZIER_CURVE,
+      [
+        [BezierKeyframeType.LINE, [0, -0.2]],
+        [BezierKeyframeType.LINE, [0.5, 1.0417]],
+        [BezierKeyframeType.LINE, [1, -0.05]],
+      ],
+    ];
+    const opacity = parseOpacityAnimation({ colorOverLifetime: { opacity: rawOpacity } }, 0, 30);
+
+    expect(opacity).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: 0 },
+        { frame: 15, value: 1 },
+        { frame: 30, value: 0 },
+      ],
+    });
+    expect(parseOpacityAnimation({ colorOverLifetime: { opacity: [ValueType.CONSTANT, 1.25] } }, 0, 30)).toEqual({
+      type: 'static',
+      value: 1,
+    });
+
+    const baseScene = convertIRToGE(
+      createIR([
+        createMinimalLayer({
+          orderIndex: 0,
+          name: 'solid-overshoot',
+          type: 'solid',
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 0, 0.5, 1] },
+          transform: {
+            position: { type: 'static', value: [200, 200, 0] },
+            anchor: { type: 'static', value: [50, 50, 0] },
+            scale: { type: 'static', value: [1, 1, 1] },
+            rotation: { z: { type: 'static', value: 0 } },
+            opacity: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: 0 },
+                { frame: 90, value: 1 },
+              ],
+            },
+          },
+        }),
+        createMinimalLayer({
+          orderIndex: 1,
+          name: 'text-overshoot',
+          type: 'text',
+          localBounds: { x: 0, y: 0, width: 100, height: 40 },
+          content: {
+            text: 'Hi',
+            fontAssetId: 'font:overshoot-sans',
+            fontSize: 20,
+            color: [1, 0.2, 0, 1],
+            letterSpacing: 0,
+            lineHeight: 20,
+            textAlign: 'left',
+          },
+        }),
+      ]),
+    ) as unknown as Record<string, unknown>;
+    const spriteComp = findFirstSpriteComponent(baseScene);
+    const textComp = findFirstTextComponent(baseScene);
+    const colorAsset = (baseScene['miscs'] as Array<Record<string, unknown>>).find(
+      misc => misc['dataType'] === DataType.SpriteColorPlayableAsset && misc['colorOverLifetime'] != null,
+    );
+
+    (spriteComp?.['options'] as Record<string, unknown>)['startColor'] = [1.05, -0.1, 0.5, 1.2];
+    (textComp?.['options'] as Record<string, unknown>)['textColor'] = [1.1, 0.2, -0.05, 1.02];
+    (baseScene['compositions'] as Array<Record<string, unknown>>)[0]['background'] = {
+      color: [1.2, -0.3, 0.4, 1.5],
+    };
+    (colorAsset?.['colorOverLifetime'] as Record<string, unknown>)['opacity'] = rawOpacity;
+
+    const imported = convertGEToIR(baseScene, { frameRate: 30 });
+    const solidLayer = imported.layers.find(layer => layer.name === 'solid-overshoot');
+    const textLayer = imported.layers.find(layer => layer.name === 'text-overshoot');
+
+    expect(imported.backgroundColor).toEqual([1, 0, 0.4, 1]);
+    expect(solidLayer?.type === 'solid' ? solidLayer.content.color : undefined).toEqual([1, 0, 0.5, 1]);
+    expect(textLayer?.type === 'text' ? textLayer.content.color : undefined).toEqual([1, 0.2, 0, 1]);
+    expect(solidLayer?.transform?.opacity).toMatchObject({
+      type: 'keyframed',
+      keyframes: [
+        { frame: 0, value: 0 },
+        { frame: 45, value: 1 },
+        { frame: 90, value: 0 },
+      ],
+    });
+
+    const restored = convertIRToGE(imported);
+    const restoredColorAsset = (restored.miscs as unknown as Array<Record<string, unknown>>).find(
+      misc => misc['dataType'] === DataType.SpriteColorPlayableAsset && misc['colorOverLifetime'] != null,
+    );
+
+    expect(restoredColorAsset?.['colorOverLifetime']).toEqual({ opacity: rawOpacity });
+  });
+
   it('skips a canonical position bridge and reads controls from the first real segment', () => {
     const ctx = { width: 720, height: 1280 } as GESceneContext;
     const easingData = [
@@ -1803,7 +1955,7 @@ describe('ge2ir convertGEToIR', () => {
 
     expect(position.keyframes.map(keyframe => keyframe.frame)).toEqual([0, 30, 72, 120]);
     expect(position.keyframes[0].value[2]).toBe(0);
-    expect(position.keyframes[1].value[2]).toBe(1);
+    expect(position.keyframes[1].value[2]).toBeCloseTo(-1 / get2dTo3dRatio(ctx.width, ctx.height), 6);
   });
 
   it('drops harmless zero-duration segments and leaves instantaneous jumps unparsed', () => {
@@ -1991,7 +2143,7 @@ describe('ge2ir convertGEToIR', () => {
         ctx,
       ).rotation,
     ).toEqual({
-      x: { type: 'static', value: 10 },
+      x: { type: 'static', value: -10 },
       y: { type: 'static', value: 20 },
       z: { type: 'static', value: 30 },
     });
@@ -2029,7 +2181,7 @@ describe('ge2ir convertGEToIR', () => {
       anchor: { x: 0, y: 0 },
     });
     expect(rootItem?.['refId']).toBe('child-comp');
-    expect(rootItem?.['content']).toEqual({ positionOverLifetime: {} });
+    expect(rootItem).not.toHaveProperty('content');
     expect(readObjectBindingChildTrackTypes(GEScene, rootItemId)).toContain('SubCompositionTrack');
   });
 
@@ -3178,6 +3330,122 @@ describe('ge2ir convertGEToIR', () => {
     expect(importedMasked.content.clipToBounds).toBe(true);
     expect(importedMasked.masks).toHaveLength(1);
     expect(importedMasked.masks?.[0]?.mode).toBe(IRMaskMode.Add);
+  });
+
+  it('preserves GE-native WEAK_LIGHT blending on untouched round-trip and clears it when blendMode is edited', () => {
+    const sourceIR = createTestIRScene(createIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'weak-light-solid',
+        type: 'solid',
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [0.6, 0.7, 0.9, 1] },
+      }),
+    ]));
+    const generated = convertIRSceneToGE(sourceIR).scene as unknown as Record<string, unknown>;
+    const spriteComp = (generated['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    if (spriteComp == null) {
+      throw new Error('expected SpriteComponent');
+    }
+    (spriteComp['renderer'] as Record<string, unknown>)['blending'] = BlendingMode.WEAK_LIGHT;
+
+    const imported = convertGEToIRScene(generated, { frameRate: 30 });
+    const importedEntry = getIRSceneEntryComposition(imported.scene);
+
+    expect(importedEntry.layers[0]?.blendMode).toBeUndefined();
+
+    const untouchedExport = convertIRSceneToGE(imported.scene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const untouchedComp = (untouchedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((untouchedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBe(
+      BlendingMode.WEAK_LIGHT,
+    );
+
+    const editedScene = structuredClone(imported.scene);
+    const editedEntry = getIRSceneEntryComposition(editedScene);
+
+    editedEntry.layers[0].blendMode = IRBlendMode.Normal;
+    const updatedPreserved = updateGEToIRPreservedData(imported.scene, editedScene, imported.preservedData);
+    const editedExport = convertIRSceneToGE(editedScene, {
+      preservedData: updatedPreserved,
+    }).scene as unknown as Record<string, unknown>;
+    const editedComp = (editedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((editedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+
+    // Direct export with edited `blendMode = Normal` (without updateGEToIRPreservedData) must also not leak WEAK_LIGHT.
+    const directEditedExport = convertIRSceneToGE(editedScene, {
+      preservedData: imported.preservedData,
+    }).scene as unknown as Record<string, unknown>;
+    const directEditedComp = (directEditedExport['components'] as Record<string, unknown>[]).find(
+      comp => comp['dataType'] === DataType.SpriteComponent,
+    );
+
+    expect((directEditedComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+  });
+
+  it('round-trips native GE italic text with pre-padded item size without doubling fontOffset', () => {
+    const italicFontOffset = 40 * Math.tan(12 * 0.0174532925);
+    const baseTextIR = createIR([
+      createMinimalLayer({
+        orderIndex: 0,
+        name: 'native-italic',
+        type: 'text',
+        localBounds: { x: 0, y: 0, width: 100, height: 48 },
+        content: {
+          text: 'Hello',
+          fontAssetId: 'font:italic',
+          fontSize: 40,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 48,
+          textAlign: 'right',
+        },
+        transform: {
+          position: { type: 'static', value: [360, 640, 0] },
+          anchor: { type: 'static', value: [50 + italicFontOffset / 2, 24, 0] },
+        },
+      }),
+    ]);
+    const baseScene = createTestIRScene(baseTextIR);
+    const italicFont = baseScene.assets.find(asset => asset.id === 'font:italic');
+
+    if (italicFont?.type === 'font') {
+      italicFont.style = 'italic';
+    }
+    const nativeGE = convertIRSceneToGE(baseScene).scene as unknown as Record<string, unknown>;
+    const textItem = (nativeGE['items'] as Array<Record<string, unknown>>).find(item => item['type'] === 'text');
+    const textComp = (nativeGE['components'] as Array<Record<string, unknown>>).find(
+      comp => comp['dataType'] === DataType.TextComponent,
+    );
+    const rawOptions = textComp?.['options'] as Record<string, unknown>;
+
+    // Simulate a native GE scene where `item.transform.size.x` already includes `fontOffset`.
+    rawOptions['textWidth'] = 100;
+    const itemTransform = textItem?.['transform'] as Record<string, Record<string, number>>;
+
+    itemTransform['size']['x'] = (100 + italicFontOffset) * 0.0123;
+
+    const imported = convertGEToIRScene(nativeGE, { frameRate: 30 });
+    const importedLayer = getIRSceneEntryComposition(imported.scene).layers[0];
+
+    expect(importedLayer.localBounds?.width).toBeCloseTo(100, 3);
+
+    const reExported = convertIRSceneToGE(imported.scene).scene as unknown as Record<string, unknown>;
+    const reExportedComp = (reExported['components'] as Array<Record<string, unknown>>).find(
+      comp => comp['dataType'] === DataType.TextComponent,
+    );
+
+    expect((reExportedComp?.['options'] as Record<string, unknown>)['textWidth']).toBeCloseTo(100, 3);
   });
 });
 

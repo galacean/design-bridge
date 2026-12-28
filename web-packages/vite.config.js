@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 8080,
-      strictPort: true,
+      strictPort: false,
     },
     define: {
       __DEBUG__: development,

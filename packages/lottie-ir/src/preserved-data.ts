@@ -69,7 +69,6 @@ export interface LottieLayerPreservedData {
   sourceInd?: number;
   sourceLayerType?: number;
   sourceParentInd?: number;
-  sourceRefId?: string;
   /** Marks a private Null layer synthesized to preserve Lottie ancestor transform lifetimes. */
   syntheticParentForLayerId?: string;
   ao?: number;
@@ -79,6 +78,7 @@ export interface LottieLayerPreservedData {
   rawIp?: number;
   rawOp?: number;
   blendMode?: number;
+  hd?: true;
   td?: number;
   matte?: { tt: number; tp?: number };
   timeRemap?: Record<string, unknown>;
@@ -339,6 +339,9 @@ export function assertLottieToIRPreservedDataMatchesScene(
 function assertLottieLayerPreservedData(value: unknown, path: string): void {
   if (!isRecord(value)) {
     throw new TypeError(`[lottie-ir:preserved-data] Layer data '${path}' must be an object.`);
+  }
+  if (value['hd'] !== undefined && value['hd'] !== true) {
+    throw new TypeError(`[lottie-ir:preserved-data] Layer data '${path}.hd' must be true when present.`);
   }
   for (const field of ['timeRemap', 'transform', 'extraFields', 'textData', 'matte']) {
     if (value[field] !== undefined && !isRecord(value[field])) {

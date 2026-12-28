@@ -8,6 +8,7 @@
     "lint": "eslint --ext .ts,.tsx .",
     "lint:fix": "eslint --fix --ext .ts,.tsx .",
     "test": "pnpm -r test",
+    "test:frame": "pnpm --filter web-packages test:frame",
     "check:ts": "tsc -b ./tsconfig.check.json",
     "clean:nm": "pnpm -r exec rimraf node_modules && rimraf node_modules",
     "clean:dist": "pnpm -r --include-workspace-root exec rimraf dist",

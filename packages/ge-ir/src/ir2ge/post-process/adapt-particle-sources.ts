@@ -5,7 +5,9 @@ import { resolveDataPathId } from '../../common/data-path';
 import { isRecord } from '../../common/json-normalization';
 import { bakeParticleMotion, type ParticlePlacement } from '../../particle/bake-particle-motion';
 import { applyParticleSize, planParticleSize } from '../../particle/compensate-particle-size';
-import { particleCameraRatio, particleItemWorld } from '../../particle/map-particle-space';
+import {
+  collectParticleItemTransformAssets, particleCameraRatio, particleItemWorld,
+} from '../../particle/map-particle-space';
 import { lookupParticleTextureFill } from '../../particle/lookup-particle-texture-fill';
 import { particleRecord } from '../../particle/sample-particle-values';
 
@@ -17,6 +19,7 @@ export function adaptParticleSources(ir: IRScene, result: IRToGEResult, options:
   const components = records(scene['components']);
   const items = records(scene['items']);
   const itemById = new Map(items.flatMap(item => typeof item['id'] === 'string' ? [[item['id'], item] as const] : []));
+  const transformAssets = collectParticleItemTransformAssets(scene, itemById);
   const compositions = records(scene['compositions']);
 
   for (const input of options.sources ?? []) {
@@ -118,7 +121,7 @@ export function adaptParticleSources(ir: IRScene, result: IRToGEResult, options:
           onClipping: (system, plane, time) => diagnose('GE_PARTICLE_DEPTH_CLIPPED',
             `ParticleSystem ${String(system['id'])}: particles may be clipped by the host camera ${plane} plane ` +
             `from about ${time.toFixed(3)}s in the source effect; motion is kept.`),
-        });
+        }, transformAssets);
       const sourceIR = ir.compositions.find(composition => composition.id === compositionId);
 
       if (sourceIR?.layers.some(sourceLayer => {
@@ -136,7 +139,7 @@ export function adaptParticleSources(ir: IRScene, result: IRToGEResult, options:
         const itemId = resolveDataPathId(system['item']);
 
         if (itemId == null) { throw new TypeError('[ge-ir:particle-layout] Missing particle Item.'); }
-        const world = particleItemWorld(itemById, itemId);
+        const world = particleItemWorld(itemById, itemId, transformAssets);
 
         applyParticleSize(system, size.factor);
         const baked = bakeParticleMotion(system, wrapper, world.matrix, particleRecord(hostComposition['camera']));

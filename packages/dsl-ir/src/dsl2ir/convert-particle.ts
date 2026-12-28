@@ -26,10 +26,17 @@ export function mapDSLParticleLifetimeToIR(lifetime: NumberExpression, frameRate
 }
 
 export function mapDSLParticleBurstsToIR(bursts: ParticleBurst[], frameRate: number): IRParticleBurst[] {
-  return bursts.map(burst => ({
-    frameOffset: secondsToFrames(burst.time, frameRate),
-    count: burst.count,
-    cycleCount: burst.cycles == null || burst.cycles === 0 ? 'infinite' : burst.cycles,
-    repeatIntervalFrames: secondsToFrames(burst.interval ?? 0, frameRate),
-  }));
+  return bursts.map(burst => {
+    const cycleCount = burst.cycles == null || burst.cycles === 0 ? 'infinite' : burst.cycles;
+    const intervalSeconds = burst.interval == null || burst.interval === 0
+      ? (cycleCount === 1 ? 0 : 1)
+      : burst.interval;
+
+    return {
+      frameOffset: secondsToFrames(burst.time, frameRate),
+      count: burst.count,
+      cycleCount,
+      repeatIntervalFrames: secondsToFrames(intervalSeconds, frameRate),
+    };
+  });
 }

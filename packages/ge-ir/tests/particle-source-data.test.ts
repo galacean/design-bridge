@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DataType, ItemType, ShapeArcMode, ValueType } from '@galacean/effects-specification';
 import { getIRSceneEntryComposition } from '@galacean/animation-ir/adapter';
-import { convertGEToIR, convertIRToGE, type GEToIRPreservedData } from '../src';
-import { assertGEToIRPreservedDataMatchesScene } from '../src/preserved-data';
+import { convertGEToIR, convertIRToGE, get2dTo3dRatio, type GEToIRPreservedData } from '../src';
+import {
+  assertGEToIRPreservedDataMatchesScene, GE_PRESERVED_DATA_VERSION,
+} from '../src/preserved-data';
 
 function createParticleScene(): Record<string, unknown> {
   return {
@@ -165,7 +167,7 @@ describe('GE particle source data', () => {
       id: 'particle-item',
       type: 'particle',
       localBounds: { x: 0, y: 0, width: 640, height: 480 },
-      transform: { position: { type: 'static', value: [0, 0, 2] } },
+      transform: { position: { type: 'static', value: [320, 240, -2 / get2dTo3dRatio(640, 480)] } },
     });
     expect(imported.preservedData.particleSourceData).toEqual({
       particleEffectGroups: [{
@@ -303,7 +305,7 @@ describe('GE particle source data', () => {
       }],
     };
     const preservedData: GEToIRPreservedData = {
-      version: '1.0.0',
+      version: GE_PRESERVED_DATA_VERSION,
       compositionBindings: {
         'a/b': { sourceCompositionId: 'source-1', sourceItemOrder: [], layerDataById: { c: {} } },
         a: { sourceCompositionId: 'source-2', sourceItemOrder: [], layerDataById: { 'b/c': {} } },
@@ -456,5 +458,92 @@ describe('GE particle source data', () => {
         idMap,
       }],
     })).toThrow(/Particle sources require preserved GE 3\.10 data/);
+  });
+
+  it.each([
+    { label: 'emitter X=90° rotation', parentEuler: undefined, emitterEuler: { x: 90, y: 0, z: 0 } },
+    { label: 'parent Y=90° rotation', parentEuler: { x: 0, y: 90, z: 0 }, emitterEuler: { x: 0, y: 0, z: 0 } },
+  ])('bakes planar speed without fake depth shear for static $label', ({ parentEuler, emitterEuler }) => {
+    const source = createParticleScene();
+    const items = source['items'] as Record<string, unknown>[];
+    const components = source['components'] as Record<string, unknown>[];
+    const particleItem = items[0];
+    const particleComponent = components[1];
+
+    particleItem['transform'] = {
+      position: { x: 0, y: 0, z: 0 },
+      eulerHint: emitterEuler,
+      scale: { x: 1, y: 1, z: 1 },
+    };
+    if (parentEuler != null) {
+      particleItem['parentId'] = 'tilted-parent';
+      items.push({
+        id: 'tilted-parent', name: 'Tilted Parent', type: ItemType.null, duration: 2, delay: 0,
+        components: [], transform: {
+          position: { x: 0, y: 0, z: 0 }, eulerHint: parentEuler, scale: { x: 1, y: 1, z: 1 },
+        },
+      });
+      (components[0]['items'] as Array<{ id: string }>).push({ id: 'tilted-parent' });
+    }
+    particleComponent['shape'] = {
+      type: 2, shape: 'Cone', arcMode: ShapeArcMode.RANDOM, angle: 0, radius: 0.05, arc: 360,
+    };
+    particleComponent['options'] = {
+      maxCount: 10, startLifetime: [ValueType.CONSTANT, 2], startSize: [ValueType.CONSTANT, 0.2],
+    };
+    particleComponent['emission'] = {
+      rateOverTime: [ValueType.CONSTANT, 0], bursts: [{ time: 0, count: 1, cycles: 1, interval: 0 }],
+    };
+    particleComponent['positionOverLifetime'] = { startSpeed: [ValueType.CONSTANT, 10] };
+
+    const imported = convertGEToIR(source, { frameRate: 30 });
+    const entry = getIRSceneEntryComposition(imported.scene);
+    const hostScene = {
+      ...imported.scene,
+      entryCompositionId: 'host-comp',
+      compositions: [
+        {
+          id: 'host-comp', name: 'Host', width: 640, height: 480, frameRate: 30, inPoint: 0, outPoint: 60,
+          endBehavior: entry.endBehavior,
+          layers: [{
+            id: 'placed-cone', name: 'Placed Cone', type: 'precomp' as const, visible: true,
+            time: { inFrame: 0, outFrame: 60 }, localBounds: { x: 0, y: 0, width: 640, height: 480 },
+            content: { compositionId: 'mapped-cone-comp', clipToBounds: false },
+            transform: {
+              position: { type: 'static' as const, value: [480, 120, 0] as [number, number, number] },
+              scale: { type: 'static' as const, value: [0.5, 0.5, 0.5] as [number, number, number] },
+            },
+          }],
+        },
+        {
+          ...entry,
+          id: 'mapped-cone-comp',
+          layers: entry.layers.map(layer => ({
+            ...layer,
+            id: `mapped-${layer.id}`,
+            ...(layer.parentId != null && { parentId: `mapped-${layer.parentId}` }),
+          })),
+        },
+      ],
+    };
+    const idMap: Record<string, string> = {
+      [entry.id]: 'mapped-cone-comp',
+      ...Object.fromEntries(entry.layers.map(layer => [layer.id, `mapped-${layer.id}`])),
+    };
+
+    const exported = convertIRToGE(hostScene, {
+      sources: [{ scene: imported.scene, preservedData: imported.preservedData, idMap, sizeCompensation: false }],
+    });
+    const bakedSystem = exported.scene.components.find(
+      component => component.dataType === DataType.ParticleSystem,
+    ) as unknown as Record<string, unknown> | undefined;
+    const motion = bakedSystem?.['positionOverLifetime'] as Record<string, unknown> | undefined;
+    const startSpeed = motion?.['startSpeed'] as [number, number] | undefined;
+
+    expect(startSpeed?.[0]).toBe(ValueType.CONSTANT);
+    expect(startSpeed?.[1]).toBeCloseTo(5, 4);
+    expect(motion?.['linearX']).toBeUndefined();
+    expect(motion?.['linearY']).toBeUndefined();
+    expect(exported.diagnostics.some(diag => diag.code === 'GE_PARTICLE_DEPTH_CLIPPED')).toBe(false);
   });
 });

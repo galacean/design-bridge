@@ -527,7 +527,7 @@ describe('composed GE and DSL conversion round trip', () => {
     const { dsl, preservedData } = convertGEToDSL(scene, { frameRate: 30 });
     const edited = structuredClone(dsl);
     const child = (edited.layers[0].children ?? [])[0];
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="5"/></svg>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="5"/></svg>';
 
     child.asset = { source: 'llm_svg', format: 'svg', svg, prompt: 'a circle' };
     const recombined = convertDSLToGE(edited, preservedData) as unknown as Record<string, unknown>;

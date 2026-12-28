@@ -29,29 +29,29 @@ interface ParticleShapeSphere extends ParticleShapeBase {
   type: 1;
   shape: 'Sphere';
   radius: number;
-  arc: number;
+  arc?: number;
 }
 
 interface ParticleShapeCone extends ParticleShapeBase {
   type: 2;
   shape: 'Cone';
-  angle: number;
+  angle?: number;
   radius: number;
-  arc: number;
+  arc?: number;
 }
 
 interface ParticleShapeHemisphere extends ParticleShapeBase {
   type: 3;
   shape: 'Hemisphere';
   radius: number;
-  arc: number;
+  arc?: number;
 }
 
 interface ParticleShapeCircle extends ParticleShapeBase {
   type: 4;
   shape: 'Circle';
   radius: number;
-  arc: number;
+  arc?: number;
 }
 
 interface ParticleShapeDonut extends ParticleShapeBase {
@@ -59,7 +59,7 @@ interface ParticleShapeDonut extends ParticleShapeBase {
   shape: 'Donut';
   radius: number;
   donutRadius: number;
-  arc: number;
+  arc?: number;
 }
 
 interface ParticleShapeRectangle extends ParticleShapeBase {

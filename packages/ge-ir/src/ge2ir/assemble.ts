@@ -13,6 +13,7 @@ export function assembleIRComposition(layers: IRLayer[], ctx: GESceneContext): I
     inPoint: ctx.inPoint,
     outPoint: ctx.outPoint,
     backgroundColor: ctx.backgroundColor,
+    ...(ctx.perspective != null && { perspective: ctx.perspective }),
     endBehavior: ctx.endBehavior,
     layers,
   });
