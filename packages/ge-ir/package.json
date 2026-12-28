@@ -1,6 +1,6 @@
 {
   "name": "@galacean/ge-ir",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bidirectional Galacean Effects and Animation IR conversion with GE fidelity preservation",
   "module": "./dist/index.mjs",
   "main": "./dist/index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@galacean/svg2ir",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "SVG to Animation IR and Galacean Effects conversion engine",
   "module": "./dist/index.mjs",
   "main": "./dist/index.js",

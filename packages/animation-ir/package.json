@@ -1,6 +1,6 @@
 {
   "name": "@galacean/animation-ir",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Shared animation IR schema, adapter contracts, and validator",
   "type": "module",
   "sideEffects": false,
