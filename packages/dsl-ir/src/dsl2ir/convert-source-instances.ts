@@ -14,6 +14,7 @@ import type { DSLToIROptions, DSLToIRResult } from './types';
 export function convertDSLWithParticleSources(
   document: Composition,
   options: DSLToIROptions,
+  irLayerIdByDSLId: Map<string, string> = new Map<string, string>(),
 ): DSLToIRResult {
   const sources = options.particleSources ?? [];
   const claimedIds = new Set<string>();
@@ -42,7 +43,7 @@ export function convertDSLWithParticleSources(
   const result: DSLToIRResult = options.preservedData != null
     ? convertDSLToIRWithPreservedData(ordinaryDSL, options.preservedData, options)
     : { scene: createIRScene(assembleIRComposition(ordinaryDSL,
-      convertDSLLayersToIR(ordinaryDSL, imageAssets, fontAssets))), diagnostics: [] };
+      convertDSLLayersToIR(ordinaryDSL, imageAssets, fontAssets, irLayerIdByDSLId))), diagnostics: [] };
 
   result.scene.assets.push(...imageAssets, ...fontAssets);
   const host = getIRSceneEntryComposition(result.scene);

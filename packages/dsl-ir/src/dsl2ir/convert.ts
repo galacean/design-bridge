@@ -6,6 +6,7 @@ import type { Composition } from '../dsl/schema';
 import { DSLValidationError, validateDSL, type DSLValidationIssue } from '../dsl/validator';
 import { convertDSLToIRWithPreservedData } from './recombine/convert';
 import { convertDSLWithParticleSources } from './convert-source-instances';
+import { applySpriteSourcesToIRResult } from './convert-sprite-sources';
 import { assembleIRComposition } from './assemble';
 import { convertDSLLayersToIR } from './convert-layers';
 import type { DSLToIROptions, DSLToIRResult } from './types';
@@ -27,35 +28,45 @@ export function convertDSLToIR(
   }
 
   const diagnostics = reportDSLValidationWarnings(validationResult.warnings, options);
+  const irLayerIdByDSLId = new Map<string, string>();
+  let result: DSLToIRResult;
 
   if ((options.particleSources?.length ?? 0) > 0) {
-    const result = convertDSLWithParticleSources(composition, options);
+    const particleResult = convertDSLWithParticleSources(composition, options, irLayerIdByDSLId);
 
-    return { ...result, diagnostics: [...diagnostics, ...result.diagnostics] };
-  }
-
-  if (options.preservedData != null) {
+    result = { ...particleResult, diagnostics: [...diagnostics, ...particleResult.diagnostics] };
+  } else if (options.preservedData != null) {
     const preservedResult = convertDSLToIRWithPreservedData(composition, options.preservedData, options);
 
     assertIRScene(preservedResult.scene);
-
-    return {
+    result = {
       scene: preservedResult.scene,
       diagnostics: [...diagnostics, ...preservedResult.diagnostics],
     };
+  } else {
+    const imageAssets: IRImageAsset[] = [];
+    const fontAssets: IRFontAsset[] = [];
+    const convertedLayers = convertDSLLayersToIR(composition, imageAssets, fontAssets, irLayerIdByDSLId);
+    const scene = createIRScene(assembleIRComposition(composition, convertedLayers), [...imageAssets, ...fontAssets]);
+
+    assertIRScene(scene);
+    result = {
+      scene,
+      diagnostics,
+    };
   }
 
-  const imageAssets: IRImageAsset[] = [];
-  const fontAssets: IRFontAsset[] = [];
-  const convertedLayers = convertDSLLayersToIR(composition, imageAssets, fontAssets);
-  const scene = createIRScene(assembleIRComposition(composition, convertedLayers), [...imageAssets, ...fontAssets]);
+  if ((options.spriteSources?.length ?? 0) > 0) {
+    return applySpriteSourcesToIRResult(
+      composition,
+      result,
+      options.spriteSources!,
+      irLayerIdByDSLId,
+      options.preservedData,
+    );
+  }
 
-  assertIRScene(scene);
-
-  return {
-    scene,
-    diagnostics,
-  };
+  return result;
 }
 
 function reportDSLValidationWarnings(

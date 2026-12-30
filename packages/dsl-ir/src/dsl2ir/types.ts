@@ -1,4 +1,4 @@
-import type { IRScene } from '@galacean/animation-ir';
+import type { IREndBehavior, IRScene } from '@galacean/animation-ir';
 import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import type { IRToDSLPreservedData } from '../ir2dsl/types';
 
@@ -40,12 +40,38 @@ export interface DSLParticleSource {
   authoringBounds?: readonly [x: number, y: number, width: number, height: number];
 }
 
-/** Choose fresh conversion or write-back to retained IR, with optional particle source placements. */
+/**
+ * One self-contained sprite-sheet IR scene embedded into the target DSL by replacing matching
+ * ordinary image (`type: 'layer'`) placeholders with `IRPrecompLayer` instances.
+ * Each replaced layer retains its full authored transform, animated position/rotation/scale/opacity,
+ * parenting, timing, and Z stacking order.
+ */
+export interface DSLSpriteSource {
+  /** Self-contained IR scene whose entry composition contains the sprite-sheet layers. */
+  scene: IRScene;
+  /** Target DSL image layer IDs (`type: 'layer'`) to replace with this sprite-sheet precomposition. */
+  layerIds?: readonly string[];
+  /** Optional asset URL (`layer.asset.url`) matching target DSL image layers (`type: 'layer'`) to replace. */
+  assetUrl?: string;
+  /**
+   * Optional sub-rectangle `[x, y, width, height]` in source composition pixels representing the
+   * original tight subject bounds inside a safety-padded sprite-sheet canvas. When provided, this
+   * sub-rectangle is fitted onto the placeholder layer's width/height while the surrounding padded
+   * area overflows naturally (`clipToBounds: false`), keeping subject scale and position 1:1 aligned.
+   */
+  contentBounds?: readonly [x: number, y: number, width: number, height: number];
+  /** Optional override for the embedded precomposition's end behavior; defaults to the source entry composition's endBehavior. */
+  endBehavior?: IREndBehavior;
+}
+
+/** Choose fresh conversion or write-back to retained IR, with optional particle and sprite source placements. */
 export interface DSLToIROptions {
   /** Snapshot returned with the original editable DSL by convertIRToDSL; keep the pair together. */
   preservedData?: IRToDSLPreservedData;
   /** Source instances placed alongside ordinary DSL Layers; array indices identify sourceInstances in the result. */
   particleSources?: readonly DSLParticleSource[];
+  /** Sprite-sheet IR scenes that replace matching `type: 'layer'` placeholders with nested Precomp layers. */
+  spriteSources?: readonly DSLSpriteSource[];
   /** Receives conversion warnings synchronously; callback errors propagate to the caller. */
   onWarning?: (warning: DSLToIRWarning) => void;
   /** Reports edits during preserved write-back; callback errors propagate to the caller. */
@@ -61,4 +87,15 @@ export interface DSLToIRResult {
    * maps original IR IDs to IDs allocated for that instance, including IDs for source objects omitted from `scene`.
    */
   sourceInstances?: { sourceIndex: number; idMap: Record<string, string> }[];
+  /**
+   * Present when `spriteSources` are placed. Each entry identifies the index into `spriteSources`,
+   * the replaced DSL/IR layer IDs, the embedded composition ID, and the IR ID remapping.
+   */
+  spriteInstances?: {
+    sourceIndex: number;
+    dslLayerId: string;
+    irLayerId: string;
+    compositionId: string;
+    idMap: Record<string, string>;
+  }[];
 }

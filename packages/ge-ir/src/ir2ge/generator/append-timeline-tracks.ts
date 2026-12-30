@@ -20,6 +20,7 @@ export function appendTimelineTracks(
   endBehavior: EndBehavior,
   animation: TransformAnimation,
   itemType: ItemType,
+  subCompositionDuration?: number,
 ): string {
   const objectBindingTrackId = createId();
   const childTrackIds: DataPath[] = [];
@@ -31,7 +32,7 @@ export function appendTimelineTracks(
     childTrackIds.push(toDataPath(appendSubCompositionTrack(
       collector,
       delay,
-      duration,
+      subCompositionDuration ?? duration,
       endBehavior,
     )));
   }

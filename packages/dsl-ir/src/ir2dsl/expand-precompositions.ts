@@ -46,6 +46,9 @@ function expandPrecompLayerTree(
     const children = layer.children ?? [];
 
     if (referencedComposition != null && children.length === 0) {
+      if (isAtomicMultiPageSpriteSheetComposition(referencedComposition)) {
+        continue;
+      }
       expandPrecompChildren(layer, referencedComposition, context);
 
       continue;
@@ -55,6 +58,24 @@ function expandPrecompLayerTree(
       expandPrecompLayerTree(children, sourceComposition, context);
     }
   }
+}
+
+function isAtomicMultiPageSpriteSheetComposition(composition: IRComposition): boolean {
+  let spriteSheetLayerCount = 0;
+
+  for (const layer of composition.layers) {
+    if (layer.type === 'image' && layer.content.spriteSheet != null) {
+      spriteSheetLayerCount++;
+      continue;
+    }
+    if (layer.type === 'null') {
+      continue;
+    }
+
+    return false;
+  }
+
+  return spriteSheetLayerCount >= 2;
 }
 
 function expandPrecompChildren(

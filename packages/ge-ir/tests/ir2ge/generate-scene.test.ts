@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BezierCurve } from '@galacean/effects';
 import {
-  IRBlendMode, IREndBehavior, IRFillRule, IRPaintType, IRMaskMode,
+  ANIMATION_IR_SCHEMA_VERSION, IRBlendMode, IREndBehavior, IRFillRule, IRPaintType, IRMaskMode,
   IRMatteMode, IRShapePrimitiveType, IRTextureScaleMode,
   type IRComposition, type IRLayer, type IRMask, type IRPrecompLayer,
   type IRShape, type IRTransform,
@@ -5801,5 +5801,128 @@ describe('parent-child relationship', () => {
       textOverflow: TextOverflow.ellipsis,
     });
     expect(optionsByText.get('Auto width')?.['textOverflow']).toBeUndefined();
+  });
+
+  it('loops a shorter sprite-sheet Precomp via SubCompositionTrack duration while preserving pre-warm opacity under fade-in', () => {
+    const spriteComp: IRComposition = {
+      id: 'sprite-subcomp',
+      name: 'sprite_subcomp',
+      width: 400,
+      height: 400,
+      frameRate: 24,
+      inPoint: 0,
+      outPoint: 48, // 2.0s cycle
+      endBehavior: 'loop',
+      layers: [
+        createMinimalLayer({
+          id: 'sprite-p0',
+          orderIndex: 0,
+          name: 'sprite_00',
+          type: 'image',
+          time: { inFrame: 0, outFrame: 24 },
+          endBehavior: 'destroy',
+          localBounds: { x: 0, y: 0, width: 400, height: 400 },
+          content: {
+            assetId: 'sheet-0',
+            spriteSheet: { rows: 5, columns: 5, totalFrames: 24, animate: true, loop: false },
+          },
+        }),
+        createMinimalLayer({
+          id: 'sprite-p1',
+          orderIndex: 1,
+          name: 'sprite_01',
+          type: 'image',
+          time: { inFrame: 23.16, outFrame: 48 },
+          endBehavior: 'freeze',
+          localBounds: { x: 0, y: 0, width: 400, height: 400 },
+          transform: {
+            opacity: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 23.16, value: 0 },
+                { frame: 23.998, value: 0 },
+                { frame: 24, value: 1 },
+                { frame: 48, value: 1 },
+              ],
+            },
+          },
+          content: {
+            assetId: 'sheet-1',
+            spriteSheet: { rows: 5, columns: 5, totalFrames: 24, animate: true, loop: false },
+          },
+        }),
+      ],
+    };
+
+    const hostComp: IRComposition = {
+      id: 'host-comp',
+      name: 'host',
+      width: 750,
+      height: 1624,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 180, // 6.0s host
+      endBehavior: 'loop',
+      layers: [
+        {
+          id: 'embedded-sprite',
+          name: 'EmbeddedSprite',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 180, sourceStartFrame: 0 },
+          localBounds: { x: 0, y: 0, width: 400, height: 400 },
+          transform: {
+            position: { type: 'static', value: [375, 812, 0] },
+            scale: { type: 'static', value: [0.625, 0.625, 1] },
+            opacity: {
+              type: 'keyframed',
+              keyframes: [
+                { frame: 0, value: 0 },
+                { frame: 15, value: 1 },
+              ],
+            },
+          },
+          content: { compositionId: spriteComp.id, clipToBounds: false, endBehavior: 'loop' },
+        },
+      ],
+    };
+
+    const result = convertIRSceneToGE({
+      format: 'animation-ir',
+      schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
+      entryCompositionId: hostComp.id,
+      assets: [
+        { id: 'sheet-0', type: 'image', source: { kind: 'url', url: 'https://cdn.example.com/s0.png' } },
+        { id: 'sheet-1', type: 'image', source: { kind: 'url', url: 'https://cdn.example.com/s1.png' } },
+      ],
+      compositions: [hostComp, spriteComp],
+    });
+
+    const subItem = result.scene.items.find(candidate => candidate.name === 'EmbeddedSprite')!;
+    const tracks = getItemTimelineTracks(result.scene, subItem.id);
+    const activationClip = resolveFirstClipAsset(
+      result.scene,
+      tracks.find(track => track['dataType'] === DataType.ActivationTrack),
+    );
+    const subCompClip = resolveFirstClipAsset(
+      result.scene,
+      tracks.find(track => track['dataType'] === DataType.SubCompositionTrack),
+    );
+
+    // Outer item remains active across the full 6s host, while SubCompositionTrack wraps every 2s.
+    expect(activationClip).toMatchObject({ start: 0, duration: 6, endBehavior: EndBehavior.restart });
+    expect(subCompClip).toMatchObject({ start: 0, duration: 2, endBehavior: EndBehavior.restart });
+
+    // Page 1's 35ms pre-warm opacity curve must stay 0 at t=0 even under outer Precomp opacity fade-in.
+    const page1Item = result.scene.items.find(candidate => candidate.name === 'sprite_01')!;
+    const page1Tracks = getItemTimelineTracks(result.scene, page1Item.id);
+    const page1ColorClip = resolveFirstClipAsset(
+      result.scene,
+      page1Tracks.find(track => track['dataType'] === DataType.SpriteColorTrack),
+    ) as Record<string, unknown>;
+    const opacityCurve = (page1ColorClip['colorOverLifetime'] as Record<string, unknown>)['opacity'] as [number, unknown[]];
+    const firstPoint = opacityCurve[1][0] as [number, number[], number];
+
+    expect(firstPoint[1][1]).toBe(0);
   });
 });
