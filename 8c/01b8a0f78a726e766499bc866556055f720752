@@ -1,0 +1,31 @@
+packages/animation-ir/package.json
+  s_9bdee55baa4169::t_f3d0698ba52ad9 3
+packages/dsl-ir/package.json
+  s_9bdee55baa4169::t_04cc6894122b9d 3
+packages/ge-ir/package.json
+  s_9bdee55baa4169::t_1e284e7e0f6d24 3
+packages/html2figma/package.json
+  s_9bdee55baa4169::t_8eabf3694ea48a 3
+packages/lottie-ir/package.json
+  s_9bdee55baa4169::t_8f98ba835bade5 3
+packages/shader2ge/package.json
+  s_9bdee55baa4169::t_86f127add5330a 3
+packages/svg2ir/package.json
+  s_9bdee55baa4169::t_c54e47db1265d9 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8c01b8a0f78a726e766499bc866556055f720752",
+  "prompts": {},
+  "sessions": {
+    "s_9bdee55baa4169": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3be126b9-4597-41c9-9fa4-e5128fa4336c",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}
