@@ -1,6 +1,6 @@
 {
   "name": "@galacean/dsl-ir",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Editable DSL and Animation IR bidirectional converter",
   "module": "./dist/index.mjs",
   "main": "./dist/index.js",
