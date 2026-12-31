@@ -26,7 +26,7 @@ import {
 } from '../converter/normalized-animation';
 import {
   appendComponent, buildShapeOptions, buildShapeRenderStyles, pushShapeDiagnosticOnce,
-  readInitialShapeProperty, type ShapeRenderStyle,
+  readInitialShapeProperty, resolveGELayerBlending, type ShapeRenderStyle,
 } from './append-component';
 import {
   copyPreservedMaskToComponent,
@@ -36,7 +36,7 @@ import {
   shouldRestorePreservedShapeTransform,
 } from './component-preservation';
 import {
-  mapBlendModeToGE, mapEndBehaviorToGE, mapLayerTypeToGETimelineItemType, mapLayerTypeToGEVFXItemType,
+  mapEndBehaviorToGE, mapLayerTypeToGETimelineItemType, mapLayerTypeToGEVFXItemType,
 } from '../mapping';
 import {
   applyScalePositionAdjust,
@@ -731,7 +731,7 @@ function appendShapeLayerItems(
   const unshiftedBasePosition: [number, number, number] = isChildOfNull
     ? [0, 0, 0]
     : computeStaticPosition(layer, ctx, 0, 0, 0);
-  const blending = mapBlendModeToGE(layer.blendMode);
+  const blending = resolveGELayerBlending(layer, ctx);
   const itemEndBehavior = resolveLayerEndBehavior(layer);
   const timelineEndBehavior = resolveTimelineEndBehavior(layer, ctx, itemEndBehavior);
   const disableComponent = shouldDisableComponent(layer, ctx);

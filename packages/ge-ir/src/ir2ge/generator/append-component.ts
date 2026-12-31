@@ -8,7 +8,7 @@ import {
 } from '@galacean/animation-ir';
 import { getIRResourceSourceUrl, type ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 import {
-  DataType, type DataPath, FillType, LineCap, LineJoin,
+  type BlendingMode, DataType, type DataPath, FillType, LineCap, LineJoin,
   RenderMode, type RGBAColorValue, ShapePrimitiveType, type SplitParameter, TextAlignment,
   TextOverflow, TextSizeMode, TextWeight, TexturePaintScaleMode, TrimPathMode, ValueType,
 } from '@galacean/effects-specification';
@@ -33,6 +33,31 @@ import {
   copyPreservedMaskToComponent, registerGETexture, resolveComponentId,
   restoreComponentRenderData, shouldDisableComponent,
 } from './component-preservation';
+
+export function resolveGELayerBlending(
+  layer: IRLayer,
+  ctx: LayerGenerationContext,
+): BlendingMode | undefined {
+  const blending = mapBlendModeToGE(layer.blendMode);
+
+  if (layer.blendMode != null && layer.blendMode !== 'normal' && blending == null) {
+    const path = `$.compositions[id=${JSON.stringify(ctx.ir.id)}].layers[id=${JSON.stringify(layer.id)}].blendMode`;
+
+    if (!ctx.diagnostics.some(diag => diag.code === 'GE_BLEND_MODE_UNSUPPORTED' && diag.path === path)) {
+      ctx.diagnostics.push({
+        code: 'GE_BLEND_MODE_UNSUPPORTED',
+        severity: 'warning',
+        action: 'approximated',
+        path,
+        sourceId: layer.id,
+        feature: 'blend-mode',
+        message: `GE does not support blend mode '${layer.blendMode}'; fell back to normal alpha blending.`,
+      });
+    }
+  }
+
+  return blending;
+}
 
 export function appendComponent(
   layer: IRLayer,
@@ -62,7 +87,7 @@ function appendSpriteComponent(
   ctx: LayerGenerationContext,
 ): string {
   const componentId = resolveComponentId(layer, ctx);
-  const blending = mapBlendModeToGE(layer.blendMode);
+  const blending = resolveGELayerBlending(layer, ctx);
   const layerData = ctx.layerDataById[layer.id];
   const spriteSplits = layerData?.spriteSplits;
   const splits = spriteSplits?.map(copySpriteSplit) ??
@@ -194,7 +219,7 @@ function appendTextComponent(
   }
 
   const componentId = resolveComponentId(layer, ctx);
-  const blending = mapBlendModeToGE(layer.blendMode);
+  const blending = resolveGELayerBlending(layer, ctx);
   const textureSheetAnimation = ctx.layerDataById[layer.id]?.textureSheetAnimation;
   const textColor: RGBAColorValue = [
     roundNumber(textInfo.color[0], 4),

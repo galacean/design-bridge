@@ -1402,4 +1402,108 @@ describe('assembleLottieIRScene', () => {
       expect(hsvLayer.content.color[2]).toBeCloseTo(0.4, 5);
     }
   });
+
+  it('reports diagnostics for unsupported expressions, visual effects, layer styles, and dynamic text animators', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 60,
+      w: 200,
+      h: 200,
+      fonts: {
+        list: [{ fName: 'TestSans', fFamily: 'Test Sans', fStyle: 'Regular' }],
+      },
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 1,
+          nm: 'expr-and-blur',
+          sw: 100,
+          sh: 100,
+          sc: '#ffffff',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: {
+            ...baseTransform(),
+            p: { a: 0, k: [100, 100, 0], x: 'loopOut("cycle", 0);' },
+          },
+          ef: [
+            { ty: 5, nm: 'Excite - Position', en: 1, ef: [{ ty: 0, v: { a: 0, k: 20, x: 'clamp(value, 0, 100);' } }] },
+            { ty: 29, nm: 'Gaussian Blur', en: 1, ef: [{ ty: 0, v: { a: 0, k: 40 } }] },
+            { ty: 25, nm: 'Disabled Drop Shadow', en: 0, ef: [] },
+          ],
+          sy: [
+            { ty: 7, nm: 'Color Overlay', en: 1 },
+            { ty: 1, nm: 'Disabled Drop Shadow Style', en: 0 },
+          ],
+        },
+        {
+          ddd: 0,
+          ind: 2,
+          ty: 1,
+          nm: 'slider-only',
+          sw: 50,
+          sh: 50,
+          sc: '#ff0000',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          ef: [
+            { ty: 5, nm: 'Unused Slider Control', en: 1, ef: [{ ty: 0, v: { a: 0, k: 10, x: 'clamp(value, 0, 100);' } }] },
+          ],
+        },
+        {
+          ddd: 0,
+          ind: 3,
+          ty: 5,
+          nm: 'animated-text',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          t: {
+            d: { k: [{ t: 0, s: { t: 'Hello', f: 'TestSans', s: 32, fc: [1, 1, 1] } }] },
+            a: [{
+              nm: 'scale-reveal',
+              s: { t: 0, r: 1, sh: 1, s: { a: 1, k: [{ t: 0, s: [0] }, { t: 30, s: [100] }] }, e: { a: 0, k: 100 } },
+              a: { s: { a: 0, k: [120, 120] } },
+            }],
+          },
+        },
+        {
+          ddd: 0,
+          ind: 4,
+          ty: 5,
+          nm: 'static-color-text',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          t: {
+            d: { k: [{ t: 0, s: { t: 'Static', f: 'TestSans', s: 32, fc: [1, 1, 1] } }] },
+            a: [{
+              nm: 'static-fill',
+              s: { t: 0, r: 1, sh: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 }, a: { a: 0, k: 100 } },
+              a: { p: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, o: { a: 0, k: 100 }, fc: { a: 0, k: [0.2, 0.4, 0.6] } },
+            }],
+          },
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+
+    expect(converted.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_EXPRESSION', sourceId: '1', feature: 'ks.p' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_LAYER_EFFECT', sourceId: '1', feature: 'gaussian-blur' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_LAYER_STYLE', sourceId: '1', feature: 'color-overlay' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_TEXT_ANIMATOR', sourceId: '3' }),
+    ]));
+    expect(converted.diagnostics.some(d => d.sourceId === '2')).toBe(false);
+    expect(converted.diagnostics.some(d => d.sourceId === '4')).toBe(false);
+  });
 });

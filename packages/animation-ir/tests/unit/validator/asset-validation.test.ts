@@ -102,6 +102,45 @@ describe('IRScene Asset Registry', () => {
     expect(() => assertIRScene(document)).not.toThrow();
   });
 
+  it('validates multi-megabyte Embedded Base64 payloads without overflowing the call stack', () => {
+    const largePrefix = 'A'.repeat(6_000_000);
+    const validScene = makeScene([
+      {
+        id: 'image:large-unpadded',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: largePrefix },
+      },
+      {
+        id: 'image:large-double-pad',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: `${largePrefix}AQ==` },
+      },
+      {
+        id: 'image:large-single-pad',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: `${largePrefix}AA8=` },
+      },
+    ]);
+    const invalidScene = makeScene([
+      {
+        id: 'image:large-bad-padding',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: `${largePrefix}AB==` },
+      },
+      {
+        id: 'image:large-interior-padding',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: `AA==${largePrefix}` },
+      },
+    ]);
+
+    expect(validateIRScene(validScene)).toMatchObject({ valid: true, errors: [] });
+    expect(validateIRScene(invalidScene).errors.map(({ code, path }) => ({ code, path }))).toEqual([
+      { code: 'IR_ASSET_DATA_INVALID', path: 'assets[0].source.data' },
+      { code: 'IR_ASSET_DATA_INVALID', path: 'assets[1].source.data' },
+    ]);
+  });
+
   it('ignores additional Asset and resource source fields', () => {
     const document = makeScene([
       { id: 'image:hero', type: 'image', source: { kind: 'url', url: 'https://example.com/hero.png' } },
@@ -460,6 +499,26 @@ describe('IRScene Asset Registry', () => {
         id: 'image:base64-padding-bits',
         type: 'image',
         source: { kind: 'embedded', mimeType: 'image/png', data: 'AAB=' },
+      },
+      code: 'IR_ASSET_DATA_INVALID',
+      path: 'assets[0].source.data',
+    },
+    {
+      name: 'Base64 with non-quad length',
+      asset: {
+        id: 'image:base64-length',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: 'AAA' },
+      },
+      code: 'IR_ASSET_DATA_INVALID',
+      path: 'assets[0].source.data',
+    },
+    {
+      name: 'Base64 containing only padding characters',
+      asset: {
+        id: 'image:base64-only-padding',
+        type: 'image',
+        source: { kind: 'embedded', mimeType: 'image/png', data: '====' },
       },
       code: 'IR_ASSET_DATA_INVALID',
       path: 'assets[0].source.data',

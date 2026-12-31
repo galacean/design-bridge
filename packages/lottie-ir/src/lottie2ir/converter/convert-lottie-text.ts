@@ -32,6 +32,7 @@ const textAlignMap = ['left', 'right', 'center', 'justify', 'justify', 'justify'
 interface LottieTextConversion {
   content: IRTextContent;
   localBounds: IRLocalBounds;
+  hasUnsupportedAnimators: boolean;
 }
 
 interface LottieFontAssetRegistry {
@@ -155,6 +156,7 @@ export function convertLottieText(
     ? rawBaselineShift
     : undefined;
   const stroke = parseLottieTextStroke(tInfo);
+  const hasUnsupportedAnimators = hasUnsupportedLottieTextAnimators(layer, hasFillColor);
 
   return {
     content: {
@@ -178,6 +180,7 @@ export function convertLottieText(
       width: boundsWidth,
       height: boundsHeight,
     },
+    hasUnsupportedAnimators,
   };
 }
 
@@ -337,6 +340,96 @@ function isStaticFullRangeSelector(selector: unknown): boolean {
 
 function hasFillColorAnimatorProps(props: Record<string, unknown>): boolean {
   return props['fc'] != null || props['fh'] != null || props['fs'] != null || props['fb'] != null;
+}
+
+function isStaticIdentityVector(prop: unknown, expected: number): boolean {
+  if (!isRecord(prop) || prop['a'] === 1 || hasDynamicAnimatorBinding(prop) || !Array.isArray(prop['k'])) {
+    return false;
+  }
+
+  return prop['k'].length > 0 && prop['k'].every(
+    entry => typeof entry === 'number' && Number.isFinite(entry) && Math.abs(entry - expected) <= 1e-6,
+  );
+}
+
+function isIdentityTextAnimatorProp(key: string, value: unknown): boolean {
+  switch (key) {
+    case 'a':
+    case 'p':
+      return isStaticIdentityVector(value, 0);
+    case 's':
+      return isStaticIdentityVector(value, 100);
+    case 'o': {
+      const opacity = readStaticAnimatorScalar(value);
+
+      return opacity != null && Math.abs(opacity - 100) <= 1e-6;
+    }
+    case 'r':
+    case 'rx':
+    case 'ry':
+    case 'sk':
+    case 'sa':
+    case 'sw':
+    case 't': {
+      const scalar = readStaticAnimatorScalar(value);
+
+      return scalar != null && Math.abs(scalar) <= 1e-6;
+    }
+    default:
+      return false;
+  }
+}
+
+function isStaticHandledColorProp(key: string, value: unknown, hasFillColor: boolean): boolean {
+  if (!hasFillColor) {
+    return false;
+  }
+  if (key === 'fc') {
+    return readStaticAnimatorRgb(value) != null;
+  }
+  if (key === 'fh' || key === 'fs' || key === 'fb') {
+    return readStaticAnimatorScalar(value) != null;
+  }
+
+  return false;
+}
+
+/** Reports whether a Lottie Text layer contains text range animators beyond static full-range fill color overrides. */
+function hasUnsupportedLottieTextAnimators(layer: LottieLayer, hasFillColor: boolean): boolean {
+  const layerRecord = layer as unknown as Record<string, unknown>;
+  const textData = isRecord(layerRecord['t']) ? layerRecord['t'] : undefined;
+  const animators = Array.isArray(textData?.['a']) ? textData['a'] : undefined;
+
+  if (animators == null || animators.length === 0) {
+    return false;
+  }
+
+  for (const animator of animators) {
+    if (!isRecord(animator) || !isRecord(animator['a'])) {
+      continue;
+    }
+    const entries = Object.entries(animator['a']).filter(([, value]) => value != null);
+
+    if (entries.length === 0) {
+      continue;
+    }
+    if (!isStaticFullRangeSelector(animator['s'])) {
+      return true;
+    }
+    for (const [key, value] of entries) {
+      if (isStaticHandledColorProp(key, value, hasFillColor) || isIdentityTextAnimatorProp(key, value)) {
+        continue;
+      }
+      // Allow static `fc` with only a dynamic slot ID (`sid`) when no animation/expression is present.
+      if (key === 'fc' && isRecord(value) && value['a'] !== 1 && typeof value['x'] !== 'string') {
+        continue;
+      }
+
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**

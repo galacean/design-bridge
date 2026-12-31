@@ -7,9 +7,49 @@ import { ValidationContext } from './context.js';
 import { isIRId, isRecord } from './value-validation.js';
 
 const MIME_TYPE_PATTERN = /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/;
-/** The final character subsets keep all unused bits before padding at zero. */
-const CANONICAL_BASE64_PATTERN =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/;
+const BASE64_PADDING_CODE = 61;
+const BASE64_INVALID_VALUE = 255;
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_CHAR_VALUES = new Uint8Array(128).fill(BASE64_INVALID_VALUE);
+
+for (let index = 0; index < BASE64_ALPHABET.length; index++) {
+  BASE64_CHAR_VALUES[BASE64_ALPHABET.charCodeAt(index)] = index;
+}
+
+/** Validates non-empty canonical Base64 without a repeating RegExp group that can overflow on multi-MB payloads. */
+function isCanonicalBase64(value: string): boolean {
+  const length = value.length;
+
+  if (length === 0 || (length & 3) !== 0) {
+    return false;
+  }
+
+  let paddingLength = 0;
+
+  if (value.charCodeAt(length - 1) === BASE64_PADDING_CODE) {
+    paddingLength = value.charCodeAt(length - 2) === BASE64_PADDING_CODE ? 2 : 1;
+  }
+
+  const dataLength = length - paddingLength;
+
+  for (let index = 0; index < dataLength; index++) {
+    const code = value.charCodeAt(index);
+
+    if (code >= 128 || BASE64_CHAR_VALUES[code] === BASE64_INVALID_VALUE) {
+      return false;
+    }
+  }
+
+  if (paddingLength === 0) {
+    return true;
+  }
+
+  // RFC 4648 canonical form keeps all unused bits before '=' or '==' padding at zero.
+  const lastValue = BASE64_CHAR_VALUES[value.charCodeAt(dataLength - 1)];
+  const unusedBitMask = paddingLength === 2 ? 0x0f : 0x03;
+
+  return (lastValue & unusedBitMask) === 0;
+}
 
 function validateAssetMimeType(ctx: ValidationContext, value: unknown, path: string): void {
   if (typeof value !== 'string' || value.trim() !== value || !MIME_TYPE_PATTERN.test(value)) {
@@ -48,11 +88,7 @@ function validateAssetSource(ctx: ValidationContext, value: unknown, path: strin
 
   if (value['kind'] === IRAssetSourceKind.Embedded) {
     validateAssetMimeType(ctx, value['mimeType'], `${path}.mimeType`);
-    if (
-      typeof value['data'] !== 'string' ||
-      value['data'] === '' ||
-      !CANONICAL_BASE64_PATTERN.test(value['data'])
-    ) {
+    if (typeof value['data'] !== 'string' || !isCanonicalBase64(value['data'])) {
       ctx.error(
         'IR_ASSET_DATA_INVALID',
         `${path}.data`,
