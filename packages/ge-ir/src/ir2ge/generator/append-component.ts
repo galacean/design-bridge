@@ -41,7 +41,11 @@ export function resolveGELayerBlending(
   const blending = mapBlendModeToGE(layer.blendMode);
 
   if (layer.blendMode != null && layer.blendMode !== 'normal' && blending == null) {
-    const path = `$.compositions[id=${JSON.stringify(ctx.ir.id)}].layers[id=${JSON.stringify(layer.id)}].blendMode`;
+    const sourceInfo = ctx.sourceLayerByExpandedId?.get(layer.id);
+    const diagCompositionId = sourceInfo?.compositionId ?? ctx.ir.id;
+    const diagLayerId = sourceInfo?.layerId ?? layer.id;
+    const path =
+      `$.compositions[id=${JSON.stringify(diagCompositionId)}].layers[id=${JSON.stringify(diagLayerId)}].blendMode`;
 
     if (!ctx.diagnostics.some(diag => diag.code === 'GE_BLEND_MODE_UNSUPPORTED' && diag.path === path)) {
       ctx.diagnostics.push({
@@ -49,7 +53,7 @@ export function resolveGELayerBlending(
         severity: 'warning',
         action: 'approximated',
         path,
-        sourceId: layer.id,
+        sourceId: diagLayerId,
         feature: 'blend-mode',
         message: `GE does not support blend mode '${layer.blendMode}'; fell back to normal alpha blending.`,
       });

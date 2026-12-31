@@ -27,6 +27,7 @@ interface CompositionFrameRange {
 
 interface ConvertLottieLayerOptions {
   layer: LottieVisualLayer;
+  rawLayer?: LottieVisualLayer;
   asset?: LottieImageAsset | LottiePrecompAsset;
   id: string;
   parentLayerId?: string;
@@ -55,6 +56,7 @@ interface ConvertLottieLayerResult {
 export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertLottieLayerResult {
   const { layer, asset, id } = options;
   const layerRecord = layer as unknown as Record<string, unknown>;
+  const rawLayerRecord = (options.rawLayer ?? layer) as unknown as Record<string, unknown>;
   const hasGlyphs = layer.ty === 5 && options.chars != null && options.chars.length > 0;
   const glyphShapes = hasGlyphs
     ? convertLottieTextGlyphs(layer, options.fonts, options.chars ?? [])
@@ -90,7 +92,7 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
       layerInd: layer['ind'],
     }));
   }
-  const expressionChannels = collectLayerExpressionChannels(layerRecord);
+  const expressionChannels = collectLayerExpressionChannels(rawLayerRecord);
 
   if (expressionChannels.length > 0) {
     diagnostics.push(createLottieDiagnostic({
@@ -398,18 +400,30 @@ function hasPropertyExpression(value: unknown): boolean {
   );
 }
 
-function containsNestedExpression(value: unknown): boolean {
+function hasTextExpressionSelector(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value['x'] === 'string' &&
+    value['x'].trim() !== '' &&
+    ('t' in value || 'b' in value)
+  );
+}
+
+function containsNestedExpression(value: unknown, includeTextExpressionSelector = false): boolean {
   if (Array.isArray(value)) {
-    return value.some(entry => containsNestedExpression(entry));
+    return value.some(entry => containsNestedExpression(entry, includeTextExpressionSelector));
   }
   if (!isRecord(value)) {
     return false;
   }
-  if (hasPropertyExpression(value)) {
+  if (hasPropertyExpression(value) || (includeTextExpressionSelector && hasTextExpressionSelector(value))) {
     return true;
   }
 
-  return Object.values(value).some(entry => containsNestedExpression(entry));
+  return Object.values(value).some(entry => containsNestedExpression(entry, includeTextExpressionSelector));
 }
 
 function collectLayerExpressionChannels(layerRecord: Record<string, unknown>): string[] {
@@ -437,7 +451,7 @@ function collectLayerExpressionChannels(layerRecord: Record<string, unknown>): s
     }
   }
   for (const section of ['shapes', 't', 'masksProperties', 'tm']) {
-    if (section in layerRecord && containsNestedExpression(layerRecord[section])) {
+    if (section in layerRecord && containsNestedExpression(layerRecord[section], section === 't')) {
       channels.push(section);
     }
   }

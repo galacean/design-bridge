@@ -1506,4 +1506,100 @@ describe('assembleLottieIRScene', () => {
     expect(converted.diagnostics.some(d => d.sourceId === '2')).toBe(false);
     expect(converted.diagnostics.some(d => d.sourceId === '4')).toBe(false);
   });
+
+  it('handles separated-axis expressions, text expression selectors, identity-only partial animators, and slot-bound fc', () => {
+    const doc = {
+      v: '5.7.15',
+      fr: 30,
+      ip: 0,
+      op: 60,
+      w: 200,
+      h: 200,
+      fonts: {
+        list: [{ fName: 'TestSans', fFamily: 'Test Sans', fStyle: 'Regular' }],
+      },
+      layers: [
+        {
+          ddd: 0,
+          ind: 1,
+          ty: 1,
+          nm: 'separated-pos-expr',
+          sw: 50,
+          sh: 50,
+          sc: '#ffffff',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: {
+            ...baseTransform(),
+            p: { s: true, x: { a: 0, k: 10, x: 'time * 30' }, y: { a: 0, k: 20 } },
+          },
+        },
+        {
+          ddd: 0,
+          ind: 2,
+          ty: 5,
+          nm: 'expr-selector-text',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          t: {
+            d: { k: [{ t: 0, s: { t: 'Expr', f: 'TestSans', s: 32, fc: [1, 1, 1] } }] },
+            a: [{
+              nm: 'expr-sel',
+              s: { t: 1, b: 1, x: 'selectorValue' },
+              a: { fc: { a: 0, k: [0, 1, 0, 1] } },
+            }],
+          },
+        },
+        {
+          ddd: 0,
+          ind: 3,
+          ty: 5,
+          nm: 'partial-identity-text',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          t: {
+            d: { k: [{ t: 0, s: { t: 'Noop', f: 'TestSans', s: 32, fc: [1, 1, 1] } }] },
+            a: [{
+              nm: 'identity-only',
+              s: { t: 0, r: 1, sh: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 50 } },
+              a: { p: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, o: { a: 0, k: 100 } },
+            }],
+          },
+        },
+        {
+          ddd: 0,
+          ind: 4,
+          ty: 5,
+          nm: 'slot-fill-text',
+          ip: 0,
+          op: 60,
+          st: 0,
+          ks: baseTransform(),
+          t: {
+            d: { k: [{ t: 0, s: { t: 'Slot', f: 'TestSans', s: 32, fc: [1, 0, 0] } }] },
+            a: [{
+              nm: 'slot-fc',
+              s: { b: 1, sh: 1, r: 1, s: { a: 0, k: 0 }, e: { a: 0, k: 100 }, o: { a: 0, k: 0 } },
+              a: { fc: { a: 0, k: [0, 1, 1], sid: 'text-fill-slot' } },
+            }],
+          },
+        },
+      ],
+    } as unknown as LottieJSON;
+
+    const converted = convertLottieToIR(doc);
+
+    expect(converted.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_EXPRESSION', sourceId: '1', feature: 'ks.p.x' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_EXPRESSION', sourceId: '2', feature: 't' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_TEXT_ANIMATOR', sourceId: '2' }),
+      expect.objectContaining({ code: 'LOTTIE_UNSUPPORTED_TEXT_ANIMATOR', sourceId: '4' }),
+    ]));
+    expect(converted.diagnostics.some(d => d.sourceId === '3')).toBe(false);
+  });
 });

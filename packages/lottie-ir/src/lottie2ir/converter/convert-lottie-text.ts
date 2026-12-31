@@ -410,7 +410,7 @@ function hasUnsupportedLottieTextAnimators(layer: LottieLayer, hasFillColor: boo
     }
     const entries = Object.entries(animator['a']).filter(([, value]) => value != null);
 
-    if (entries.length === 0) {
+    if (entries.length === 0 || entries.every(([key, value]) => isIdentityTextAnimatorProp(key, value))) {
       continue;
     }
     if (!isStaticFullRangeSelector(animator['s'])) {
@@ -418,10 +418,6 @@ function hasUnsupportedLottieTextAnimators(layer: LottieLayer, hasFillColor: boo
     }
     for (const [key, value] of entries) {
       if (isStaticHandledColorProp(key, value, hasFillColor) || isIdentityTextAnimatorProp(key, value)) {
-        continue;
-      }
-      // Allow static `fc` with only a dynamic slot ID (`sid`) when no animation/expression is present.
-      if (key === 'fc' && isRecord(value) && value['a'] !== 1 && typeof value['x'] !== 'string') {
         continue;
       }
 
