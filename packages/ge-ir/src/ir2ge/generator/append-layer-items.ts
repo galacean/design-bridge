@@ -201,6 +201,16 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
   const endBehavior = mapEndBehaviorToGE(
     layer.content.endBehavior ?? referencedComposition?.endBehavior ?? ctx.ir.endBehavior,
   );
+  const referencedDuration = referencedComposition != null && referencedComposition.frameRate > 0
+    ? roundNumber((referencedComposition.outPoint - referencedComposition.inPoint) / referencedComposition.frameRate, 4)
+    : undefined;
+  const subCompositionDuration =
+    endBehavior === EndBehavior.restart &&
+    referencedDuration != null &&
+    referencedDuration > 0 &&
+    referencedDuration < layerDuration
+      ? referencedDuration
+      : layerDuration;
   const layerData = ctx.layerDataById[layer.id];
   const outputCompositionId = ctx.precompOutputIdByLayerId.get(layer.id) ?? layer.content.compositionId;
   const maskOrigin: [number, number] = [
@@ -216,6 +226,7 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
       layerId,
       delay,
       layerDuration,
+      subCompositionDuration,
       animation,
       position,
       localAnchorX,
@@ -254,6 +265,7 @@ export function appendPrecompLayer(layer: IRPrecompLayer, ctx: LayerGenerationCo
     endBehavior,
     animation,
     ItemType.composition,
+    subCompositionDuration,
   );
 
   const item: GeneratedVFXItemData = {
@@ -288,6 +300,7 @@ interface ParentPrecompItemsOptions {
   layerId: string;
   delay: number;
   layerDuration: number;
+  subCompositionDuration: number;
   animation: TransformAnimation;
   position: [number, number, number];
   localAnchorX: number;
@@ -308,7 +321,7 @@ interface ParentPrecompItemsOptions {
 function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
   const {
     layer, ctx, itemId, layerId, delay,
-    layerDuration, animation, position, localAnchorX, localAnchorY, localAnchorZ,
+    layerDuration, subCompositionDuration, animation, position, localAnchorX, localAnchorY, localAnchorZ,
     intrinsicScale, intrinsicScaleZ, endBehavior, outputCompositionId,
   } = options;
   const layerTrackId = appendTimelineTracks(
@@ -345,6 +358,7 @@ function appendParentPrecompItems(options: ParentPrecompItemsOptions): string {
     endBehavior,
     {},
     ItemType.composition,
+    subCompositionDuration,
   );
   const compositionItem: GeneratedVFXItemData = {
     id: compositionItemId,

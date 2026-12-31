@@ -279,9 +279,18 @@ interface DSLParticleSource {
   authoringBounds?: readonly [x: number, y: number, width: number, height: number];
 }
 
+interface DSLSpriteSource {
+  scene: IRScene;
+  layerIds?: readonly string[];
+  assetUrl?: string;
+  contentBounds?: readonly [x: number, y: number, width: number, height: number];
+  endBehavior?: IREndBehavior;
+}
+
 interface DSLToIROptions {
   preservedData?: IRToDSLPreservedData;
   particleSources?: readonly DSLParticleSource[];
+  spriteSources?: readonly DSLSpriteSource[];
   onWarning?: (warning: DSLToIRWarning) => void;
   onChange?: (change: DSLToIRChange) => void;
 }

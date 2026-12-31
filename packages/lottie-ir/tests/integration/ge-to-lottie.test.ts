@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ANIMATION_IR_SCHEMA_VERSION } from '@galacean/animation-ir';
 import {
   BezierKeyframeType, DataType, EndBehavior, FillType, ItemType,
   LineCap, LineJoin, RenderMode, ShapePrimitiveType, TextAlignment, ValueType,
@@ -893,5 +894,128 @@ describe('GE -> IR -> Lottie integration', () => {
     expect(layer1.op).toBe(90);
     expect(layer2.ip).toBe(24);
     expect(layer2.op).toBe(90);
+  });
+
+  it('converts a host GE containing an embedded multi-page sprite-sheet Precomp to valid Lottie with natural imageDimensions', () => {
+    const geResult = convertIRToGE({
+      format: 'animation-ir',
+      schemaVersion: ANIMATION_IR_SCHEMA_VERSION,
+      entryCompositionId: 'host',
+      assets: [
+        { id: 'bg-img', type: 'image', source: { kind: 'url', url: 'https://cdn.example.com/bg.png' } },
+        { id: 'sheet-0', type: 'image', source: { kind: 'url', url: 'https://cdn.example.com/sheet-0.png' } },
+        { id: 'sheet-1', type: 'image', source: { kind: 'url', url: 'https://cdn.example.com/sheet-1.png' } },
+      ],
+      compositions: [
+        {
+          id: 'host',
+          name: 'HostBanner',
+          width: 750,
+          height: 1624,
+          frameRate: 30,
+          inPoint: 0,
+          outPoint: 120,
+          endBehavior: 'loop',
+          layers: [
+            {
+              id: 'bg',
+              name: 'Background',
+              type: 'image',
+              time: { inFrame: 0, outFrame: 120 },
+              visible: true,
+              localBounds: { x: 0, y: 0, width: 750, height: 1624 },
+              transform: {
+                position: { type: 'static', value: [375, 812, 0] },
+                anchor: { type: 'static', value: [375, 812, 0] },
+              },
+              content: { assetId: 'bg-img' },
+            },
+            {
+              id: 'hero-precomp',
+              name: 'HeroSprite',
+              type: 'precomp',
+              time: { inFrame: 0, outFrame: 120, sourceStartFrame: 0 },
+              visible: true,
+              localBounds: { x: 0, y: 0, width: 400, height: 400 },
+              transform: {
+                position: { type: 'static', value: [375, 800, 0] },
+                anchor: { type: 'static', value: [200, 200, 0] },
+                scale: { type: 'static', value: [0.625, 0.625, 1] },
+              },
+              content: { compositionId: 'sprite-sub', clipToBounds: false, endBehavior: 'loop' },
+            },
+          ],
+        },
+        {
+          id: 'sprite-sub',
+          name: 'SpriteSub',
+          width: 400,
+          height: 400,
+          frameRate: 24,
+          inPoint: 0,
+          outPoint: 48,
+          endBehavior: 'loop',
+          layers: [
+            {
+              id: 'sp0',
+              name: 'sprite_00',
+              type: 'image',
+              time: { inFrame: 0, outFrame: 24 },
+              endBehavior: 'destroy',
+              visible: true,
+              localBounds: { x: 0, y: 0, width: 400, height: 400 },
+              transform: {
+                position: { type: 'static', value: [200, 200, 0] },
+                anchor: { type: 'static', value: [200, 200, 0] },
+              },
+              content: {
+                assetId: 'sheet-0',
+                spriteSheet: { rows: 5, columns: 5, totalFrames: 24, animate: true, loop: false },
+              },
+            },
+            {
+              id: 'sp1',
+              name: 'sprite_01',
+              type: 'image',
+              time: { inFrame: 23.16, outFrame: 48 },
+              endBehavior: 'freeze',
+              visible: true,
+              localBounds: { x: 0, y: 0, width: 400, height: 400 },
+              transform: {
+                position: { type: 'static', value: [200, 200, 0] },
+                anchor: { type: 'static', value: [200, 200, 0] },
+              },
+              content: {
+                assetId: 'sheet-1',
+                spriteSheet: { rows: 5, columns: 5, totalFrames: 24, animate: true, loop: false },
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const irResult = convertGEToIR(geResult.scene as unknown as Record<string, unknown>, { frameRate: 30 });
+    const lottieResult = convertIRToLottie(irResult.scene, {
+      imageDimensions: {
+        'https://cdn.example.com/sheet-0.png': { width: 2048, height: 2048 },
+        'https://cdn.example.com/sheet-1.png': { width: 2048, height: 2048 },
+      },
+    });
+    const schemaReport = validateLottieSchema(lottieResult.animation);
+
+    expect(schemaReport.errorCount, JSON.stringify(schemaReport.issues)).toBe(0);
+    expect(lottieResult.animation.w).toBe(750);
+    expect(lottieResult.animation.h).toBe(1624);
+
+    const sheetAssets = ((lottieResult.animation.assets ?? []) as unknown as Array<Record<string, unknown>>)
+      .filter(asset => typeof asset['p'] === 'string' && String(asset['p']).includes('sheet-'));
+
+    expect(sheetAssets).toHaveLength(2);
+    for (const asset of sheetAssets) {
+      expect(asset['w']).toBe(2048);
+      expect(asset['h']).toBe(2048);
+      expect(asset['pr']).toBeUndefined();
+    }
   });
 });

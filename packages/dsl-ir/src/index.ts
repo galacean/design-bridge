@@ -29,7 +29,7 @@ export type {
 export type { DSLValidationIssue, DSLValidationResult } from './dsl/validator';
 
 export type {
-  DSLToIROptions, DSLParticleSource, DSLToIRChange, DSLToIRResult, DSLToIRWarning,
+  DSLToIROptions, DSLParticleSource, DSLSpriteSource, DSLToIRChange, DSLToIRResult, DSLToIRWarning,
 } from './dsl2ir/types';
 export type { IRToDSLPreservedData, IRToDSLResult } from './ir2dsl/types';
 

@@ -33,9 +33,9 @@ export function convertDSLLayersToIR(
   composition: Composition,
   imageAssets: IRImageAsset[] = [],
   fontAssets: IRFontAsset[] = [],
+  irLayerIdByDSLId: Map<string, string> = new Map<string, string>(),
 ): IRLayer[] {
   const flattenedLayers = flattenLayersInRenderOrder(composition.layers);
-  const irLayerIdByDSLId = new Map<string, string>();
 
   for (const { layer } of flattenedLayers) {
     if (!irLayerIdByDSLId.has(layer.id)) {
