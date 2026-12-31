@@ -1,0 +1,36 @@
+web-packages/public/ai-motion-demo/source-ge.json
+  h_46fe096e0c556c 1
+web-packages/public/ai-motion-demo/source-lottie.json
+  h_46fe096e0c556c 1
+web-packages/src/app.tsx
+  h_46fe096e0c556c 30-32,60-62
+web-packages/src/pages/ai-motion-demo/ai-motion-demo.css
+  h_46fe096e0c556c 1-551
+web-packages/src/pages/ai-motion-demo/demo-presets.ts
+  h_46fe096e0c556c 1-467
+web-packages/src/pages/ai-motion-demo/index.tsx
+  h_46fe096e0c556c 1-513
+web-packages/src/pages/home.tsx
+  h_46fe096e0c556c 74-91
+web-packages/src/pages/lottie-ge-showcase/default-lottie.ts
+  h_46fe096e0c556c 1-248
+web-packages/src/pages/lottie-ge-showcase/index.tsx
+  h_46fe096e0c556c 1-338
+web-packages/src/pages/lottie-ge-showcase/lottie-ge-showcase.css
+  h_46fe096e0c556c 1-267
+web-packages/src/pages/shader-ge-showcase/index.tsx
+  h_46fe096e0c556c 1-325
+web-packages/src/pages/shader-ge-showcase/shader-ge-showcase.css
+  h_46fe096e0c556c 1-332
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.1",
+  "base_commit_sha": "ea448180029d577c54c8bc5416b63c409014ef26",
+  "prompts": {},
+  "humans": {
+    "h_46fe096e0c556c": {
+      "author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,94 @@
+packages/dsl-ir/src/dsl2ir/types.ts
+  s_248cfa042bf846::t_84b40966306890 56-62
+  s_248cfa042bf846::t_6c3d0b03fa17f5 1
+  s_248cfa042bf846::t_f800504df3827c 43-55,63-67,73-74,90-100
+packages/dsl-ir/src/dsl2ir/convert-source-instances.ts
+  s_248cfa042bf846::t_5a4598e09cd2c2 17
+  s_248cfa042bf846::t_3764373cfb6aca 46
+packages/dsl-ir/src/ir2dsl/expand-precompositions.ts
+  s_248cfa042bf846::t_a5aff131cff68d 49
+  s_248cfa042bf846::t_709c1a09b180d5 65-67,69-77,79-80
+  s_248cfa042bf846::t_fbc28b37e5025c 50-51
+  s_248cfa042bf846::t_a1934e0199b585 63-64,68,78
+packages/dsl-ir/src/dsl2ir/convert-layers.ts
+  s_248cfa042bf846::t_0a0ca4a8edfa81 36
+packages/dsl-ir/README.md
+  s_248cfa042bf846::t_ca9ad0cc54db8a 301-304,306-308,312
+  s_248cfa042bf846::t_a52fc5bd06a1dd 305
+packages/dsl-ir/tests/sprite-sources.test.ts
+  s_248cfa042bf846::t_6a1a7862254126 1-369,418-419
+  s_248cfa042bf846::t_1e8ddf0b203d27 370-417
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  s_248cfa042bf846::t_74a41cb88ddb4b 204-213,229,268,303,324,361
+packages/dsl-ir/src/dsl2ir/convert-sprite-sources.ts
+  s_248cfa042bf846::t_f87de9dc48bba8 356-358,362-363
+  s_248cfa042bf846::t_54f59aaf5fd4da 224,227,230-231,234-235,238,242
+  s_248cfa042bf846::t_64b3acd4742560 1-63,65-70,72-87,89-215,245-248,250-251,255-283,285-286,289-314,316-333,336-338,341-346,349-353,364-535
+  s_248cfa042bf846::t_4adb67bde35d58 64,71,88,216-223,225-226,228-229,232-233,236-237,239-241,243-244,249,252-254,284,287-288,315,334-335,339-340,347-348,354-355,359-361
+packages/dsl-ir/README-zh_CN.md
+  s_248cfa042bf846::t_f8586b40b7be8a 282-285,287-289,293
+  s_248cfa042bf846::t_b4fbabdd74a7df 286
+packages/ge-ir/src/ir2ge/generator/append-timeline-tracks.ts
+  s_248cfa042bf846::t_183badee34e288 23,35
+packages/ge-ir/tests/ir2ge/generate-scene.test.ts
+  s_248cfa042bf846::t_5d06989928dc0a 5805-5866,5868-5870,5872-5885,5887-5927
+  s_248cfa042bf846::t_b2e221058902d2 4
+  s_248cfa042bf846::t_eb899f91da870a 5867,5871,5886
+packages/lottie-ir/tests/integration/ge-to-lottie.test.ts
+  s_248cfa042bf846::t_9794718f666f36 2
+  s_248cfa042bf846::t_8e8ae844522463 998
+  s_248cfa042bf846::t_6698f2b3723648 898-997,999-1020
+packages/dsl-ir/src/index.ts
+  s_248cfa042bf846::t_ecb0800edd5799 32
+packages/dsl-ir/src/dsl2ir/convert.ts
+  s_248cfa042bf846::t_cc6d7b5f4270bf 9,31-32,35,37-38,42,46-50,52-57,59-67,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "948b35ab50cc26e99b3c280e24847ad427282bd8",
+  "prompts": {},
+  "sessions": {
+    "s_248cfa042bf846": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "29b073a7-6c1a-4cd3-bb9b-1f3e993b5eec",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0a0ca4a8edfa81": 50,
+    "t_183badee34e288": 50,
+    "t_1e8ddf0b203d27": 55,
+    "t_3764373cfb6aca": 50,
+    "t_42a9e47f57c850": 19,
+    "t_4adb67bde35d58": 55,
+    "t_54f59aaf5fd4da": 55,
+    "t_5a4598e09cd2c2": 50,
+    "t_5d06989928dc0a": 50,
+    "t_64b3acd4742560": 50,
+    "t_6698f2b3723648": 50,
+    "t_6a1a7862254126": 50,
+    "t_6c3d0b03fa17f5": 50,
+    "t_709c1a09b180d5": 50,
+    "t_74a41cb88ddb4b": 50,
+    "t_84b40966306890": 55,
+    "t_8e8ae844522463": 50,
+    "t_9794718f666f36": 50,
+    "t_a1934e0199b585": 50,
+    "t_a52fc5bd06a1dd": 55,
+    "t_a5aff131cff68d": 50,
+    "t_b2e221058902d2": 50,
+    "t_b4fbabdd74a7df": 55,
+    "t_ca9ad0cc54db8a": 50,
+    "t_cc6d7b5f4270bf": 50,
+    "t_eb899f91da870a": 50,
+    "t_ecb0800edd5799": 50,
+    "t_f800504df3827c": 50,
+    "t_f8586b40b7be8a": 50,
+    "t_f87de9dc48bba8": 50,
+    "t_fbc28b37e5025c": 50
+  }
+}

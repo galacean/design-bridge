@@ -1,0 +1,34 @@
+packages/svg2ir/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/html2figma/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/shader2ge/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/animation-ir/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/dsl-ir/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/ge-ir/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+packages/lottie-ir/package.json
+  s_9bdee55baa4169::t_36d24019b2ff7b 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c9e690f0ae4cf4ad7e5097f48d95e54c36ab8853",
+  "prompts": {},
+  "sessions": {
+    "s_9bdee55baa4169": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3be126b9-4597-41c9-9fa4-e5128fa4336c",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_36d24019b2ff7b": 6
+  }
+}

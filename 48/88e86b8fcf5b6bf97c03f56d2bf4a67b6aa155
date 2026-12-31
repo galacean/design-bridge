@@ -1,0 +1,84 @@
+packages/html2figma/vitest.config.js
+  s_d5c8dd3e45f117::t_bbceb26f508f0e 9-11
+packages/html2figma/tests/integration/runtime-parity.test.ts
+  s_d5c8dd3e45f117::t_cf04ce76ec612d 39
+site/docs.config.json
+  s_5375f7ef5942eb::t_3931dc6fd91441 99-103
+  s_b1c51541f437de::t_15ce52f9e733ef 37,53,174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4888e86b8fcf5b6bf97c03f56d2bf4a67b6aa155",
+  "prompts": {},
+  "sessions": {
+    "s_5375f7ef5942eb": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "24dc3183-b981-4c24-98ca-cf5a37fef02c",
+        "model": "copilot/gemini-4-neon"
+      },
+      "human_author": "yiiqii <yfj5tzl2005@sina.com>"
+    },
+    "s_b1c51541f437de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bbac-155e-7ec0-bb84-a702c2dc8ace",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "yiiqii <yfj5tzl2005@sina.com>"
+    },
+    "s_d5c8dd3e45f117": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "9f4cbe77-ee87-4103-a1cc-8900b90e826f",
+        "model": "copilot/gemini-4-neon"
+      },
+      "human_author": "yiiqii <yfj5tzl2005@sina.com>"
+    }
+  },
+  "trace_turns": {
+    "t_00c7a51afd6979": 1,
+    "t_0b5fb3ad851f9a": 1,
+    "t_0fd43fe2a700e5": 4,
+    "t_13157906c2657f": 3,
+    "t_148a6b9b56ac91": 1,
+    "t_1ac641b8f4e66a": 1,
+    "t_1b10eac59e9a08": 4,
+    "t_2833784829caa1": 2,
+    "t_29945fa1f5bca1": 12,
+    "t_352b3f70623d69": 1,
+    "t_3907341d3748b4": 1,
+    "t_3931dc6fd91441": 1,
+    "t_42f37232f0022d": 10,
+    "t_436853dbecde5d": 9,
+    "t_45b5772364b9c8": 1,
+    "t_4f40fee23c4298": 5,
+    "t_58f1e077836beb": 4,
+    "t_5913c842c40b6b": 1,
+    "t_5958ad5e1e8c16": 2,
+    "t_5c5d2c8ec29b5a": 3,
+    "t_5eb54aebcea268": 4,
+    "t_62e8990a329a26": 6,
+    "t_686cb08d47a50b": 10,
+    "t_6c647879fcadba": 4,
+    "t_6dff991b0d9240": 1,
+    "t_7b01b26b148cb8": 1,
+    "t_870544901594ff": 1,
+    "t_92c1b25a9da73c": 2,
+    "t_9d70e7225f2901": 1,
+    "t_ab420fdf81fdd2": 1,
+    "t_ace7e2ee1a6120": 5,
+    "t_bbceb26f508f0e": 3,
+    "t_c1a22377ef3bc0": 1,
+    "t_c22ac12a70443d": 1,
+    "t_c836605f48a104": 4,
+    "t_cc9299ece1a676": 7,
+    "t_cf04ce76ec612d": 3,
+    "t_d69b412033daf0": 1,
+    "t_dcb9aa34fbea77": 5,
+    "t_e8939b25770a6f": 1,
+    "t_ef5c4b2089d0a2": 1,
+    "t_f46cdb72e811b3": 12
+  }
+}

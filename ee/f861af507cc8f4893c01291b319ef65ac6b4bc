@@ -1,0 +1,67 @@
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-layer.ts
+  s_c3ae4fa9909ef8::t_4f2ff207b887f8 365-493
+  s_c3ae4fa9909ef8::t_6b7be61fd7cc62 93-137
+packages/animation-ir/tests/unit/validator/asset-validation.test.ts
+  s_c3ae4fa9909ef8::t_49b07e4382881b 506-525
+  s_c3ae4fa9909ef8::t_9d84a230c0bd86 105-143
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  s_c3ae4fa9909ef8::t_85499d01b5b4a9 1405-1508
+packages/ge-ir/tests/ir2ge/generate-scene.test.ts
+  s_c3ae4fa9909ef8::t_0147f5225bf32b 4430-4431,4436-4443,5813-5907,5909
+  s_c3ae4fa9909ef8::t_91e16db8c9d7eb 5908
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  s_c3ae4fa9909ef8::t_2268e40b0ea294 11,37-61,90,222
+packages/lottie-ir/src/common/conversion-diagnostic.ts
+  s_c3ae4fa9909ef8::t_d3714e9b0c83b9 6-7,28,30,39-40
+packages/ge-ir/src/ir2ge/post-process/matte.ts
+  s_c3ae4fa9909ef8::t_5c75821d5d028b 36-42
+packages/ge-ir/src/ir2ge/generator/append-layer-items.ts
+  s_c3ae4fa9909ef8::t_e6494e3b6c2ee8 29,39,734
+packages/animation-ir/src/validator/asset-validation.ts
+  s_c3ae4fa9909ef8::t_2f36c6cae35950 91
+  s_c3ae4fa9909ef8::t_1afb95cfca4933 10-52
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-text.ts
+  s_c3ae4fa9909ef8::t_9a7ac8349e5500 35,159,183,345-433
+  s_c3ae4fa9909ef8::t_392f2d9b478c44 434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "eef861af507cc8f4893c01291b319ef65ac6b4bc",
+  "prompts": {},
+  "sessions": {
+    "s_c3ae4fa9909ef8": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "42ba8ab2-583e-4e47-ac37-f54f7ee3ae7d",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0147f5225bf32b": 87,
+    "t_1a1289845d7420": 1,
+    "t_1afb95cfca4933": 75,
+    "t_1b31d1eb3c1f1a": 1,
+    "t_1d86488ab9fbed": 1,
+    "t_2268e40b0ea294": 87,
+    "t_2f36c6cae35950": 75,
+    "t_4133baca157ebe": 1,
+    "t_49b07e4382881b": 75,
+    "t_4f2ff207b887f8": 87,
+    "t_5c75821d5d028b": 87,
+    "t_5d03d136e82748": 1,
+    "t_6b7be61fd7cc62": 87,
+    "t_733bcf0134af7f": 89,
+    "t_85499d01b5b4a9": 87,
+    "t_87b2a9a201612a": 1,
+    "t_91e16db8c9d7eb": 87,
+    "t_94ae9a2d84a026": 89,
+    "t_9a7ac8349e5500": 87,
+    "t_9d84a230c0bd86": 75,
+    "t_d3714e9b0c83b9": 87,
+    "t_dba853c2391e1f": 1,
+    "t_e6494e3b6c2ee8": 87
+  }
+}
