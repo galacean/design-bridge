@@ -3,6 +3,8 @@ import type { ConversionDiagnostic } from '@galacean/animation-ir/adapter';
 type LottieDiagnosticCode =
   | 'unsupported-layer-type' | 'unsupported-shape-type' | 'unsupported-shape-feature'
   | 'unsupported-mask' | 'unsupported-track-matte' | 'unsupported-time-remap'
+  | 'unsupported-expression' | 'unsupported-layer-effect' | 'unsupported-layer-style'
+  | 'unsupported-text-animator'
   | 'missing-font' | 'missing-image-asset' | 'missing-text-data' | 'invalid-solid-layer'
   | 'invalid-stretch-ratio' | 'separated-position-fallback' | 'animated-anchor-fallback'
   | 'animated-gradient-fallback' | 'duplicate-layer-index' | 'unsupported-text-glyphs'
@@ -23,7 +25,9 @@ function resolveDiagnosticAction(code: LottieDiagnosticCode): ConversionDiagnost
     case 'animated-gradient-fallback':
     case 'duplicate-layer-index':
     case 'unsupported-text-glyphs':
+    case 'unsupported-text-animator':
     case 'unsupported-time-remap':
+    case 'unsupported-expression':
     case 'missing-font':
       return 'approximated';
     case 'missing-image-asset':
@@ -32,6 +36,8 @@ function resolveDiagnosticAction(code: LottieDiagnosticCode): ConversionDiagnost
     case 'cyclic-precomp-broken':
     case 'unsupported-mask':
     case 'unsupported-track-matte':
+    case 'unsupported-layer-effect':
+    case 'unsupported-layer-style':
     case 'unsupported-shape-feature':
     case 'unsupported-shape-type':
     case 'missing-text-data':

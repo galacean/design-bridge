@@ -33,8 +33,13 @@ export function applyLayerMattes(
     const diagLayerId = sourceLayerByExpandedId?.get(layer.id)?.layerId ?? layer.id;
 
     for (const matte of mattes) {
-      // Layers inside an inlined matted precomp can include non-renderable Null layers; skip inherited mattes on them.
-      if (layer.type === 'null' && targetComponents.length === 0 && matte !== layer.matte) {
+      // Non-renderable targets (empty Shape layers, or Null layers inheriting a matted precomp)
+      // draw no pixels regardless of matte state; skip binding without false missing-component warnings.
+      if (
+        targetComponents.length === 0 &&
+        ((layer.type === 'shape' && layer.content.shapes.length === 0) ||
+          (layer.type === 'null' && matte !== layer.matte))
+      ) {
         continue;
       }
       const emitted = bindMatteToTargetComponents({

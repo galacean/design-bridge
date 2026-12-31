@@ -13,6 +13,7 @@ import type {
   VFXItemData,
 } from '@galacean/effects-specification';
 import type { EffectsLayerPreservedData } from '../preserved-data';
+import type { InlinedLayerSourceInfo } from './converter/inline-matted-precomps';
 
 /** Generated item with a required transform and optional deprecated content. */
 export type GeneratedVFXItemData = Omit<VFXItemData, 'content' | 'transform'> &
@@ -92,6 +93,7 @@ export interface LayerGenerationContext {
   inheritedOpacity?: IRAnimatedProperty<number>;
   inheritedHidden?: boolean;
   precompOutputIdByLayerId: ReadonlyMap<string, string>;
+  sourceLayerByExpandedId?: ReadonlyMap<string, InlinedLayerSourceInfo>;
   collector: ECSCollector;
   itemBindings: GeneratedItemBinding[];
   layerToItemId: Record<string, string>;

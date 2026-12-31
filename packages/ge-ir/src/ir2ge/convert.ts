@@ -157,6 +157,7 @@ function convertIRToGEInternal(
       inheritedOpacity: request.inheritedOpacity,
       inheritedHidden: request.inheritedHidden,
       precompOutputIdByLayerId: request.precompOutputIdByLayerId,
+      sourceLayerByExpandedId: request.inlined.sourceLayerByExpandedId,
       collector,
       itemBindings,
       layerToItemId,

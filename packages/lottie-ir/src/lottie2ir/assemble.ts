@@ -213,6 +213,7 @@ export function assembleLottieIRScene(
       }
       const converted = convertLottieLayer({
         layer: context.sourceLayer,
+        rawLayer: context.rawSourceLayer,
         asset: context.asset,
         id: context.layerId,
         parentLayerId,

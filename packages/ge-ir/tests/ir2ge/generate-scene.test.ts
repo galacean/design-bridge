@@ -4427,12 +4427,20 @@ describe('parent-child relationship', () => {
         },
       }),
     ]), []);
-    const generated = convertIRSceneToGE(ir).scene;
-    const shapeComp = generated.components.find(
+    const generatedResult = convertIRSceneToGE(ir);
+    const shapeComp = generatedResult.scene.components.find(
       comp => comp.dataType === DataType.ShapeComponent,
     ) as Record<string, unknown> | undefined;
 
     expect((shapeComp?.['renderer'] as Record<string, unknown> | undefined)?.['blending']).toBeUndefined();
+    expect(generatedResult.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GE_BLEND_MODE_UNSUPPORTED',
+        severity: 'warning',
+        action: 'approximated',
+        feature: 'blend-mode',
+      }),
+    ]));
   });
 
   it('prevents colliding font disambiguation from shadowing non-colliding fonts and uses safe family names', () => {
@@ -5801,5 +5809,184 @@ describe('parent-child relationship', () => {
       textOverflow: TextOverflow.ellipsis,
     });
     expect(optionsByText.get('Auto width')?.['textOverflow']).toBeUndefined();
+  });
+
+  it('skips matte warnings for non-renderable empty shape targets while warning on empty matte sources', () => {
+    const ir = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'empty-target',
+        orderIndex: 0,
+        name: 'Icon null',
+        type: 'shape',
+        content: { shapes: [] },
+        matte: { sourceLayerId: 'valid-source', mode: IRMatteMode.Alpha },
+      }),
+      createMinimalLayer({
+        id: 'valid-source',
+        orderIndex: 1,
+        name: 'matte-source',
+        type: 'solid',
+        visible: false,
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [1, 1, 1, 1] },
+      }),
+      createMinimalLayer({
+        id: 'visible-target-with-empty-source',
+        orderIndex: 2,
+        name: 'matted-solid',
+        type: 'solid',
+        localBounds: { x: 0, y: 0, width: 100, height: 100 },
+        content: { color: [1, 0, 0, 1] },
+        matte: { sourceLayerId: 'empty-source', mode: IRMatteMode.Alpha },
+      }),
+      createMinimalLayer({
+        id: 'empty-source',
+        orderIndex: 3,
+        name: 'empty-matte-source',
+        type: 'shape',
+        visible: false,
+        content: { shapes: [] },
+      }),
+    ]), []);
+
+    const result = convertIRSceneToGE(ir);
+    const matteWarnings = result.diagnostics.filter(d => d.code === 'GE_MATTE_COMPONENT_UNSUPPORTED');
+
+    expect(matteWarnings).toHaveLength(1);
+    expect(matteWarnings[0]?.sourceId).toBe('visible-target-with-empty-source');
+  });
+
+  it('warns once per layer when sprite or text uses a blend mode unsupported by GE', () => {
+    const ir = createIRScene(createMinimalIR([
+      createMinimalLayer({
+        id: 'unsupported-solid',
+        orderIndex: 0,
+        name: 'color-burn-solid',
+        type: 'solid',
+        blendMode: IRBlendMode.ColorBurn,
+        localBounds: { x: 0, y: 0, width: 50, height: 50 },
+        content: { color: [1, 0, 0, 1] },
+      }),
+      createMinimalLayer({
+        id: 'supported-solid',
+        orderIndex: 1,
+        name: 'multiply-solid',
+        type: 'solid',
+        blendMode: IRBlendMode.Multiply,
+        localBounds: { x: 0, y: 0, width: 50, height: 50 },
+        content: { color: [0, 1, 0, 1] },
+      }),
+      createMinimalLayer({
+        id: 'unsupported-text',
+        orderIndex: 2,
+        name: 'screen-text',
+        type: 'text',
+        blendMode: IRBlendMode.Screen,
+        localBounds: { x: 0, y: 0, width: 100, height: 40 },
+        content: {
+          text: 'Hi',
+          fontAssetId: 'font:sans',
+          fontSize: 24,
+          color: [1, 1, 1, 1],
+          letterSpacing: 0,
+          lineHeight: 28,
+          textAlign: 'left',
+        },
+      }),
+    ]), [{
+      id: 'font:sans',
+      type: 'font',
+      family: 'Sans',
+      style: 'normal',
+      weight: 400,
+      source: { kind: 'system' },
+    }]);
+
+    const result = convertIRSceneToGE(ir);
+    const blendWarnings = result.diagnostics.filter(d => d.code === 'GE_BLEND_MODE_UNSUPPORTED');
+
+    expect(blendWarnings.map(d => d.sourceId).sort()).toEqual(['unsupported-solid', 'unsupported-text']);
+  });
+
+  it('resolves original composition and layer IDs when deduplicating blend mode warnings across inlined precomps', () => {
+    const childComp: IRComposition = {
+      id: 'child-comp',
+      name: 'ChildComp',
+      width: 100,
+      height: 100,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        createMinimalLayer({
+          id: 'child-screen',
+          orderIndex: 0,
+          name: 'screen-child',
+          type: 'solid',
+          time: { inFrame: 0, outFrame: 60 },
+          blendMode: IRBlendMode.Screen,
+          localBounds: { x: 0, y: 0, width: 50, height: 50 },
+          content: { color: [1, 0, 0, 1] },
+        }),
+      ],
+    };
+    const rootComp: IRComposition = {
+      id: 'root-comp',
+      name: 'RootComp',
+      width: 200,
+      height: 200,
+      frameRate: 30,
+      inPoint: 0,
+      outPoint: 60,
+      endBehavior: IREndBehavior.Freeze,
+      layers: [
+        {
+          id: 'precomp-inst-1',
+          name: 'Precomp1',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60, sourceStartFrame: 0 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          transform: { position: { type: 'static', value: [50, 50, 0] } },
+          content: { compositionId: 'child-comp', clipToBounds: false },
+          matte: { sourceLayerId: 'matte-src', mode: IRMatteMode.Alpha },
+        },
+        {
+          id: 'precomp-inst-2',
+          name: 'Precomp2',
+          type: 'precomp',
+          visible: true,
+          time: { inFrame: 0, outFrame: 60, sourceStartFrame: 0 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          transform: { position: { type: 'static', value: [150, 50, 0] } },
+          content: { compositionId: 'child-comp', clipToBounds: false },
+          matte: { sourceLayerId: 'matte-src', mode: IRMatteMode.Alpha },
+        },
+        createMinimalLayer({
+          id: 'matte-src',
+          orderIndex: 2,
+          name: 'MatteSource',
+          type: 'solid',
+          visible: false,
+          time: { inFrame: 0, outFrame: 60 },
+          localBounds: { x: 0, y: 0, width: 100, height: 100 },
+          content: { color: [1, 1, 1, 1] },
+        }),
+      ],
+    };
+    const scene = {
+      ...createIRScene(rootComp, []),
+      compositions: [rootComp, childComp],
+    };
+
+    const result = convertIRSceneToGE(scene);
+    const blendWarnings = result.diagnostics.filter(d => d.code === 'GE_BLEND_MODE_UNSUPPORTED');
+
+    expect(blendWarnings).toHaveLength(1);
+    expect(blendWarnings[0]).toMatchObject({
+      sourceId: 'child-screen',
+      path: '$.compositions[id="child-comp"].layers[id="child-screen"].blendMode',
+    });
   });
 });

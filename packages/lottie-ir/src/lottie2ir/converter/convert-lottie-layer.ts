@@ -27,6 +27,7 @@ interface CompositionFrameRange {
 
 interface ConvertLottieLayerOptions {
   layer: LottieVisualLayer;
+  rawLayer?: LottieVisualLayer;
   asset?: LottieImageAsset | LottiePrecompAsset;
   id: string;
   parentLayerId?: string;
@@ -55,6 +56,7 @@ interface ConvertLottieLayerResult {
 export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertLottieLayerResult {
   const { layer, asset, id } = options;
   const layerRecord = layer as unknown as Record<string, unknown>;
+  const rawLayerRecord = (options.rawLayer ?? layer) as unknown as Record<string, unknown>;
   const hasGlyphs = layer.ty === 5 && options.chars != null && options.chars.length > 0;
   const glyphShapes = hasGlyphs
     ? convertLottieTextGlyphs(layer, options.fonts, options.chars ?? [])
@@ -87,6 +89,51 @@ export function convertLottieLayer(options: ConvertLottieLayerOptions): ConvertL
       message:
         `Precomposition layer '${layer['nm']}' uses time remapping (tm), which Animation IR preserves only ` +
         'in LottieToIRPreservedData; normalized playback uses linear precomposition timing.',
+      layerInd: layer['ind'],
+    }));
+  }
+  const expressionChannels = collectLayerExpressionChannels(rawLayerRecord);
+
+  if (expressionChannels.length > 0) {
+    diagnostics.push(createLottieDiagnostic({
+      code: 'unsupported-expression',
+      message:
+        `Layer '${layer['nm']}' uses Lottie expressions (${expressionChannels.join(', ')}) that Animation IR does ` +
+        'not evaluate; conversion continued with authored static or keyframed values.',
+      layerInd: layer['ind'],
+      featureKinds: expressionChannels,
+    }));
+  }
+  const unsupportedEffects = collectUnsupportedVisualEffects(layerRecord);
+
+  if (unsupportedEffects.length > 0) {
+    diagnostics.push(createLottieDiagnostic({
+      code: 'unsupported-layer-effect',
+      message:
+        `Layer '${layer['nm']}' contains unsupported Lottie layer effects (${unsupportedEffects.join(', ')}); ` +
+        'effects are preserved only in LottieToIRPreservedData and ignored in normalized IR.',
+      layerInd: layer['ind'],
+      featureKinds: unsupportedEffects,
+    }));
+  }
+  const unsupportedStyles = collectUnsupportedLayerStyles(layerRecord);
+
+  if (unsupportedStyles.length > 0) {
+    diagnostics.push(createLottieDiagnostic({
+      code: 'unsupported-layer-style',
+      message:
+        `Layer '${layer['nm']}' contains unsupported Lottie layer styles (${unsupportedStyles.join(', ')}); ` +
+        'layer styles are preserved only in LottieToIRPreservedData and ignored in normalized IR.',
+      layerInd: layer['ind'],
+      featureKinds: unsupportedStyles,
+    }));
+  }
+  if (type === 'text' && textConversion?.hasUnsupportedAnimators === true) {
+    diagnostics.push(createLottieDiagnostic({
+      code: 'unsupported-text-animator',
+      message:
+        `Text layer '${layer['nm']}' uses unsupported Lottie text range animators (t.a); ` +
+        'only static full-range fill color overrides are lowered to Animation IR.',
       layerInd: layer['ind'],
     }));
   }
@@ -316,4 +363,145 @@ function buildTimeContext(
     },
     clippedOut,
   };
+}
+
+const LOTTIE_VISUAL_EFFECT_LABELS: Readonly<Record<number, string>> = {
+  20: 'tint',
+  21: 'fill',
+  22: 'stroke',
+  23: 'tritone',
+  24: 'pro-levels',
+  25: 'drop-shadow',
+  26: 'matte3',
+  29: 'gaussian-blur',
+};
+
+const LOTTIE_LAYER_STYLE_LABELS: Readonly<Record<number, string>> = {
+  0: 'stroke',
+  1: 'drop-shadow',
+  2: 'inner-shadow',
+  3: 'outer-glow',
+  4: 'inner-glow',
+  5: 'bevel-emboss',
+  6: 'satin',
+  7: 'color-overlay',
+  8: 'gradient-overlay',
+};
+
+function hasPropertyExpression(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value['x'] === 'string' &&
+    value['x'].trim() !== '' &&
+    ('k' in value || 'a' in value || 'ix' in value)
+  );
+}
+
+function hasTextExpressionSelector(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    typeof value['x'] === 'string' &&
+    value['x'].trim() !== '' &&
+    ('t' in value || 'b' in value)
+  );
+}
+
+function containsNestedExpression(value: unknown, includeTextExpressionSelector = false): boolean {
+  if (Array.isArray(value)) {
+    return value.some(entry => containsNestedExpression(entry, includeTextExpressionSelector));
+  }
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (hasPropertyExpression(value) || (includeTextExpressionSelector && hasTextExpressionSelector(value))) {
+    return true;
+  }
+
+  return Object.values(value).some(entry => containsNestedExpression(entry, includeTextExpressionSelector));
+}
+
+function collectLayerExpressionChannels(layerRecord: Record<string, unknown>): string[] {
+  const channels: string[] = [];
+  const ks = layerRecord['ks'];
+
+  if (isRecord(ks)) {
+    for (const key of ['a', 'p', 's', 'r', 'rx', 'ry', 'rz', 'o', 'sk', 'sa']) {
+      const channel = ks[key];
+
+      if (!isRecord(channel)) {
+        continue;
+      }
+      if (hasPropertyExpression(channel)) {
+        channels.push(`ks.${key}`);
+        continue;
+      }
+      if (key === 'p' && channel['s'] === true) {
+        for (const axis of ['x', 'y', 'z']) {
+          if (hasPropertyExpression(channel[axis])) {
+            channels.push(`ks.p.${axis}`);
+          }
+        }
+      }
+    }
+  }
+  for (const section of ['shapes', 't', 'masksProperties', 'tm']) {
+    if (section in layerRecord && containsNestedExpression(layerRecord[section], section === 't')) {
+      channels.push(section);
+    }
+  }
+
+  return channels;
+}
+
+/** Collects enabled visual Lottie effects; skips `ty: 5` custom/expression slider containers ignored by lottie-web. */
+function collectUnsupportedVisualEffects(layerRecord: Record<string, unknown>): string[] {
+  const effects = layerRecord['ef'];
+
+  if (!Array.isArray(effects) || effects.length === 0) {
+    return [];
+  }
+  const labels = new Set<string>();
+
+  for (const entry of effects) {
+    if (!isRecord(entry) || entry['en'] === 0) {
+      continue;
+    }
+    const effectType = entry['ty'];
+
+    if (typeof effectType !== 'number' || !Number.isInteger(effectType) || effectType === 5) {
+      continue;
+    }
+    labels.add(LOTTIE_VISUAL_EFFECT_LABELS[effectType] ?? `effect-type-${effectType}`);
+  }
+
+  return [...labels].sort();
+}
+
+function collectUnsupportedLayerStyles(layerRecord: Record<string, unknown>): string[] {
+  const styles = layerRecord['sy'];
+
+  if (!Array.isArray(styles) || styles.length === 0) {
+    return [];
+  }
+  const labels = new Set<string>();
+
+  for (const entry of styles) {
+    if (!isRecord(entry) || entry['en'] === 0) {
+      continue;
+    }
+    const styleType = entry['ty'];
+    const label = typeof styleType === 'number' && Number.isInteger(styleType)
+      ? (LOTTIE_LAYER_STYLE_LABELS[styleType] ?? `style-type-${styleType}`)
+      : 'layer-style';
+
+    labels.add(label);
+  }
+
+  return [...labels].sort();
 }
