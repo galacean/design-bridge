@@ -84,7 +84,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Track mattes | Partial | Alpha/luminance and inversion enter IR; GE export cannot lower luminance mattes. |
 | Text | Partial | Embedded-glyph point and wrapped box text (including discrete `t.d.k` keyframes) become vector shapes; live-font `IRTextLayer` converts the first Text Document while registering fonts across all keyframes. |
 | Resource loading | Partial | Resolves URLs or ZIP data; conversion does not fetch external images or fonts. |
-| Expressions, effects, 3D | Partial | Retained in `LottieToIRPreservedData` for same-source round-trips; not evaluated in IR. |
+| Expressions | Partial | Sandboxed AST evaluator (no `eval`/`Function`) bakes transform, shape, and mask numeric expressions (`loopOut`/`loopIn`, `valueAtTime`/`velocityAtTime`, `key`/`nearestKey`, `effect()`, `thisComp`/`thisLayer`/`parent`/`transform`, `smooth`, deterministic `wiggle`, `posterizeTime`, `$bm_*` and AE math helpers) into IR keyframes while keeping original `x` strings in `LottieToIRPreservedData`; unsupported APIs/domains (`toWorld`, `sourceRectAtTime`, `createPath`, text/path/time-remap expressions) fall back to raw values with `LOTTIE_UNSUPPORTED_EXPRESSION`. |
+| Effects, 3D, metadata | Partial | Retained in `LottieToIRPreservedData` for same-source round-trips; visual effects and layer styles are not lowered to IR. |
 
 ## Export capabilities (`ir2lottie`)
 

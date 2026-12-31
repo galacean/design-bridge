@@ -35,6 +35,7 @@ export interface UnmappedLottieLayerSlot {
 
 interface ParseLottieLayerStackOptions {
   layers: LottieLayer[];
+  evaluatedLayers?: readonly LottieLayer[];
   assetById: ReadonlyMap<string, LottieAsset>;
   fonts: LottieFont[];
   inPoint: number;
@@ -164,6 +165,7 @@ function resolveLayerMattes(
  */
 export function parseLottieLayerStack({
   layers,
+  evaluatedLayers,
   assetById,
   fonts,
   inPoint,
@@ -191,11 +193,12 @@ export function parseLottieLayerStack({
   // Lottie lists topmost layers first; IR uses back-to-front painter order.
   for (let layerIndex = layers.length - 1; layerIndex >= 0; layerIndex--) {
     const layer = layers[layerIndex];
+    const evalLayer = evaluatedLayers?.[layerIndex] ?? layer;
     const layerRecord = layer as unknown as Record<string, unknown>;
     const refId = layerRecord['refId'];
     const asset = refId != null ? assetById.get(String(refId)) : undefined;
 
-    if (!isSupportedVisualLayer(layer)) {
+    if (!isSupportedVisualLayer(layer) || !isSupportedVisualLayer(evalLayer)) {
       unmappedLayers.push({ sourceStackIndex: layerIndex, rawLayer: layerRecord });
       diagnostics.push(createLottieDiagnostic({
         code: 'unsupported-layer-type',
@@ -206,7 +209,7 @@ export function parseLottieLayerStack({
       continue;
     }
 
-    const normalizedPosition = normalizeSeparatedPosition(layer);
+    const normalizedPosition = normalizeSeparatedPosition(evalLayer);
     const layerForTransform = normalizedPosition.layer;
 
     if (normalizedPosition.approximated) {
@@ -387,9 +390,10 @@ export function parseLottieLayerStack({
     }
 
     const unmappedRaw = unmappedByStackIndex.get(stackIdx);
+    const unmappedEval = (evaluatedLayers?.[stackIdx] as unknown as Record<string, unknown> | undefined) ?? unmappedRaw;
 
-    if (unmappedRaw != null && typeof unmappedRaw['ind'] === 'number' && isRecord(unmappedRaw['ks'])) {
-      const normalized = normalizeSeparatedPosition(unmappedRaw as unknown as LottieVisualLayer).layer;
+    if (unmappedEval != null && typeof unmappedEval['ind'] === 'number' && isRecord(unmappedEval['ks'])) {
+      const normalized = normalizeSeparatedPosition(unmappedEval as unknown as LottieVisualLayer).layer;
       const node: ParentGraphNode = {
         kind: 'unmapped',
         id: `unmapped:${stackIdx}`,
@@ -398,10 +402,10 @@ export function parseLottieLayerStack({
       };
 
       allNodes.push(node);
-      const list = nodesByIndex.get(unmappedRaw['ind']) ?? [];
+      const list = nodesByIndex.get(unmappedEval['ind']) ?? [];
 
       list.push(node);
-      nodesByIndex.set(unmappedRaw['ind'], list);
+      nodesByIndex.set(unmappedEval['ind'], list);
     }
   }
 

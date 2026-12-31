@@ -84,7 +84,8 @@ const roundTrip = convertIRToLottie(editedScene, { preservedData });
 | Track matte | 部分支持 | alpha / luminance 及反转可进入 IR；GE 导出不支持 luminance matte。 |
 | 文字 | 部分支持 | 点文本与段落框（含离散 `t.d.k` 关键帧）的内嵌字形转为矢量形状；字体文字转换首个 Text Document，并注册全部关键帧引用的字体。 |
 | 资源加载 | 部分支持 | 解析 URL 或 ZIP 数据；转换时不下载外部图片和字体。 |
-| 表达式、效果、超集元数据 | 部分支持 | 保存在 `LottieToIRPreservedData` 供同源往返还原，不在 IR 内执行求值。 |
+| 表达式 | 部分支持 | 通过无 `eval`/`Function` 的沙箱 AST 求值器将变换、形状和蒙版数值表达式（`loopOut`/`loopIn`、`valueAtTime`/`velocityAtTime`、`key`/`nearestKey`、`effect()`、`thisComp`/`thisLayer`/`parent`/`transform`、`smooth`、确定性 `wiggle`、`posterizeTime`、`$bm_*` 与 AE 数学内置函数）自适应烘焙为 IR 关键帧，并在 `LottieToIRPreservedData` 中保留原始 `x` 供同源往返；不支持的 API/通道（`toWorld`、`sourceRectAtTime`、`createPath` 及文本/路径/时间重映射表达式）回退到原始值并输出 `LOTTIE_UNSUPPORTED_EXPRESSION`。 |
+| 效果、超集元数据 | 部分支持 | 保存在 `LottieToIRPreservedData` 供同源往返还原，视觉效果与图层样式不在 IR 内下沉。 |
 
 ## 导出能力（`ir2lottie`）
 
