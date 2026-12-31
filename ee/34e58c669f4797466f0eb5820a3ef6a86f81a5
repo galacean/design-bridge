@@ -1,0 +1,90 @@
+packages/lottie-ir/src/lottie2ir/parser/parse-lottie-layer-stack.ts
+  s_c3ae4fa9909ef8::t_d1ba024781aef0 38,168,196,201,212,393,395-396,405,408
+packages/lottie-ir/src/lottie2ir/expression/parse-expression-ast.ts
+  s_c3ae4fa9909ef8::t_720cef3f272fac 177,201,215,219,223,227,231,235,239,249,260,268,272,353,844
+  s_c3ae4fa9909ef8::t_d006568d57029a 1-176,178-200,202-214,216-218,220-222,224-226,228-230,232-234,236-238,240-248,250-259,261-267,269-271,273-352,354-843,845-1307
+packages/lottie-ir/README-zh_CN.md
+  s_c3ae4fa9909ef8::t_9005f68b5dc857 87-88
+packages/lottie-ir/src/lottie2ir/expression/evaluate-lottie-expressions.ts
+  s_c3ae4fa9909ef8::t_d653210d62fe76 385-386
+  s_c3ae4fa9909ef8::t_8dea31b31d91b9 1-384,387-452
+packages/lottie-ir/src/lottie2ir/expression/bake-expression-property.ts
+  s_c3ae4fa9909ef8::t_348b4493cb0c83 187-188,190-194,196-198,200
+  s_c3ae4fa9909ef8::t_720cef3f272fac 331
+  s_c3ae4fa9909ef8::t_d396b0f8749095 211,249,347-358,370-388,394,397-403,419,421,424
+  s_c3ae4fa9909ef8::t_935ed082eb7cf9 1-186,189,195,199,201-210,212-215,218-248,250-330,332-346,359-369,389-393,395-396,404-418,420,422,425-532
+  s_c3ae4fa9909ef8::t_7a92e422cb664d 216-217,423
+packages/lottie-ir/src/lottie2ir/expression/evaluate-expression-ast.ts
+  s_c3ae4fa9909ef8::t_e68bf48db360c3 118-119,121,123-124,133-134,137,141-142,145,149-150,152-155,157,1366-1367,1486-1487
+  s_c3ae4fa9909ef8::t_43949deab2c9a5 132,135-136,138-139,836-843,846,863,1278-1286,1288-1293,1815,1827
+  s_c3ae4fa9909ef8::t_720cef3f272fac 687,909,913,917,924,929,936,943,953,959,1391,1395,1399,1403,1407
+  s_c3ae4fa9909ef8::t_104940c5343cca 1-117,120,122,125-131,140,143-144,146-148,151,156,158-686,688-835,844-845,847-855,861-862,864-865,874-908,910-912,914-916,918-923,925-928,930-935,937-942,944-952,954-958,960-1277,1287,1294-1365,1368-1390,1392-1394,1396-1398,1400-1402,1404-1406,1408-1485,1488-1805,1811-1813,1816-1826,1828-1829,1831
+  s_c3ae4fa9909ef8::t_0dc97b69a888ab 856-860,866-873
+  s_c3ae4fa9909ef8::t_da23f41da8a570 1806-1810,1814,1830
+packages/lottie-ir/src/lottie2ir/assemble.ts
+  s_c3ae4fa9909ef8::t_ec31e43ad5ef77 21-22,150-180,199-208,211,221
+packages/lottie-ir/tests/unit/expression/lottie-expressions.test.ts
+  s_c3ae4fa9909ef8::t_62f1148e0d8f8f 92,101,108,113,165,171,263,275,378,385-387,391,453-454,457,466,471-473,522-524,552,554,558-560,563,565-566
+  s_c3ae4fa9909ef8::t_9ab45e6ccc6b8e 365
+  s_c3ae4fa9909ef8::t_ee3f80ae54449d 1-91,93-100,102-107,109-112,114-164,166-170,172-262,264-268,272-274,276-364,366-377,379-384,388-390,392-452,455-456,458-465,467-470,474-521,525-551,553,555-557,561-562,564,567-568
+  s_c3ae4fa9909ef8::t_6e1040a66ce152 269-271
+packages/lottie-ir/README.md
+  s_c3ae4fa9909ef8::t_04ffb515d2c952 87-88
+packages/lottie-ir/src/common/conversion-diagnostic.ts
+  s_c3ae4fa9909ef8::t_e0a264feb9167b 6,28
+packages/lottie-ir/src/lottie2ir/expression/lottie-property-evaluator.ts
+  s_c3ae4fa9909ef8::t_2edb5e95956a2d 1,22-23,26,235-244,252-253,332-334,336-347,354-355
+  s_c3ae4fa9909ef8::t_7d715e594d6eed 2-21,24-25,27-234,245-251,254-310,312-331,335,348-353,356-428,430-439,441-742
+  s_c3ae4fa9909ef8::t_720cef3f272fac 311,429,440
+packages/lottie-ir/src/lottie2ir/expression/expression-runtime.ts
+  s_c3ae4fa9909ef8::t_30862a2c7ec4e5 1-68,76-86,88-89,92-98,101,103-142,149-155,158-161,163-210,212-295,326,328-339,346,348-836
+  s_c3ae4fa9909ef8::t_3a244b6159ff51 69-75,87,90-91,102,143-148,156-157,162,211,340-345,347
+  s_c3ae4fa9909ef8::t_9727e602ad5d6d 99-100
+  s_c3ae4fa9909ef8::t_4d63f66b51cb39 296-325,327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ee34e58c669f4797466f0eb5820a3ef6a86f81a5",
+  "prompts": {},
+  "sessions": {
+    "s_c3ae4fa9909ef8": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "42ba8ab2-583e-4e47-ac37-f54f7ee3ae7d",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04ffb515d2c952": 94,
+    "t_0dc97b69a888ab": 93,
+    "t_104940c5343cca": 93,
+    "t_2edb5e95956a2d": 93,
+    "t_30862a2c7ec4e5": 93,
+    "t_348b4493cb0c83": 93,
+    "t_3a244b6159ff51": 93,
+    "t_43949deab2c9a5": 93,
+    "t_4d63f66b51cb39": 93,
+    "t_62f1148e0d8f8f": 94,
+    "t_6e1040a66ce152": 94,
+    "t_720cef3f272fac": 93,
+    "t_7a92e422cb664d": 93,
+    "t_7d715e594d6eed": 93,
+    "t_8dea31b31d91b9": 93,
+    "t_9005f68b5dc857": 94,
+    "t_935ed082eb7cf9": 93,
+    "t_9727e602ad5d6d": 93,
+    "t_9ab45e6ccc6b8e": 94,
+    "t_d006568d57029a": 93,
+    "t_d1ba024781aef0": 93,
+    "t_d396b0f8749095": 93,
+    "t_d653210d62fe76": 93,
+    "t_da23f41da8a570": 93,
+    "t_e0a264feb9167b": 93,
+    "t_e68bf48db360c3": 93,
+    "t_ec31e43ad5ef77": 93,
+    "t_ee3f80ae54449d": 94
+  }
+}
