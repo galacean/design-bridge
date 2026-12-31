@@ -18,6 +18,8 @@ import { convertLottieImageAssets } from './converter/convert-lottie-image-asset
 import { convertLottieTransform } from './converter/convert-lottie-transform';
 import { convertLottieLayer } from './converter/convert-lottie-layer';
 import { buildLottieFontAssetRegistry } from './converter/convert-lottie-text';
+import { evaluateLottieCompositionExpressions } from './expression/evaluate-lottie-expressions';
+import type { ExpressionCompositionSource } from './expression/expression-runtime';
 import { parseLottieLayerStack } from './parser/parse-lottie-layer-stack';
 import {
   buildCompositionSourceBinding,
@@ -145,6 +147,37 @@ export function assembleLottieIRScene(
   };
 
   const compositionBindings: Record<string, LottieCompositionSourceBinding> = {};
+  const compositionsByName = new Map<string, ExpressionCompositionSource>();
+
+  if (name != null && name !== '') {
+    compositionsByName.set(name, {
+      name,
+      width,
+      height,
+      frameRate,
+      inPoint: ip,
+      outPoint: op,
+      layers: layers as unknown as readonly Record<string, unknown>[],
+    });
+  }
+  for (const asset of precompAssets) {
+    const precompSource: ExpressionCompositionSource = {
+      ...(typeof asset.nm === 'string' && asset.nm !== '' && { name: asset.nm }),
+      width: resolvePositiveDimension(asset.w, width),
+      height: resolvePositiveDimension(asset.h, height),
+      frameRate,
+      inPoint: 0,
+      outPoint: resolvePrecompOutPoint(asset.layers, ip, op),
+      layers: asset.layers as unknown as readonly Record<string, unknown>[],
+    };
+
+    if (typeof asset.nm === 'string' && asset.nm !== '' && !compositionsByName.has(asset.nm)) {
+      compositionsByName.set(asset.nm, precompSource);
+    }
+    if (!compositionsByName.has(String(asset.id))) {
+      compositionsByName.set(String(asset.id), precompSource);
+    }
+  }
 
   // Layer parsing resolves graph references before individual layers are lowered to IR.
   const convertCompositionLayers = (
@@ -163,8 +196,19 @@ export function assembleLottieIRScene(
       forbiddenPrecompAssetIds?: ReadonlySet<string>;
     },
   ): IRLayer[] => {
+    const evaluatedExpressions = evaluateLottieCompositionExpressions({
+      layers: compositionLayers,
+      frameRate,
+      width: compositionWidth,
+      height: compositionHeight,
+      inPoint: compositionInPoint,
+      outPoint: compositionOutPoint,
+      name: sourceMeta.sourceName,
+      compositionsByName,
+    });
     const parsed = parseLottieLayerStack({
       layers: compositionLayers,
+      evaluatedLayers: evaluatedExpressions.layers,
       assetById,
       fonts,
       inPoint: compositionInPoint,
@@ -174,7 +218,7 @@ export function assembleLottieIRScene(
     const convertedLayers: IRLayer[] = [];
     const helperIdsByChildLayerId = new Map<string, string[]>();
 
-    diagnostics.push(...parsed.diagnostics);
+    diagnostics.push(...evaluatedExpressions.diagnostics, ...parsed.diagnostics);
     for (const context of parsed.contexts) {
       const sourceRecord = context.sourceLayer as unknown as Record<string, unknown>;
       const refId = 'refId' in context.sourceLayer ? context.sourceLayer.refId : undefined;
