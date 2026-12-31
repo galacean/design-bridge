@@ -1,0 +1,47 @@
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-layer.ts
+  s_c3ae4fa9909ef8::t_8e00235229ea54 30,59,95,403-415,417,422,426,454
+packages/ge-ir/tests/ir2ge/generate-scene.test.ts
+  s_c3ae4fa9909ef8::t_a773496fd8ddf2 5978-5979
+  s_c3ae4fa9909ef8::t_014ed6e4093a80 5920,5927,5934-5977
+  s_c3ae4fa9909ef8::t_b05fbc43a7aee6 5910-5919,5921-5926,5928-5933,5980-5991
+packages/ge-ir/src/ir2ge/convert.ts
+  s_c3ae4fa9909ef8::t_1c7ee00c1e74f9 160
+packages/lottie-ir/src/lottie2ir/converter/convert-lottie-text.ts
+  s_c3ae4fa9909ef8::t_d70e030a405126 413
+packages/ge-ir/src/ir2ge/generator/append-component.ts
+  s_c3ae4fa9909ef8::t_8abfdb57a86af0 44-48,56
+packages/lottie-ir/tests/unit/assemble-ir-scene.test.ts
+  s_c3ae4fa9909ef8::t_6072a51e440010 1509-1604
+packages/lottie-ir/src/lottie2ir/assemble.ts
+  s_c3ae4fa9909ef8::t_298245290da38d 216
+packages/ge-ir/src/ir2ge/types.ts
+  s_c3ae4fa9909ef8::t_7fef836bd114d6 16,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b3d1975517787968fbad34c344533d7c3a97147e",
+  "prompts": {},
+  "sessions": {
+    "s_c3ae4fa9909ef8": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "42ba8ab2-583e-4e47-ac37-f54f7ee3ae7d",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "澄弈 <chengyi.zzm@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_014ed6e4093a80": 100,
+    "t_1c7ee00c1e74f9": 100,
+    "t_298245290da38d": 100,
+    "t_6072a51e440010": 100,
+    "t_7fef836bd114d6": 100,
+    "t_8abfdb57a86af0": 100,
+    "t_8e00235229ea54": 100,
+    "t_a773496fd8ddf2": 100,
+    "t_b05fbc43a7aee6": 100,
+    "t_d70e030a405126": 100
+  }
+}
