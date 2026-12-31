@@ -34,7 +34,7 @@
   "api": {
     "dataDirectory": "site/data/api",
     "repository": "https://github.com/galacean/design-bridge.git",
-    "versions": ["1.0.0"],
+    "versions": ["1.1.0", "1.0.0"],
     "generation": { "scope": "latest" },
     "sourceLinkTemplate": "https://github.com/galacean/design-bridge/blob/{commit}/{path}#L{line}",
     "typedocOptions": {
@@ -50,6 +50,7 @@
         "tsconfig": "tsconfig.json",
         "entries": [
           { "key": "root", "source": "src/index.ts", "types": "dist/index.d.ts" },
+          { "key": "adapter", "source": "src/adapter/index.ts", "types": "dist/adapter/index.d.ts" },
           { "key": "validator", "source": "src/validator/index.ts", "types": "dist/validator/index.d.ts" }
         ],
         "readme": {
@@ -95,7 +96,11 @@
         "directory": "packages/html2figma",
         "tsconfig": "tsconfig.json",
         "entries": [
-          { "key": "root", "source": "src/index.ts", "types": "dist/index.d.ts" }
+          { "key": "root", "source": "src/index.ts", "types": "dist/index.d.ts" },
+          { "key": "browser", "source": "src/browser.ts", "types": "dist/browser.d.ts" },
+          { "key": "browser/zip", "source": "src/browser-zip-entry.ts", "types": "dist/browser-zip-entry.d.ts" },
+          { "key": "browser/clipboard", "source": "src/browser-clipboard-entry.ts", "types": "dist/browser-clipboard-entry.d.ts" },
+          { "key": "browser/file", "source": "src/browser-file-entry.ts", "types": "dist/browser-file-entry.d.ts" }
         ],
         "readme": {
           "files": {
@@ -166,6 +171,6 @@
   },
   "translationDirectory": "tmp/docs-tools",
   "dataBaseUrls": {
-    "production": "https://mdn.alipayobjects.com/rms/uri/file/as/8275413c/"
+    "production": "https://mdn.alipayobjects.com/rms/uri/file/as/f81ffdf1/"
   }
 }
